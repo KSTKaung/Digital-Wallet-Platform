@@ -1159,6 +1159,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
+            /** @description `PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
             /** @description `UNSUPPORTED_MEDIA_TYPE`: the body is not application/json */
             415: {
                 headers: {
@@ -1243,6 +1252,15 @@ export interface operations {
             };
             /** @description `NOT_FOUND`: no such resource, or it belongs to someone else: the response is identical */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1602,6 +1620,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
+            /** @description `PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
             /** @description `UNSUPPORTED_MEDIA_TYPE`: the body is not application/json */
             415: {
                 headers: {
@@ -1950,6 +1977,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
+            /** @description `PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
             /** @description `UNSUPPORTED_MEDIA_TYPE`: the body is not application/json */
             415: {
                 headers: {
@@ -2027,6 +2063,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
+            /** @description `PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
             /** @description `UNSUPPORTED_MEDIA_TYPE`: the body is not application/json */
             415: {
                 headers: {
@@ -2080,6 +2125,15 @@ export interface operations {
             };
             /** @description `VALIDATION_ERROR`: a malformed body or a body field that fails validation. The message names the field, never its value. */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2151,6 +2205,15 @@ export interface operations {
             };
             /** @description `UNAUTHORIZED`: a wrong password, an unknown account or a locked account; identical for all three */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2336,6 +2399,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
+            /** @description `PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
             /** @description `UNSUPPORTED_MEDIA_TYPE`: the body is not application/json */
             415: {
                 headers: {
@@ -2389,6 +2461,15 @@ export interface operations {
             };
             /** @description `VALIDATION_ERROR`: a malformed body or a body field that fails validation. The message names the field, never its value. */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2462,6 +2543,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
+            /** @description `PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
             /** @description `UNSUPPORTED_MEDIA_TYPE`: the body is not application/json */
             415: {
                 headers: {
@@ -2521,6 +2611,15 @@ export interface operations {
              *     `INVALID_OTP`: a wrong, expired, used-up or cancelled code, an unknown identifier, the purpose LOGIN, or a missing or wrong password for REGISTRATION; identical for every failure
              */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2679,6 +2778,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
+            /** @description `PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
             /** @description `UNSUPPORTED_MEDIA_TYPE`: the body is not application/json */
             415: {
                 headers: {
@@ -2763,6 +2871,15 @@ export interface operations {
             };
             /** @description `KYC_ALREADY_ACTIVE`: the caller already has a draft, pending or approved application */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2941,6 +3058,15 @@ export interface operations {
             };
             /** @description `INVALID_KYC_STATE`: the application is no longer a DRAFT */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3355,6 +3481,15 @@ export interface operations {
              *     `INSUFFICIENT_BALANCE`: the available balance is lower than the amount
              */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3857,6 +3992,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
+            /** @description `PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
             /** @description `UNSUPPORTED_MEDIA_TYPE`: the body is not application/json */
             415: {
                 headers: {
@@ -4163,6 +4307,15 @@ export interface operations {
              *     `INSUFFICIENT_BALANCE`: the available balance is lower than the amount
              */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

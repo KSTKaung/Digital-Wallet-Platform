@@ -36,6 +36,7 @@ describe('describeError', () => {
     ['SELF_TRANSFER', /^You cannot send money to your own wallet.$/],
     ['RISK_BLOCKED', /^The transfer was refused.$/],
     ['INVALID_TRANSFER_STATE', /can no longer be cancelled/],
+    ['PAYLOAD_TOO_LARGE', /too large to send/],
   ])('maps %s to customer text', (code, expected) => {
     const described = describeError(err(400, code));
     expect(described.message).toMatch(expected);

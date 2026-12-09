@@ -4,9 +4,10 @@ import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
- * Lock and statement timeouts of the money, review and expiry transactions ({@code app.database};
- * documentations/06 MVP-ADR-06 "Lock and statement timeouts"; doc 07 D14; doc 08 §4C.2 Q6). The MVP
- * defaults, 5 s and 10 s, live in {@code application.yaml}; there is no default here.
+ * Lock and statement timeouts ({@code app.database}; documentations/06 MVP-ADR-06 "Lock and
+ * statement timeouts"; doc 07 D14; doc 08 §4C.2 Q6, §4F F4): the defaults of every application
+ * connection, and the values the money, review and expiry transactions set again with {@code SET
+ * LOCAL}. The values, 2 s and 10 s, live in {@code application.yaml}; there is no default here.
  *
  * <p>Checked when the application starts, so a bad value stops the start instead of reaching a
  * money transaction:

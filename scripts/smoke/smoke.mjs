@@ -226,6 +226,21 @@ async function main() {
     `${docs.status} ${docs.headers.get('content-type')}`,
   );
 
+  // A body over 1 MiB is refused by nginx with the API's JSON error body, not an HTML page
+  // (documentations/08 §4F F1, §4G G1).
+  const oversized = await fetch(`${BASE}/api/v1/wallet/deposits`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: `{"amount":"${'1'.repeat(1024 * 1024)}"}`,
+    signal: AbortSignal.timeout(STEP_TIMEOUT_MS),
+  });
+  const oversizedBody = await oversized.json().catch(() => null);
+  check(
+    'oversized body refused through nginx (413 PAYLOAD_TOO_LARGE)',
+    oversized.status === 413 && oversizedBody?.errorCode === 'PAYLOAD_TOO_LARGE',
+    `${oversized.status} ${oversized.headers.get('content-type')}`,
+  );
+
   const compliance = await staffSignIn('compliance', env('STAFF_COMPLIANCE_EMAIL'), env('STAFF_COMPLIANCE_PASSWORD'));
   const admin = await staffSignIn('admin', env('STAFF_ADMIN_EMAIL'), env('STAFF_ADMIN_PASSWORD'));
   const alice = await signUp('alice', 'Alice', 'Smoke');

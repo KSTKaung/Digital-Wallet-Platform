@@ -82,9 +82,12 @@ class DatabaseTimeoutPropertiesTest {
     runner.run(context -> assertThat(context).hasFailed());
   }
 
-  /** The owner's initial MVP defaults (2026-11-06, Q6) are what application.yaml ships. */
+  /**
+   * The owner's values are what application.yaml ships: 10 s statement timeout (2026-11-06, Q6) and
+   * 2 s lock timeout (2026-11-28, documentations/08 §4F F4).
+   */
   @Test
-  void theShippedConfigurationHoldsTheMvpDefaults() {
+  void theShippedConfigurationHoldsTheOwnersValues() {
     new ApplicationContextRunner()
         .withUserConfiguration(DatabaseTimeoutConfiguration.class)
         .withInitializer(new ConfigDataApplicationContextInitializer())
@@ -92,7 +95,7 @@ class DatabaseTimeoutPropertiesTest {
             context -> {
               DatabaseTimeoutProperties properties =
                   context.getBean(DatabaseTimeoutProperties.class);
-              assertThat(properties.lockTimeout()).isEqualTo(Duration.ofSeconds(5));
+              assertThat(properties.lockTimeout()).isEqualTo(Duration.ofSeconds(2));
               assertThat(properties.statementTimeout()).isEqualTo(Duration.ofSeconds(10));
             });
   }

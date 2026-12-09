@@ -111,6 +111,10 @@ public class OpenApiDocumentation implements OpenApiCustomizer, OperationCustomi
     }
     if (inputs.body()) {
       add(errors, ErrorCode.UNSUPPORTED_MEDIA_TYPE, "the body is not application/json");
+      add(
+          errors,
+          ErrorCode.PAYLOAD_TOO_LARGE,
+          "the body is larger than app.http.max-request-body (1 MiB); refused before authentication");
     }
     for (ApiError error :
         AnnotatedElementUtils.findMergedRepeatableAnnotations(

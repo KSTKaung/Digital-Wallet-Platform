@@ -1116,6 +1116,16 @@
             },
             "description" : "`NOT_FOUND`: no such resource, or it belongs to someone else: the response is identical"
           },
+          "413" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication"
+          },
           "415" : {
             "content" : {
               "application/json" : {
@@ -1235,6 +1245,16 @@
               }
             },
             "description" : "`NOT_FOUND`: no such resource, or it belongs to someone else: the response is identical"
+          },
+          "413" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication"
           },
           "415" : {
             "content" : {
@@ -1686,6 +1706,16 @@
             },
             "description" : "`INVALID_KYC_STATE`: no longer PENDING_REVIEW"
           },
+          "413" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication"
+          },
           "415" : {
             "content" : {
               "application/json" : {
@@ -2128,6 +2158,16 @@
             },
             "description" : "`INVALID_TRANSFER_STATE`: no longer PENDING_REVIEW, or at or after the deadline: the transfer then expires and the hold is released, whatever the body"
           },
+          "413" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication"
+          },
           "415" : {
             "content" : {
               "application/json" : {
@@ -2211,6 +2251,16 @@
             },
             "description" : "`UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path\n\n`UNAUTHORIZED`: also a wrong current password"
           },
+          "413" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication"
+          },
           "415" : {
             "content" : {
               "application/json" : {
@@ -2283,6 +2333,16 @@
               }
             },
             "description" : "`VALIDATION_ERROR`: a malformed body or a body field that fails validation. The message names the field, never its value."
+          },
+          "413" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication"
           },
           "415" : {
             "content" : {
@@ -2370,6 +2430,16 @@
               }
             },
             "description" : "`UNAUTHORIZED`: a wrong password, an unknown account or a locked account; identical for all three"
+          },
+          "413" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication"
           },
           "415" : {
             "content" : {
@@ -2588,6 +2658,16 @@
             },
             "description" : "`VALIDATION_ERROR`: a malformed body or a body field that fails validation. The message names the field, never its value."
           },
+          "413" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication"
+          },
           "415" : {
             "content" : {
               "application/json" : {
@@ -2658,6 +2738,16 @@
             },
             "description" : "`VALIDATION_ERROR`: a malformed body or a body field that fails validation. The message names the field, never its value."
           },
+          "413" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication"
+          },
           "415" : {
             "content" : {
               "application/json" : {
@@ -2727,6 +2817,16 @@
               }
             },
             "description" : "`VALIDATION_ERROR`: a malformed body or a body field that fails validation. The message names the field, never its value.\n\n`INVALID_RESET_TOKEN`: an unknown, expired or already used reset token, or one whose account can no longer reset; the message is \"Invalid or expired reset token\"\n\n`VALIDATION_ERROR`: newPassword outside the length policy, or a recent password repeated"
+          },
+          "413" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication"
           },
           "415" : {
             "content" : {
@@ -2804,6 +2904,16 @@
               }
             },
             "description" : "`VALIDATION_ERROR`: a malformed body or a body field that fails validation. The message names the field, never its value.\n\n`INVALID_OTP`: a wrong, expired, used-up or cancelled code, an unknown identifier, the purpose LOGIN, or a missing or wrong password for REGISTRATION; identical for every failure"
+          },
+          "413" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication"
           },
           "415" : {
             "content" : {
@@ -2980,6 +3090,16 @@
             },
             "description" : "`INVALID_KYC_STATE`: locked from KYC submit onward (pending or approved application, or a legal name set)"
           },
+          "413" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication"
+          },
           "415" : {
             "content" : {
               "application/json" : {
@@ -3098,6 +3218,16 @@
               }
             },
             "description" : "`KYC_ALREADY_ACTIVE`: the caller already has a draft, pending or approved application"
+          },
+          "413" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication"
           },
           "415" : {
             "content" : {
@@ -3324,6 +3454,16 @@
               }
             },
             "description" : "`INVALID_KYC_STATE`: the application is no longer a DRAFT"
+          },
+          "413" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication"
           },
           "415" : {
             "content" : {
@@ -3837,6 +3977,16 @@
               }
             },
             "description" : "`SELF_TRANSFER`: the recipient is the caller's own ACTIVE wallet\n\n`IDEMPOTENCY_KEY_REUSED`: the Idempotency-Key was used with a different request; a stored refusal is replayed with its own code\n\n`WALLET_FROZEN`: the sender's wallet is frozen\n\n`SINGLE_LIMIT_EXCEEDED`: above the per-transaction maximum\n\n`DAILY_LIMIT_EXCEEDED`: used plus reserved amounts over the tier's daily limit (Asia/Bangkok day)\n\n`INSUFFICIENT_BALANCE`: the available balance is lower than the amount"
+          },
+          "413" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication"
           },
           "415" : {
             "content" : {
@@ -4428,6 +4578,16 @@
             },
             "description" : "`IDEMPOTENCY_KEY_REUSED`: the Idempotency-Key was used with a different request; a stored refusal is replayed with its own code\n\n`WALLET_FROZEN`: the wallet is frozen\n\n`SINGLE_LIMIT_EXCEEDED`: above the per-transaction maximum\n\n`DAILY_LIMIT_EXCEEDED`: over the daily limit of the Asia/Bangkok day"
           },
+          "413" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication"
+          },
           "415" : {
             "content" : {
               "application/json" : {
@@ -4788,6 +4948,16 @@
               }
             },
             "description" : "`IDEMPOTENCY_KEY_REUSED`: the Idempotency-Key was used with a different request; a stored refusal is replayed with its own code\n\n`WALLET_FROZEN`: the wallet is frozen\n\n`SINGLE_LIMIT_EXCEEDED`: above the per-transaction maximum\n\n`DAILY_LIMIT_EXCEEDED`: over the daily limit of the Asia/Bangkok day\n\n`INSUFFICIENT_BALANCE`: the available balance is lower than the amount"
+          },
+          "413" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication"
           },
           "415" : {
             "content" : {

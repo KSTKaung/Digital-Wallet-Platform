@@ -343,22 +343,26 @@ class LockContentionIT extends MoneyFlowSupport {
     assertThat(available(wallet)).isEqualByComparingTo("100.00");
   }
 
-  /** The timeouts are set in the money transaction, and nowhere else on the pool afterwards. */
+  /**
+   * A money transaction's own {@code SET LOCAL} values end with it: every connection of the pool is
+   * back to the connection defaults afterwards.
+   */
   @Test
   void noConnectionOfThePoolKeepsTheTimeoutsAfterTheMoneyTransactions() throws Exception {
     Account customer = withWallet();
     for (int i = 0; i < 5; i++) {
       funded(customer, "100.00");
     }
-    // Every pooled connection, taken at once, shows PostgreSQL's default: no timeout.
+    // Every pooled connection, taken at once, shows the connection defaults (doc 08 §4F F4), which
+    // in this context are its own 200 ms and 1 s: the money transactions' SET LOCAL left no trace.
     int connections =
         dataSource.unwrap(com.zaxxer.hikari.HikariDataSource.class).getMaximumPoolSize();
     Connection[] taken = new Connection[connections];
     try {
       for (int i = 0; i < connections; i++) {
         taken[i] = dataSource.getConnection();
-        assertThat(queryOne(taken[i], "SHOW lock_timeout", String.class)).isEqualTo("0");
-        assertThat(queryOne(taken[i], "SHOW statement_timeout", String.class)).isEqualTo("0");
+        assertThat(queryOne(taken[i], "SHOW lock_timeout", String.class)).isEqualTo("200ms");
+        assertThat(queryOne(taken[i], "SHOW statement_timeout", String.class)).isEqualTo("1s");
       }
     } finally {
       for (Connection connection : taken) {

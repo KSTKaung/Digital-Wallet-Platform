@@ -294,7 +294,12 @@ class WalletLookupEdgeIT extends MoneyFlowSupport {
                 new com.portfolio.wallet.wallet.application.LookupProperties.Purge(
                     false, java.time.Duration.ofHours(1), 10)),
             transactionManager,
-            timeouts);
+            // A justified override (doc 06 MVP-ADR-06, PR 8 amendment): this test needs a wait
+            // longer than the 2 s default, so its transaction sets a longer lock timeout itself.
+            new com.portfolio.wallet.common.database.TransactionTimeouts(
+                JdbcClient.create(dataSource),
+                new com.portfolio.wallet.common.database.DatabaseTimeoutProperties(
+                    java.time.Duration.ofSeconds(10), java.time.Duration.ofSeconds(20))));
     withTriggersDisabled(
         superuser ->
             update(

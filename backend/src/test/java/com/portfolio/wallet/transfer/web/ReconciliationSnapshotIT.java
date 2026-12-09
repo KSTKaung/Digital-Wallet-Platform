@@ -6,6 +6,7 @@ import static org.mockito.Mockito.doAnswer;
 import com.portfolio.wallet.admin.application.ReconciliationReport;
 import com.portfolio.wallet.admin.application.ReconciliationService;
 import com.portfolio.wallet.common.database.DatabaseTimeoutProperties;
+import com.portfolio.wallet.common.database.TransactionTimeouts;
 import com.portfolio.wallet.wallet.application.WalletReconciliationReads.WalletBalances;
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
@@ -39,6 +40,7 @@ class ReconciliationSnapshotIT extends TransferFlowSupport {
   @Autowired ReconciliationService reconciliation;
   @Autowired PlatformTransactionManager transactionManager;
   @Autowired DatabaseTimeoutProperties databaseTimeouts;
+  @Autowired TransactionTimeouts transactionTimeouts;
 
   @Test
   void aDepositCommittingDuringARunIsNotAFalseMismatch() throws Exception {
@@ -102,6 +104,9 @@ class ReconciliationSnapshotIT extends TransferFlowSupport {
                                 String.class,
                                 name));
                       }
+                      // The run set the D14 values itself; they equal the connection defaults
+                      // since PR 8, so the values alone would not show it (doc 08 §4G).
+                      settings.put("d14_applied", String.valueOf(transactionTimeouts.applied()));
                       return invocation.callRealMethod();
                     })
                 .when(walletReadsSpy)
@@ -112,6 +117,7 @@ class ReconciliationSnapshotIT extends TransferFlowSupport {
     assertThat(settings)
         .containsEntry("transaction_read_only", "on")
         .containsEntry("transaction_isolation", "repeatable read")
+        .containsEntry("d14_applied", "true")
         .containsEntry(
             "statement_timeout_ms", String.valueOf(databaseTimeouts.statementTimeout().toMillis()))
         .containsEntry(

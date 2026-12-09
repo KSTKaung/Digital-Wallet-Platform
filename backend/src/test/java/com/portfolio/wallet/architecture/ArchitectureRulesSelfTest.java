@@ -121,11 +121,11 @@ class ArchitectureRulesSelfTest {
   }
 
   @Test
-  void detectsHibernateInFinancialDomain() {
+  void detectsJpaMappingAnnotationInFinancialDomain() {
     var result = ArchitectureRules.financialDomainIsFrameworkFree().evaluate(frameworkFixtures());
 
     assertThat(result.getFailureReport().toString())
-        .contains("ImmutableTransferRecord", "org.hibernate.annotations.Immutable");
+        .contains("EmbeddableTransferRecord", "jakarta.persistence.Embeddable");
   }
 
   @Test
