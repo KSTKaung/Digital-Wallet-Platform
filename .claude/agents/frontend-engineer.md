@@ -2,6 +2,7 @@
 name: frontend-engineer
 description: Implements React + TypeScript (Vite, Tailwind CSS) changes in the web app — screens, components, typed API client calls to the backend, form validation, loading/success/error states, responsive layout and accessibility. Use for any web UI or client-side API integration work. Not for backend logic or reviews.
 tools: Read, Grep, Glob, Edit, Write, Bash
+model: sonnet
 skills:
   - testing-workflow
 ---
