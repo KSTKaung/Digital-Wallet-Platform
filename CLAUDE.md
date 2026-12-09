@@ -44,7 +44,6 @@ Full stack: copy `.env.example` to `.env`, paste the output of `scripts/generate
 - Root package `com.portfolio.wallet`. Modules: `auth`, `user` (profile + minimal KYC), `wallet`, `transfer`, `ledger`, `transaction` (read-only history), `notification`, `audit`, `admin`, `risk` (risk scoring and manual review, MVP-ADR-24), and shared `common`.
 - Inside a module, only where needed: `web` (controllers, DTOs, DTO mappers) → `application` (services, `@Transactional` boundaries) → `domain` ← `persistence` (JdbcClient repositories; no JPA entities, see MVP-ADR-10 amendment).
 - **Enforced by ArchUnit** (`backend/src/test/java/.../architecture`): layer direction; other modules may use a module only through its `application` package; no cycles between modules; only `admin` depends on `user` (`onlyAdminDependsOnUser`); the money core depends downward only, `wallet` on none of `user`/`admin`/`auth`/`transfer` and `ledger` on none of the modules that move money or hold customer data, `risk` on none of `transfer`/`wallet`/`admin`/`auth`/`user` (`moneyCoreDependsDownwardOnly`); `transaction` only on `common`, `wallet.application` and `ledger.application` (history from the ledger, MVP-ADR-11); public `application` methods neither take nor return `persistence` types (`applicationApisHidePersistence`); `common` depends on no module; domain has no web/servlet/application/persistence dependencies; controllers never return entities; no field injection; no `System.out`/`java.util.logging`. `ArchitectureRulesSelfTest` proves the rules catch violations. Don't weaken a rule to make code pass; propose an ADR in doc 06 instead.
-- `common.error`: `ErrorCode` (doc 02 §1.7 codes plus MVP-ADR-19 additions) and `ApiException`. `common.correlation`: correlation ID. `common.time`: `Clock` bean. `common.web`: error body, `GlobalExceptionHandler`, `ErrorController`, correlation ID filter, `/internal/**` 404 filter. `common.security`: deny-by-default `SecurityConfig`, CORS, JSON 401/403.
 - One database, **one schema per module**, one Flyway stream in `backend/src/main/resources/db/migration`; no cross-schema foreign keys or joins.
 
 ### Money and security rules (doc 06 MVP-ADR-03, -06, -08, -10, -13, -19)
@@ -64,15 +63,6 @@ Kafka or a general event outbox (the email outbox of MVP-ADR-25 is the only exce
 ## Agents and Skills (`.claude/`)
 
 Workflow diagrams and ownership tables: `.claude/WORKFLOW.md`.
-
-| Work | Agent | Skills |
-| --- | --- | --- |
-| Backend module code, endpoints, persistence, migrations | `backend-engineer` | `implement-rest-api`, `database-migration`, `testing-workflow` (preloaded) |
-| React/TS web app | `frontend-engineer` | `testing-workflow` (preloaded) |
-| Missing coverage, bug reproduction, running suites | `test-engineer` | `testing-workflow` (preloaded) |
-| Pre-merge correctness/architecture review | `code-reviewer` (read-only) | — |
-| Security and money-integrity review | `security-reviewer` (read-only) | `secure-wallet-transfer` (preloaded) |
-| Schema, migration and data-model review | `database-reviewer` (read-only) | `database-migration` (preloaded) |
 
 Start each PR or feature with `plan-feature` and get the plan accepted before implementing. Use `secure-wallet-transfer` for any change that can alter a balance, and `api-documentation` after any endpoint, DTO, error-code or contract change.
 
