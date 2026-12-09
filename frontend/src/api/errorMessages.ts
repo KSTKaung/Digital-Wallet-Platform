@@ -43,6 +43,8 @@ const MESSAGES: Readonly<Record<string, string>> = {
   FORBIDDEN: 'This action is not available for your account.',
   NOT_FOUND: 'We could not find what you asked for.',
   RATE_LIMITED: 'Too many requests.',
+  // A body over 1 MiB (documentations/08 §4F F1); no form of the app sends one.
+  PAYLOAD_TOO_LARGE: 'This request is too large to send. Shorten what you entered and try again.',
   // doc 05 §5.3.
   KYC_REQUIRED: 'Complete KYC to continue.',
   WALLET_NOT_FOUND: 'Complete KYC to continue.',

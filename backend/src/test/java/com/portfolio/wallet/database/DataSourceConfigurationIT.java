@@ -20,7 +20,9 @@ class DataSourceConfigurationIT extends DatabaseIntegrationTest {
   @Test
   void hikariPassesLogServerErrorDetailFalseWithItsExactKey() throws SQLException {
     assertThat(dataSource.unwrap(HikariDataSource.class).getDataSourceProperties())
-        .containsOnlyKeys("logServerErrorDetail")
+        // "options" carries the connection timeouts (documentations/08 §4G,
+        // DatabaseTimeoutConfiguration).
+        .containsOnlyKeys("logServerErrorDetail", "options")
         .extractingByKey("logServerErrorDetail")
         .hasToString("false");
   }

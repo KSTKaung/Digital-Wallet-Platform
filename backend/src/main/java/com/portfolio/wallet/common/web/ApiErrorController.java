@@ -47,6 +47,7 @@ public class ApiErrorController implements ErrorController {
       case 403 -> ErrorCode.FORBIDDEN;
       case 404 -> ErrorCode.NOT_FOUND;
       case 405 -> ErrorCode.METHOD_NOT_ALLOWED;
+      case 413 -> ErrorCode.PAYLOAD_TOO_LARGE;
       case 415 -> ErrorCode.UNSUPPORTED_MEDIA_TYPE;
       case 429 -> ErrorCode.RATE_LIMITED;
       default -> status >= 500 ? ErrorCode.SYSTEM_ERROR : ErrorCode.VALIDATION_ERROR;
@@ -59,6 +60,7 @@ public class ApiErrorController implements ErrorController {
       case FORBIDDEN -> "Access denied";
       case NOT_FOUND -> "Resource not found";
       case METHOD_NOT_ALLOWED -> "Method not allowed";
+      case PAYLOAD_TOO_LARGE -> RequestBodyLimitFilter.MESSAGE;
       case UNSUPPORTED_MEDIA_TYPE -> "Unsupported media type";
       case RATE_LIMITED -> "Too many requests";
       case VALIDATION_ERROR -> "Invalid request";

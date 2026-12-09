@@ -90,7 +90,7 @@ public class TransactionTimeouts {
   /** The mark of {@link #applied()}; it does nothing at completion. */
   private static final class Applied implements TransactionSynchronization {}
 
-  /** The {@code lock_timeout} value {@link #apply()} sets, such as {@code 5000ms}. */
+  /** The {@code lock_timeout} value {@link #apply()} sets, such as {@code 2000ms}. */
   public String lockTimeout() {
     return lockTimeout;
   }

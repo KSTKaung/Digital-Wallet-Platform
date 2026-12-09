@@ -9,7 +9,8 @@ import org.springframework.http.HttpStatus;
  * {@link #METHOD_NOT_ALLOWED} are MVP additions for generic framework errors that doc 02 maps to a
  * status but does not name (documentations/06 MVP-ADR-19, which also adds {@link #RATE_LIMITED},
  * {@link #UNSUPPORTED_MEDIA_TYPE}, {@link #INVALID_TRANSFER_STATE} and {@link #INVALID_KYC_STATE}).
- * {@link #INVALID_RESET_TOKEN} is the PR 7 addition (documentations/08 §4E.2 E3).
+ * {@link #INVALID_RESET_TOKEN} is the PR 7 addition (documentations/08 §4E.2 E3) and {@link
+ * #PAYLOAD_TOO_LARGE} the PR 8 one (§4F F1).
  */
 public enum ErrorCode {
   // Generic (MVP additions)
@@ -19,6 +20,8 @@ public enum ErrorCode {
   NOT_FOUND(HttpStatus.NOT_FOUND),
   METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED),
   UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE),
+  // A request body over app.http.max-request-body (owner, 2026-11-28, documentations/08 §4F F1).
+  PAYLOAD_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE),
   RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS),
 
   // Wallet and money movement

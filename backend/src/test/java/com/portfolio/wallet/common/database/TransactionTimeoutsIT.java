@@ -24,7 +24,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * {@link TransactionTimeouts} against PostgreSQL (documentations/06 MVP-ADR-06 "Lock and statement
  * timeouts"; doc 07 D14; doc 08 §4C.2 Q6): the values hold for the transaction, bound a lock wait
  * and a slow statement, and end with the transaction on commit, on rollback and after a timeout, so
- * the next transaction on the same pooled connection is not affected.
+ * the next transaction on the same pooled connection is back to the connection defaults.
  *
  * <p>The "same connection" is guaranteed, not hoped for: the bounded instance runs on one pooled
  * {@code wallet_app} connection through a {@link SingleConnectionDataSource}.
@@ -32,6 +32,14 @@ import org.springframework.transaction.support.TransactionTemplate;
 class TransactionTimeoutsIT extends DatabaseIntegrationTest {
 
   private static final Duration BOUND = Duration.ofSeconds(5);
+
+  /**
+   * Every pooled connection starts with the application values (documentations/08 §4F F4), as
+   * PostgreSQL shows them; a transaction's own values end with it and return to these.
+   */
+  private static final String CONNECTION_LOCK = "2s";
+
+  private static final String CONNECTION_STATEMENT = "10s";
 
   @Autowired TransactionTimeouts contextTimeouts;
   @Autowired PlatformTransactionManager transactionManager;
@@ -55,8 +63,8 @@ class TransactionTimeoutsIT extends DatabaseIntegrationTest {
   @AfterEach
   void release() throws Exception {
     // Back to the pool: it must be as clean as it came.
-    assertThat(show("lock_timeout")).isEqualTo("0");
-    assertThat(show("statement_timeout")).isEqualTo("0");
+    assertThat(show("lock_timeout")).isEqualTo(CONNECTION_LOCK);
+    assertThat(show("statement_timeout")).isEqualTo(CONNECTION_STATEMENT);
     pooled.close();
   }
 
@@ -81,18 +89,24 @@ class TransactionTimeoutsIT extends DatabaseIntegrationTest {
   }
 
   @Test
-  void theContextBeanSetsTheMvpDefaultsForItsTransactionOnly() {
+  void theContextBeanSetsTheConfiguredValuesForItsTransaction() {
     Map<String, Object> inside =
         new TransactionTemplate(transactionManager)
             .execute(
                 status -> {
+                  // Start from no timeout, so only apply() can bring the configured values back:
+                  // they equal the connection defaults since PR 8 (documentations/08 §4G).
+                  jdbc.execute("SET LOCAL lock_timeout = 0");
+                  jdbc.execute("SET LOCAL statement_timeout = 0");
                   contextTimeouts.apply();
                   return jdbc.queryForMap(
                       "SELECT current_setting('lock_timeout') AS lock,"
                           + " current_setting('statement_timeout') AS statement");
                 });
 
-    assertThat(inside).containsEntry("lock", "5s").containsEntry("statement", "10s");
+    assertThat(inside)
+        .containsEntry("lock", CONNECTION_LOCK)
+        .containsEntry("statement", CONNECTION_STATEMENT);
   }
 
   @Test
@@ -107,7 +121,9 @@ class TransactionTimeoutsIT extends DatabaseIntegrationTest {
 
     assertThat(inside).containsEntry("lock", "200ms").containsEntry("statement", "300ms");
     assertThat(next.get("pid")).isEqualTo(inside.get("pid"));
-    assertThat(next).containsEntry("lock", "0").containsEntry("statement", "0");
+    assertThat(next)
+        .containsEntry("lock", CONNECTION_LOCK)
+        .containsEntry("statement", CONNECTION_STATEMENT);
   }
 
   @Test
@@ -122,8 +138,8 @@ class TransactionTimeoutsIT extends DatabaseIntegrationTest {
         .hasMessage("rolled back");
 
     assertThat(nextTransactionSettings())
-        .containsEntry("lock", "0")
-        .containsEntry("statement", "0");
+        .containsEntry("lock", CONNECTION_LOCK)
+        .containsEntry("statement", CONNECTION_STATEMENT);
   }
 
   @Test
@@ -152,7 +168,7 @@ class TransactionTimeoutsIT extends DatabaseIntegrationTest {
       holder.rollback();
     }
     // The failed transaction's settings ended with its rollback.
-    assertThat(nextTransactionSettings()).containsEntry("lock", "0");
+    assertThat(nextTransactionSettings()).containsEntry("lock", CONNECTION_LOCK);
   }
 
   @Test
@@ -170,7 +186,7 @@ class TransactionTimeoutsIT extends DatabaseIntegrationTest {
 
     Duration waited = Duration.ofNanos(System.nanoTime() - start);
     assertThat(waited).isGreaterThanOrEqualTo(Duration.ofMillis(300)).isLessThan(BOUND);
-    assertThat(nextTransactionSettings()).containsEntry("statement", "0");
+    assertThat(nextTransactionSettings()).containsEntry("statement", CONNECTION_STATEMENT);
   }
 
   /** PostgreSQL's lock_not_available, whatever Spring names the exception. */

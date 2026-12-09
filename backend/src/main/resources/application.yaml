@@ -25,10 +25,6 @@ spring:
       data-source-properties:
         # PostgreSQL error detail can contain row values; keep it out of exceptions and logs.
         logServerErrorDetail: false
-  jpa:
-    open-in-view: false
-    hibernate:
-      ddl-auto: validate
   flyway:
     enabled: true
     locations: classpath:db/migration
@@ -96,15 +92,21 @@ logging:
 app:
   cors:
     allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:5173}
+  # Largest request body on any path; a larger one is 413 PAYLOAD_TOO_LARGE before security and MVC
+  # (owner, 2026-11-28, documentations/08 §4F F1; common.web.RequestBodyLimitFilter). Spring reads
+  # MB as 1024 * 1024 bytes, so this is 1 MiB; nginx enforces the same limit (client_max_body_size).
+  http:
+    max-request-body: 1MB
   # Lock and statement timeouts (documentations/06 MVP-ADR-06 "Lock and statement timeouts"; doc 07
-  # D14; owner, 2026-11-06, initial MVP defaults). Set with SET LOCAL as the first statement of
-  # every money transaction (deposits, withdrawals, transfers), of the risk assessment, the wallet
-  # lookup, freeze and unfreeze, the transfer cancel and each expiry, so no wait is unbounded (doc 07
-  # D14; a role-level default before production is D34). A timeout is 500 SYSTEM_ERROR
-  # and is never stored for an Idempotency-Key. Checked at startup: positive, whole milliseconds,
-  # at most 2147483647 ms, statement-timeout not shorter than lock-timeout.
+  # D14; owner, 2026-11-06; 2 s lock timeout and every connection, owner, 2026-11-28, doc 08 §4F F4).
+  # The defaults of every application connection (the pool's "options" startup parameter, set by
+  # common.database.DatabaseTimeoutConfiguration; Flyway is not affected), and set again with SET
+  # LOCAL as the first statement of every money transaction, the risk assessment, the wallet lookup,
+  # freeze and unfreeze, the transfer cancel and each expiry, so no wait is unbounded. A timeout is
+  # 500 SYSTEM_ERROR and is never stored for an Idempotency-Key. Checked at startup: positive, whole
+  # milliseconds, at most 2147483647 ms, statement-timeout not shorter than lock-timeout.
   database:
-    lock-timeout: 5s
+    lock-timeout: 2s
     statement-timeout: 10s
   # The scheduler of every @Scheduled job (common.scheduling.SchedulingConfiguration). Set here, not
   # with spring.task.scheduling.pool.size: with spring.threads.virtual.enabled Boot's scheduler is a

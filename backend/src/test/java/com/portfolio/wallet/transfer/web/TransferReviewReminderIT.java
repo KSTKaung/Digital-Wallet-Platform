@@ -384,7 +384,7 @@ class TransferReviewReminderIT extends TransferReviewFlowSupport {
   /**
    * D14 on the run's reads: while another session holds {@code ACCESS EXCLUSIVE} on the table of
    * the officer read ({@code auth.users}) or of the recorded-reminders read ({@code
-   * notification.notifications}), the run ends after the configured lock timeout (5 s) instead of
+   * notification.notifications}), the run ends after the configured lock timeout (2 s) instead of
    * waiting, logs the exception class only, writes nothing, and the next run reminds normally.
    */
   @ParameterizedTest
@@ -406,7 +406,7 @@ class TransferReviewReminderIT extends TransferReviewFlowSupport {
     }
 
     assertThat(reminded).isZero();
-    assertThat(took).as("ended by the 5 s lock timeout").isLessThan(15_000);
+    assertThat(took).as("ended by the 2 s lock timeout").isLessThan(15_000);
     assertThat(output)
         .contains("Transfer review reminder run stopped: failure=")
         .doesNotContain("LOCK TABLE")

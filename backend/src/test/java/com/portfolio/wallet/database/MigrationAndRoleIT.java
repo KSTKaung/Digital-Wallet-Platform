@@ -14,12 +14,17 @@ import org.flywaydb.core.api.CoreMigrationType;
 import org.flywaydb.core.api.MigrationInfo;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.core.env.Environment;
+import org.springframework.jdbc.support.JdbcTransactionManager;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.util.ClassUtils;
 
 /**
  * Acceptance criteria 1 and 2 (documentations/08 §4.4; test cases 1 and 2): Flyway migrates an
- * empty database as {@code wallet_owner}, a second run changes nothing, the context starts with
- * {@code ddl-auto: validate}, and the application runs as the unprivileged {@code wallet_app}.
+ * empty database as {@code wallet_owner}, a second run changes nothing, the context starts without
+ * JPA (JdbcClient only, documentations/06 MVP-ADR-07), and the application runs as the unprivileged
+ * {@code wallet_app}.
  */
 class MigrationAndRoleIT extends DatabaseIntegrationTest {
 
@@ -27,7 +32,8 @@ class MigrationAndRoleIT extends DatabaseIntegrationTest {
       List.of("auth", "usr", "wallet", "transfer", "ledger", "risk", "audit", "notification");
 
   @Autowired Environment environment;
-  @Autowired EntityManagerFactory entityManagerFactory;
+  @Autowired ApplicationContext context;
+  @Autowired PlatformTransactionManager transactionManager;
 
   // Criterion 1 -------------------------------------------------------------------------------
 
@@ -63,9 +69,13 @@ class MigrationAndRoleIT extends DatabaseIntegrationTest {
   }
 
   @Test
-  void contextStartsWithHibernateSchemaValidation() {
-    assertThat(environment.getProperty("spring.jpa.hibernate.ddl-auto")).isEqualTo("validate");
-    assertThat(entityManagerFactory.isOpen()).isTrue();
+  void contextStartsWithoutJpa() {
+    // The JPA starter was removed (documentations/08 §4G): no EntityManagerFactory, a JDBC
+    // transaction manager, and no spring.jpa settings left behind.
+    assertThat(context.getBeanNamesForType(EntityManagerFactory.class)).isEmpty();
+    assertThat(ClassUtils.isPresent("org.hibernate.SessionFactory", null)).isFalse();
+    assertThat(transactionManager).isInstanceOf(JdbcTransactionManager.class);
+    assertThat(environment.getProperty("spring.jpa.hibernate.ddl-auto")).isNull();
   }
 
   @Test

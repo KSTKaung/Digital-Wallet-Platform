@@ -42,7 +42,7 @@ Check: NOT NULL where required, CHECK constraints match documented enums, unique
 ### 5. Test
 - Integration tests (`*IT`, Testcontainers `postgres:18-alpine`) run all migrations from an empty database on startup.
 - Assert key constraints with tests (negative amount rejected, duplicate reference rejected, ledger UPDATE/DELETE rejected).
-- JPA mappings match the schema (`spring.jpa.hibernate.ddl-auto=validate`).
+- JdbcClient repositories (no JPA) read and write the new columns, and their tests run against the migrated schema.
 
 ## Verification
 - `./mvnw verify` passes; `git diff` shows only new migration files under `db/migration`.

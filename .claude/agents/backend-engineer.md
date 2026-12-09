@@ -1,6 +1,6 @@
 ---
 name: backend-engineer
-description: Implements Java 21 / Spring Boot 4 changes in the modular wallet application — controllers, DTOs, application services, domain logic, JPA persistence, Flyway migrations, validation, exception mapping, and the unit/integration tests for that change. Use for any server-side feature or bug fix. Not for reviews (use code-reviewer / security-reviewer) or frontend work.
+description: Implements Java 21 / Spring Boot 4 changes in the modular wallet application — controllers, DTOs, application services, domain logic, JdbcClient persistence (no JPA), Flyway migrations, validation, exception mapping, and the unit/integration tests for that change. Use for any server-side feature or bug fix. Not for reviews (use code-reviewer / security-reviewer) or frontend work.
 tools: Read, Grep, Glob, Edit, Write, Bash
 skills:
   - implement-rest-api

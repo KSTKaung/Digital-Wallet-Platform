@@ -422,8 +422,8 @@ class RiskAssessmentServiceIT extends DatabaseIntegrationTest {
     }
     assertThat(rows("SELECT count(*) FROM risk.risk_assessments WHERE customer_id = ?", sender))
         .isZero();
-    // SET LOCAL ended with that transaction: the next assessment is not bounded by it.
-    assertThat(jdbc.queryForObject("SHOW lock_timeout", String.class)).isEqualTo("0");
+    // SET LOCAL ended with that transaction: the connection is back to its 2 s default.
+    assertThat(jdbc.queryForObject("SHOW lock_timeout", String.class)).isEqualTo("2s");
     assertThat(countFor(countingService(() -> {}), sender)).isOne();
   }
 
