@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import { buttonClasses } from './Button';
 import { TextField, type TextFieldProps } from './TextField';
 
 export type PasswordFieldProps = Omit<TextFieldProps, 'type' | 'trailing' | 'inputMode' | 'id'> & {
@@ -21,7 +22,7 @@ export function PasswordField(props: PasswordFieldProps) {
           onClick={() => setVisible((v) => !v)}
           aria-label={`${visible ? 'Hide' : 'Show'} ${props.label.toLowerCase()}`}
           aria-controls={inputId}
-          className="shrink-0 rounded-md border border-slate-400 px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
+          className={`shrink-0 ${buttonClasses({ variant: 'secondary', size: 'sm' })}`}
         >
           {visible ? 'Hide' : 'Show'}
         </button>

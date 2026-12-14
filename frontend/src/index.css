@@ -1,11 +1,59 @@
 @import 'tailwindcss';
 
+/* Light theme only: no element ever gets .dark, so `dark:` utilities never apply. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@font-face {
+  font-family: 'Inter';
+  src: url('/fonts/InterVariable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 @theme {
-  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  --color-navy-950: #0b1326;
+  --color-navy-900: #101c36;
+  --color-navy-800: #1b2a4a;
+  --color-navy-700: #2a3c63;
+
+  --color-primary-50: #eff6ff;
+  --color-primary-100: #dbeafe;
+  --color-primary-600: #2563eb;
+  --color-primary-700: #1d4ed8;
+  --color-primary-800: #1e40af;
+
+  /* success-600 and warning-500 are for fills, icons and borders only, never for text. */
+  --color-success-50: #ecfdf3;
+  --color-success-600: #16a36a;
+  --color-success-700: #0f7a4f;
+
+  --color-warning-50: #fffbeb;
+  --color-warning-500: #f59e0b;
+  --color-warning-800: #92400e;
+
+  --color-danger-50: #fef2f2;
+  --color-danger-600: #dc2626;
+  --color-danger-700: #b91c1c;
+
+  --color-canvas: #f1f5f9;
+  --color-surface: #ffffff;
+  /* Form-control border: at least 3:1 against white (WCAG 1.4.11). */
+  --color-border-input: #76859b;
+
+  --radius-card: 0.75rem;
+
+  --shadow-card: 0 1px 2px rgb(16 28 54 / 0.06), 0 1px 3px rgb(16 28 54 / 0.08);
 }
 
 @layer base {
   :root {
-    color-scheme: light dark;
+    color-scheme: light;
+  }
+
+  body {
+    @apply bg-canvas font-sans text-slate-900 antialiased;
   }
 }

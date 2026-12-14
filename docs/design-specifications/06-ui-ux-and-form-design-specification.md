@@ -264,22 +264,26 @@ flowchart TD
 
 ### 4.1 Tokens
 
-`frontend/src/index.css` defines one custom token, `--font-sans` (`system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`), plus `color-scheme: light dark`. Everything else is the default Tailwind 4 palette and scale, written directly in class strings. Dark mode follows the operating system; there is no toggle. Status: IMPLEMENTED.
+**Updated 2026-12-14 (UI modernization B1, doc 08 §4H):**
+- `frontend/src/index.css` defines the design tokens in Tailwind 4's `@theme`. The theme is **light only** (U1): `color-scheme: light`, and the `dark:` variant is redefined to apply only under a `.dark` class that no element gets. The `dark:` classes still in page files are dead and are removed screen by screen (B3–B8).
+- The font is **Inter**, self-hosted from `frontend/public/fonts/InterVariable.woff2` under the SIL OFL (U2), with the system stack as a fallback.
+- `src/styles/tokens.test.ts` checks the WCAG contrast of the text pairs (at least 4.5:1) and of the input border (at least 3:1).
+- Status: IMPLEMENTED.
 
-| Role | Light | Dark | Used in |
-| --- | --- | --- | --- |
-| Page background | `slate-50` | `slate-950` | shell |
-| Surface (panels, inputs) | `white`, border `slate-200` | `slate-900`, border `slate-700` | panels, `INPUT_CLASSES` |
-| Primary text | `slate-900` | `slate-100` | body |
-| Secondary text | `slate-600`/`slate-700` | `slate-400`/`slate-300` | hints, notes |
-| Primary action | `blue-700` (hover `blue-800`); disabled `slate-500` | same | `PRIMARY_BUTTON_CLASSES` |
-| Link | `blue-700` (hover `blue-900`) | `blue-400` | `LINK_CLASSES` |
-| Focus ring | `outline-blue-600`, 2 px | same | every interactive element |
-| Error | `red-50` / `red-300` / `red-900`; field border `red-600` | `red-950` / `red-800` / `red-100` | `ErrorNotice`, field errors |
-| Warning / confirm | `amber-50` / `amber-400` / `amber-950` | `amber-950` / `amber-700` / `amber-100` | confirm panels, inactive-wallet notes, held result |
-| Success | `green-50` / `green-600` / `green-950` | `green-950` / `green-700` / `green-100` | money result panels |
-| Info / done | `blue-50` / `blue-300` / `blue-950` | `blue-950` / `blue-800` / `blue-100` | `InfoNotice`, completion notices |
-| Chip tones | success green, warning amber, danger red, neutral slate | `*-950` backgrounds | `components/StatusChip.tsx:3-12` |
+| Token | Value | Use |
+| --- | --- | --- |
+| `navy-900` (`-950`, `-800`, `-700`) | `#101c36` | Shell, dark surfaces, dialog backdrop |
+| `primary-600` / `-700` / `-800`; `-50`, `-100` | `#2563eb` / `#1d4ed8` / `#1e40af`; `#eff6ff`, `#dbeafe` | Primary action (hover `-700`), links (`-700`), focus ring (`-600`), info tint |
+| `success-600` / `-700` / `-50` | `#16a36a` / `#0f7a4f` / `#ecfdf3` | `-600` for fills, icons and borders only; `-700` for text |
+| `warning-500` / `-800` / `-50` | `#f59e0b` / `#92400e` / `#fffbeb` | `-500` for fills, icons and borders only; `-800` for text |
+| `danger-600` / `-700` / `-50` | `#dc2626` / `#b91c1c` / `#fef2f2` | Danger button (`-600`), error text and field border |
+| `canvas` | `#f1f5f9` | Page background (`body`) |
+| `surface` | `#ffffff` | Cards, inputs, dialogs |
+| `border-input` | `#76859b` | Input and secondary-button border (3:1 against white) |
+| `radius-card` | `0.75rem` | Cards and dialogs; controls use `rounded-md`, chips `rounded-full` |
+| `shadow-card` | `0 1px 2px rgb(16 28 54 / 0.06), 0 1px 3px rgb(16 28 54 / 0.08)` | Cards and toasts, the only elevation besides dialogs |
+
+General text stays on Tailwind's slate scale (`slate-900` primary, `slate-600` secondary). Status chips use `-700`/`-800` text on the `-50` tint with a visible border.
 
 **Typography:**
 
@@ -287,7 +291,7 @@ flowchart TD
 | --- | --- |
 | Brand | `text-2xl font-semibold` |
 | h1 | `text-xl font-semibold` |
-| h2 | `text-lg font-medium` |
+| h2 | `text-lg font-medium` (pages not yet redesigned); `text-lg font-semibold` in `Dialog` and `CardHeader` |
 | Body | `text-base` |
 | Labels, hints, tables, buttons | `text-sm` |
 | Inputs | `text-base` (prevents iOS zoom) |
@@ -312,23 +316,32 @@ flowchart TD
 
 **Breakpoints:** only `sm` (640 px). There are no `md:`, `lg:` or `xl:` classes.
 
-**Radius:** `rounded` on nav links and links, `rounded-md` on buttons, inputs and notices, `rounded-lg` on panels, `rounded-full` on chips.
+**Radius:** `rounded` on nav links and links, `rounded-md` on buttons, inputs and notices, `rounded-lg` on panels not yet redesigned, `rounded-card` on `Card` and `Dialog`, `rounded-full` on chips.
 
-**Shadows:** `shadow-sm` on inputs only. Panels have no shadow.
+**Shadows:** `shadow-xs` on inputs, `shadow-card` on `Card` and toasts, `shadow-xl` on dialogs. Panels not yet redesigned have no shadow.
 
 ### 4.2 Shared components
 
 | Component | Variants / API | Accessibility | Evidence |
 | --- | --- | --- | --- |
-| Primary, secondary and link styles | Class constants applied to `<button>` or `<Link>`. There is no `<Button>` component | focus-visible ring | `components/SubmitButton.tsx:3-10` |
-| `SubmitButton` | `busy`, `busyText` | disabled and `aria-busy` while busy | `SubmitButton.tsx:16-30` |
-| `TextField` | `type` text, email, tel, password or date; `hint`, `error`, `maxLength`, `max`, `readOnly`, `inputMode` | label, hint and error linked via `aria-describedby`; `aria-invalid` | `components/TextField.tsx:3-94` |
-| `PasswordField` | Show/Hide toggle | toggle has `aria-label` and `aria-controls` | `components/PasswordField.tsx:9-31` |
-| `SelectField`, `TextAreaField` | native `<select>`; `<textarea>` with `rows` defaulting to 3 | same as TextField | `SelectField.tsx`, `TextAreaField.tsx` |
-| `StatusChip` | tones success, warning, danger, neutral | meaning carried by text; border as a non-colour cue | `StatusChip.tsx:1-26` |
+| `Button`, `ButtonLink`, `buttonClasses` | variants primary, secondary, ghost, danger; sizes `sm`, `md`; `fullWidth`; `busy`, `busyText` | focus-visible ring; disabled and `aria-busy` while busy | `components/Button.tsx` |
+| Primary, secondary and link styles | Legacy class constants, now built from `buttonClasses` | focus-visible ring | `components/SubmitButton.tsx` |
+| `SubmitButton` | `busy`, `busyText`; built on `Button` | disabled and `aria-busy` while busy | `SubmitButton.tsx` |
+| `Field` | label, required marker, hint, control, error with icon | the `*` marker sits beside the `<label>` and is `aria-hidden`, so the accessible name is exactly the label; the control carries `required`. Known gap until each form is redesigned (B3–B8): no form yet shows a "* Required field" legend for sighted users (WCAG 3.3.2) | `components/Field.tsx`, `fieldIds.ts` |
+| `TextField` | `type` text, email, tel, password or date; `hint`, `error`, `maxLength`, `max`, `readOnly`, `inputMode`; built on `Field` | label, hint and error linked via `aria-describedby`; `aria-invalid` | `components/TextField.tsx` |
+| `PasswordField` | Show/Hide toggle | toggle has `aria-label` and `aria-controls` | `components/PasswordField.tsx` |
+| `SelectField`, `TextAreaField` | native `<select>`; `<textarea>` with `rows` defaulting to 3; built on `Field` | same as TextField | `SelectField.tsx`, `TextAreaField.tsx` |
+| `StatusChip` | tones success, warning, danger, info, neutral | meaning carried by text; border as a non-colour cue | `StatusChip.tsx` |
+| `Notice` | tones info, success, warning, danger; optional title and icon | `role="alert"` for danger, `role="status"` otherwise | `components/Notice.tsx` |
+| `Card`, `CardHeader` | `as` section, div or article; `padding="none"`; header with title, description, actions and heading level | real heading element | `components/Card.tsx` |
+| `Skeleton`, `LoadingSkeleton` | grey blocks; a labelled loading region | blocks `aria-hidden`; `role="status"` with a visually hidden "Loading…" | `components/Skeleton.tsx` |
+| `EmptyState` | icon, title, description, action | — | `components/EmptyState.tsx` |
+| Icons | 25 original line icons | `aria-hidden` unless titled (then `role="img"`) | `components/icons.tsx` |
+| `Dialog`, `ConfirmDialog` | native `<dialog>`; title, description, footer; `dismissible`; confirm tone primary or danger, `busy`, `error` | modal, focus moves in and returns to the opener; Escape closes unless busy; errors inside as `role="alert"` | `components/Dialog.tsx`, `ConfirmDialog.tsx` |
+| `ToastProvider`, `useToast` | tones info, success, warning, danger; at most 3; auto-dismiss after 5 s | polite `role="status"` region; "Dismiss notification" button. Never used for a money result or as the only error feedback (U8) | `components/Toast.tsx`, mounted in `App.tsx` |
 | Domain chips | `WalletStatusChip`, `LedgerStatusChip`, `TransferStatusChip`, `TransferLedger`. An unknown value is shown as sent | sr-only "Not posted" | `pages/wallet/WalletChips.tsx`, `pages/transfer/TransferParts.tsx:14-46` |
-| `ErrorNotice` / `LoadErrorNotice` | message plus "Reference: {correlationId}"; optional actions | `role="alert"`, receives focus | `components/ErrorNotice.tsx:11-48` |
-| `InfoNotice`, `RefreshFailed`, `KycRequiredNotice` | status text; inline refresh error; "Complete KYC to continue." with "Go to KYC" | `role="status"` (RefreshFailed has none) | `ErrorNotice.tsx:51-60`, `RefreshFailed.tsx`, `KycRequiredNotice.tsx` |
+| `ErrorNotice` / `LoadErrorNotice` | message plus "Reference: {correlationId}"; optional actions | `role="alert"`, receives focus | `components/ErrorNotice.tsx` (built on `Notice`) |
+| `InfoNotice`, `RefreshFailed`, `KycRequiredNotice` | status text; inline refresh error; "Complete KYC to continue." with "Go to KYC" | `role="status"` (RefreshFailed has none) | `ErrorNotice.tsx`, `RefreshFailed.tsx`, `KycRequiredNotice.tsx` |
 | `Pager` | Previous / "Page N of M" / Next; hidden when there is one page | `<nav aria-label>` | `components/Pager.tsx:7-45` |
 | `BangkokTime`, `formatMoney` | "19 Nov 2026, 17:30 (Bangkok time)"; "1,500.00 THB", formatted from the decimal text and never rounded | `<time dateTime>`; signs written as text | `BangkokTime.tsx`, `format/money.ts:45-72` |
 | `HealthStatus` | "Platform status" panel | `aria-live="polite"` | `HealthStatus.tsx:10-68` |

@@ -1,4 +1,6 @@
 import { useId, type HTMLAttributes, type ReactNode, type Ref } from 'react';
+import { Field } from './Field';
+import { describedBy } from './fieldIds';
 
 export interface TextFieldProps {
   label: string;
@@ -24,8 +26,15 @@ export interface TextFieldProps {
   id?: string;
 }
 
+/** Shared control classes. `:read-only` also matches `<select>`, so the read-only tint (a variant,
+ * so it wins over `bg-white`) is added by
+ * TextField only, from its `readOnly` prop. */
 export const INPUT_CLASSES =
-  'block w-full rounded-md border bg-white px-3 py-2 text-base text-slate-900 shadow-sm focus:outline-2 focus:outline-offset-1 focus:outline-blue-600 dark:bg-slate-900 dark:text-slate-100';
+  'block w-full rounded-md border bg-white px-3 py-2 text-base text-slate-900 shadow-xs focus:outline-2 focus:outline-offset-1 focus:outline-primary-600';
+
+/** Border colour for a control: the error colour while it has an error. */
+export const INPUT_BORDER_CLASSES = 'border-border-input';
+export const INPUT_ERROR_BORDER_CLASSES = 'border-danger-600';
 
 /** A labelled input. The label, hint and error are all programmatically associated. */
 export function TextField({
@@ -48,20 +57,9 @@ export function TextField({
 }: TextFieldProps) {
   const generatedId = useId();
   const inputId = id ?? `${name}-${generatedId}`;
-  const hintId = `${inputId}-hint`;
-  const errorId = `${inputId}-error`;
-  const describedBy = [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(' ');
 
   return (
-    <div className="space-y-1">
-      <label htmlFor={inputId} className="block text-sm font-medium">
-        {label}
-      </label>
-      {hint && (
-        <p id={hintId} className="text-sm text-slate-600 dark:text-slate-400">
-          {hint}
-        </p>
-      )}
+    <Field id={inputId} label={label} hint={hint} error={error} required={required}>
       <div className="flex gap-2">
         <input
           ref={ref}
@@ -77,18 +75,13 @@ export function TextField({
           readOnly={readOnly}
           required={required}
           aria-invalid={error ? true : undefined}
-          aria-describedby={describedBy || undefined}
-          className={`${INPUT_CLASSES} ${
-            error ? 'border-red-600 dark:border-red-400' : 'border-slate-400 dark:border-slate-600'
+          aria-describedby={describedBy(inputId, { hint, error })}
+          className={`${INPUT_CLASSES} ${error ? INPUT_ERROR_BORDER_CLASSES : INPUT_BORDER_CLASSES}${
+            readOnly ? ' read-only:bg-slate-50' : ''
           }`}
         />
         {trailing}
       </div>
-      {error && (
-        <p id={errorId} className="text-sm font-medium text-red-700 dark:text-red-400">
-          {error}
-        </p>
-      )}
-    </div>
+    </Field>
   );
 }

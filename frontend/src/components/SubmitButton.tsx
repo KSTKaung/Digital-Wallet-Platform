@@ -1,13 +1,14 @@
+// The shared class helpers / hook live beside the components they style, as the spec requires.
+/* eslint-disable react-refresh/only-export-components */
 import type { ReactNode } from 'react';
+import { Button, buttonClasses } from './Button';
 
-export const PRIMARY_BUTTON_CLASSES =
-  'inline-flex items-center justify-center rounded-md bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:bg-slate-500';
+export const PRIMARY_BUTTON_CLASSES = buttonClasses({ variant: 'primary' });
 
-export const SECONDARY_BUTTON_CLASSES =
-  'inline-flex items-center justify-center rounded-md border border-slate-400 px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:text-slate-500 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800';
+export const SECONDARY_BUTTON_CLASSES = buttonClasses({ variant: 'secondary' });
 
 export const LINK_CLASSES =
-  'rounded text-blue-700 underline underline-offset-4 hover:text-blue-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:text-blue-400 dark:hover:text-blue-300';
+  'rounded text-primary-700 underline underline-offset-4 hover:text-primary-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600';
 
 /**
  * Form submit button. While `busy` it is disabled and shows `busyText`; the form's submit handler
@@ -23,8 +24,8 @@ export function SubmitButton({
   children: ReactNode;
 }) {
   return (
-    <button type="submit" disabled={busy} aria-busy={busy} className={PRIMARY_BUTTON_CLASSES}>
-      {busy ? busyText : children}
-    </button>
+    <Button type="submit" variant="primary" busy={busy} busyText={busyText}>
+      {children}
+    </Button>
   );
 }
