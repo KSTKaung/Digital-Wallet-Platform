@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { Notice } from './Notice';
 import { describeError, type DescribedError, type ErrorOverrides } from '../api/errorMessages';
 
 /**
@@ -16,16 +17,17 @@ export function ErrorNotice({ error, children }: { error: DescribedError; childr
   }, [error]);
 
   return (
-    <div
+    <Notice
       ref={ref}
+      tone="danger"
       role="alert"
       tabIndex={-1}
-      className="space-y-1 rounded-md border border-red-300 bg-red-50 p-3 text-red-900 focus:outline-2 focus:outline-offset-2 focus:outline-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-100"
+      className="focus:outline-2 focus:outline-offset-2 focus:outline-danger-700"
     >
       <p className="font-medium">{error.message}</p>
       {error.correlationId && <p className="text-sm">Reference: {error.correlationId}</p>}
       {children}
-    </div>
+    </Notice>
   );
 }
 
@@ -49,12 +51,5 @@ export function LoadErrorNotice({
 
 /** A neutral or success message (role="status", announced politely). */
 export function InfoNotice({ children }: { children: ReactNode }) {
-  return (
-    <div
-      role="status"
-      className="rounded-md border border-blue-300 bg-blue-50 p-3 text-blue-950 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-100"
-    >
-      {children}
-    </div>
-  );
+  return <Notice tone="info">{children}</Notice>;
 }

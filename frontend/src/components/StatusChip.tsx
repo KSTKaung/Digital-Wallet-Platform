@@ -1,14 +1,11 @@
-export type ChipTone = 'success' | 'warning' | 'danger' | 'neutral';
+export type ChipTone = 'success' | 'warning' | 'danger' | 'info' | 'neutral';
 
 const TONE_CLASSES: Readonly<Record<ChipTone, string>> = {
-  success:
-    'border-green-700 bg-green-50 text-green-900 dark:border-green-500 dark:bg-green-950 dark:text-green-100',
-  warning:
-    'border-amber-600 bg-amber-50 text-amber-950 dark:border-amber-500 dark:bg-amber-950 dark:text-amber-100',
-  danger:
-    'border-red-700 bg-red-50 text-red-900 dark:border-red-500 dark:bg-red-950 dark:text-red-100',
-  neutral:
-    'border-slate-500 bg-slate-100 text-slate-900 dark:border-slate-500 dark:bg-slate-800 dark:text-slate-100',
+  success: 'border-success-600 bg-success-50 text-success-700',
+  warning: 'border-warning-500 bg-warning-50 text-warning-800',
+  danger: 'border-danger-600 bg-danger-50 text-danger-700',
+  info: 'border-primary-600 bg-primary-50 text-primary-700',
+  neutral: 'border-slate-400 bg-slate-100 text-slate-800',
 };
 
 /**

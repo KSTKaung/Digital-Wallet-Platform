@@ -31,4 +31,4 @@ export function AuthPage({
   );
 }
 
-export const FORM_CLASSES = 'space-y-4';
+export { FORM_CLASSES } from '../../components/formStyles';

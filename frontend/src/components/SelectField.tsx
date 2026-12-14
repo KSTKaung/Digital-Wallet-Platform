@@ -1,5 +1,7 @@
 import { useId, type ReactNode } from 'react';
-import { INPUT_CLASSES } from './TextField';
+import { Field } from './Field';
+import { describedBy } from './fieldIds';
+import { INPUT_BORDER_CLASSES, INPUT_CLASSES, INPUT_ERROR_BORDER_CLASSES } from './TextField';
 
 export interface SelectOption<V extends string> {
   value: V;
@@ -27,20 +29,9 @@ export function SelectField<V extends string>({
   required?: boolean;
 }) {
   const selectId = `${name}-${useId()}`;
-  const hintId = `${selectId}-hint`;
-  const errorId = `${selectId}-error`;
-  const describedBy = [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(' ');
 
   return (
-    <div className="space-y-1">
-      <label htmlFor={selectId} className="block text-sm font-medium">
-        {label}
-      </label>
-      {hint && (
-        <p id={hintId} className="text-sm text-slate-600 dark:text-slate-400">
-          {hint}
-        </p>
-      )}
+    <Field id={selectId} label={label} hint={hint} error={error} required={required}>
       <select
         id={selectId}
         name={name}
@@ -48,10 +39,8 @@ export function SelectField<V extends string>({
         onChange={(event) => onChange(event.target.value as V)}
         required={required}
         aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy || undefined}
-        className={`${INPUT_CLASSES} ${
-          error ? 'border-red-600 dark:border-red-400' : 'border-slate-400 dark:border-slate-600'
-        }`}
+        aria-describedby={describedBy(selectId, { hint, error })}
+        className={`${INPUT_CLASSES} ${error ? INPUT_ERROR_BORDER_CLASSES : INPUT_BORDER_CLASSES}`}
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>
@@ -59,11 +48,6 @@ export function SelectField<V extends string>({
           </option>
         ))}
       </select>
-      {error && (
-        <p id={errorId} className="text-sm font-medium text-red-700 dark:text-red-400">
-          {error}
-        </p>
-      )}
-    </div>
+    </Field>
   );
 }
