@@ -168,7 +168,10 @@ class SchemaObjectsIT extends DatabaseIntegrationTest {
         "usr.ix_kyc_applications_customer_created | (customer_id, created_at) | ",
         // MVP-ADR-25: the dispatcher claims due PENDING rows.
         "notification.ix_notifications_pending_due | (next_attempt_at, event_id)"
-            + " | WHERE ((status)::text = 'PENDING'::text)"
+            + " | WHERE ((status)::text = 'PENDING'::text)",
+        // MVP-ADR-27: the retention purge deletes final rows, oldest first.
+        "notification.ix_notifications_final_updated | (updated_at, event_id)"
+            + " | WHERE ((status)::text = ANY ((ARRAY['SENT'::character varying, 'FAILED'::character varying])::text[]))"
       })
   void accessPathIndexExists(String index, String columns, String predicate) {
     String definition =

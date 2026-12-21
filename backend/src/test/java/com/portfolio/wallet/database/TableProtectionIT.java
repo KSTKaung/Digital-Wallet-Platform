@@ -63,9 +63,9 @@ class TableProtectionIT extends DatabaseIntegrationTest {
         // Profile and KYC history are never deleted (V8).
         new ProtectedTable("usr.customers", "user_id", "country_code"),
         // A DRAFT, whose content the update guard lets change.
-        new ProtectedTable("usr.kyc_applications", "id", "first_name"),
-        // The email outbox: SENT and FAILED rows are kept (V9, MVP-ADR-25).
-        new ProtectedTable("notification.notifications", "event_id", "attempts"));
+        new ProtectedTable("usr.kyc_applications", "id", "first_name"));
+    // The email outbox is no longer here: since V13 an expired SENT or FAILED row can be deleted
+    // (MVP-ADR-27); NotificationConstraintsIT covers its delete and TRUNCATE rules.
   }
 
   // Append-only tables, as wallet_app ---------------------------------------------------------
@@ -374,13 +374,6 @@ class TableProtectionIT extends DatabaseIntegrationTest {
       }
       case "usr.customers" -> newCustomer();
       case "usr.kyc_applications" -> newKycApplication(newCustomer());
-      case "notification.notifications" -> {
-        UUID eventId = UUID.randomUUID();
-        insert(
-            "notification.notifications",
-            row("event_id", eventId, "user_id", UUID.randomUUID(), "kind", "WALLET_FROZEN"));
-        yield eventId;
-      }
       default -> throw new IllegalArgumentException("no fixture for " + table.name());
     };
   }

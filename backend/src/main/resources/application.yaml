@@ -157,6 +157,18 @@ app:
       # The longest the address lookup of one send may run in the database; a timeout fails the
       # attempt (MVP value). Whole seconds.
       address-lookup-timeout: 5s
+      # Retention (documentations/06 MVP-ADR-27): SENT and FAILED rows are deleted once they have
+      # been final for longer than the period; PENDING rows never are. Checked at startup.
+      retention:
+        # Turns the scheduled purge on; tests turn it off and call the purge directly.
+        enabled: true
+        # 30 days (owner, 2026-11-28). At least 30 days, the floor of V13's delete trigger; a
+        # shorter period needs a migration. Must be longer than app.transfer.review.duration (D29).
+        period: 30d
+        # How often the job runs and the most rows one DELETE removes: hourly, 500 (owner,
+        # 2026-12-21, R-Q6; as the other clean-up jobs, MVP-ADR-06 Z7).
+        interval: 1h
+        batch-size: 500
   wallet:
     # Random wallet numbers drawn on a KYC approval before it fails because each was taken; a
     # clash is very unlikely (10 random digits, documentations/06 MVP-ADR-20). Not a documented

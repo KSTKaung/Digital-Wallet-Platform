@@ -218,6 +218,31 @@ public class NotificationRepository {
         .update();
   }
 
+  /**
+   * Deletes at most {@code batchSize} rows that have been {@code SENT} or {@code FAILED} for longer
+   * than {@code retentionSeconds}, oldest first, skipping rows another run holds (MVP-ADR-27). The
+   * age is measured on the database's clock, the one V13's delete trigger uses, so the purge never
+   * selects a row the trigger refuses as long as the period is at least the trigger's 30 days.
+   *
+   * @return how many rows were deleted
+   */
+  public int deleteFinalOlderThan(long retentionSeconds, int batchSize) {
+    return jdbc.sql(
+            """
+            DELETE FROM notification.notifications
+            WHERE event_id IN (
+              SELECT event_id FROM notification.notifications
+              WHERE status IN ('SENT', 'FAILED')
+                AND updated_at < now() - make_interval(secs => :retentionSeconds)
+              ORDER BY updated_at, event_id
+              LIMIT :batchSize
+              FOR UPDATE SKIP LOCKED)
+            """)
+        .param("retentionSeconds", retentionSeconds)
+        .param("batchSize", batchSize)
+        .update();
+  }
+
   private OutboxRow map(ResultSet rs) throws SQLException {
     return new OutboxRow(
         rs.getObject("event_id", UUID.class),

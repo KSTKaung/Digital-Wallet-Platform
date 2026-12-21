@@ -77,6 +77,8 @@ public final class PostgresTestDatabase {
     registry.add("spring.flyway.placeholders[app_role]", () -> APP_ROLE);
     // Tests drive the outbox dispatcher themselves, so no background run races them.
     registry.add("app.notification.outbox.enabled", () -> false);
+    // And the outbox purge, so no background run deletes the rows a test planted.
+    registry.add("app.notification.outbox.retention.enabled", () -> false);
     // Tests call the idempotency purge themselves, for the same reason.
     registry.add("app.wallet.idempotency.purge.enabled", () -> false);
     registry.add("app.transfer.idempotency.purge.enabled", () -> false);

@@ -78,8 +78,9 @@ class PrivilegesIT extends DatabaseIntegrationTest {
           // at table level (V8).
           entry("usr.customers", Set.of("SELECT")),
           entry("usr.kyc_applications", APPEND_ONLY),
-          // The email outbox: never deleted; UPDATE only by column (V9, MVP-ADR-25).
-          entry("notification.notifications", APPEND_ONLY));
+          // The email outbox: UPDATE only by column (V9, MVP-ADR-25); DELETE for the retention
+          // purge, which V13's trigger limits to rows final for more than 30 days (MVP-ADR-27).
+          entry("notification.notifications", APPEND_AND_PURGE));
 
   private static final Map<String, Set<String>> COLUMN_UPDATE_GRANTS =
       Map.ofEntries(
