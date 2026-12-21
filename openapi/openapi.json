@@ -41,6 +41,17 @@
         "required" : [ "currentPassword", "newPassword" ],
         "type" : "object"
       },
+      "CloseInvestigationRequest" : {
+        "properties" : {
+          "outcome" : {
+            "description" : "Staff-only. Required: at most 500 characters, a letter or digit, no control or format characters.",
+            "maxLength" : 500,
+            "type" : "string"
+          }
+        },
+        "required" : [ "outcome" ],
+        "type" : "object"
+      },
       "Counterparty" : {
         "properties" : {
           "maskedName" : {
@@ -182,6 +193,180 @@
           }
         },
         "required" : [ "action", "actorUserId", "decidedBy", "reason", "reasonCategory", "recordedAt", "requestedAction", "systemReason" ],
+        "type" : "object"
+      },
+      "Investigation" : {
+        "properties" : {
+          "closedAt" : {
+            "description" : "Null while OPEN; set by the server when it closes",
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "closedBy" : {
+            "description" : "The closing compliance officer; null while OPEN",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "openedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "outcome" : {
+            "description" : "The closing officer's text, staff-only; null while OPEN",
+            "type" : [ "string", "null" ]
+          },
+          "status" : {
+            "description" : "OPEN or CLOSED",
+            "type" : "string"
+          }
+        },
+        "required" : [ "closedAt", "closedBy", "id", "openedAt", "outcome", "status" ],
+        "type" : "object"
+      },
+      "InvestigationAssessment" : {
+        "properties" : {
+          "amount" : {
+            "type" : "number"
+          },
+          "assessedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "assessmentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "decision" : {
+            "description" : "BLOCK for an assessment that opened an investigation",
+            "type" : "string"
+          },
+          "rules" : {
+            "items" : {
+              "$ref" : "#/components/schemas/InvestigationRuleHit"
+            },
+            "type" : "array"
+          },
+          "score" : {
+            "description" : "The risk score, 0-100",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "transferId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "assessedAt", "assessmentId", "currency", "decision", "rules", "score", "transferId" ],
+        "type" : "object"
+      },
+      "InvestigationDetailResponse" : {
+        "properties" : {
+          "assessment" : {
+            "$ref" : "#/components/schemas/InvestigationAssessment"
+          },
+          "investigation" : {
+            "$ref" : "#/components/schemas/Investigation"
+          },
+          "sender" : {
+            "$ref" : "#/components/schemas/InvestigationSender"
+          },
+          "transfer" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/InvestigationTransfer"
+            }, {
+              "type" : "null"
+            } ],
+            "description" : "The assessed transfer; null when the assessment has no transfer row (an orphan assessment, documentations/06 MVP-ADR-24 Q4)"
+          }
+        },
+        "required" : [ "assessment", "investigation", "sender", "transfer" ],
+        "type" : "object"
+      },
+      "InvestigationRuleHit" : {
+        "properties" : {
+          "code" : {
+            "description" : "TRANSFER_AMOUNT, TRANSFER_FREQUENCY, NEW_RECIPIENT or NEW_SENDER_WALLET (documentations/06 MVP-ADR-24)",
+            "type" : "string"
+          },
+          "weight" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "code", "weight" ],
+        "type" : "object"
+      },
+      "InvestigationSender" : {
+        "properties" : {
+          "customerId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "firstName" : {
+            "type" : "string"
+          },
+          "lastName" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "customerId", "firstName", "lastName" ],
+        "type" : "object"
+      },
+      "InvestigationSummaryResponse" : {
+        "properties" : {
+          "amount" : {
+            "type" : "number"
+          },
+          "closedAt" : {
+            "description" : "Null while OPEN",
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "investigationId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "openedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "score" : {
+            "description" : "The risk score of the assessment, 0-100",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "status" : {
+            "description" : "OPEN or CLOSED",
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "closedAt", "currency", "investigationId", "openedAt", "score", "status" ],
+        "type" : "object"
+      },
+      "InvestigationTransfer" : {
+        "properties" : {
+          "reference" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "transferId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "reference", "status", "transferId" ],
         "type" : "object"
       },
       "KycApplicationRequest" : {
@@ -456,6 +641,21 @@
           }
         },
         "required" : [ "page", "size", "totalElements", "totalPages" ],
+        "type" : "object"
+      },
+      "PageResponseInvestigationSummaryResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/InvestigationSummaryResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
         "type" : "object"
       },
       "PageResponseKycReviewSummaryResponse" : {
@@ -1299,6 +1499,356 @@
           "bearerAuth" : [ ]
         } ],
         "summary" : "Unfreeze a customer's wallet",
+        "tags" : [ "Admin" ]
+      }
+    },
+    "/api/v1/admin/investigations" : {
+      "get" : {
+        "description" : "Newest first (openedAt), then by id. Without status, every investigation.",
+        "operationId" : "listInvestigations",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "enum" : [ "OPEN", "CLOSED" ],
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "default" : 20,
+            "format" : "int32",
+            "maximum" : 100,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseInvestigationSummaryResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`VALIDATION_ERROR`: a missing or invalid query parameter. The message names the field, never its value.\n\n`VALIDATION_ERROR`: status other than OPEN or CLOSED"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`FORBIDDEN`: the caller's role may not use this endpoint"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`RATE_LIMITED`: too many requests; retry after Retry-After seconds",
+            "headers" : {
+              "Retry-After" : {
+                "description" : "Whole seconds to wait before retrying",
+                "schema" : {
+                  "type" : "integer"
+                }
+              }
+            }
+          },
+          "500" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`SYSTEM_ERROR`: an unexpected error; no internal detail is returned"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "List the investigations",
+        "tags" : [ "Admin" ]
+      }
+    },
+    "/api/v1/admin/investigations/{investigationId}" : {
+      "get" : {
+        "description" : "With its assessment, the transfer when its row exists, and the sender.",
+        "operationId" : "getInvestigation",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "investigationId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/InvestigationDetailResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`VALIDATION_ERROR`: a path id that is not a UUID (a well-formed unknown id is the 404). The message names the field, never its value."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`FORBIDDEN`: the caller's role may not use this endpoint"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`NOT_FOUND`: no such resource, or it belongs to someone else: the response is identical"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`RATE_LIMITED`: too many requests; retry after Retry-After seconds",
+            "headers" : {
+              "Retry-After" : {
+                "description" : "Whole seconds to wait before retrying",
+                "schema" : {
+                  "type" : "integer"
+                }
+              }
+            }
+          },
+          "500" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`SYSTEM_ERROR`: an unexpected error; no internal detail is returned"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Get an investigation",
+        "tags" : [ "Admin" ]
+      }
+    },
+    "/api/v1/admin/investigations/{investigationId}/close" : {
+      "post" : {
+        "operationId" : "closeInvestigation",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "investigationId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CloseInvestigationRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/InvestigationDetailResponse"
+                }
+              }
+            },
+            "description" : "The detail as committed."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`VALIDATION_ERROR`: a path id that is not a UUID (a well-formed unknown id is the 404); a malformed body or a body field that fails validation. The message names the field, never its value.\n\n`VALIDATION_ERROR`: a missing, blank or invalid outcome, or one over 500 characters"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`FORBIDDEN`: the caller's role may not use this endpoint"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`NOT_FOUND`: no such resource, or it belongs to someone else: the response is identical"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`INVALID_INVESTIGATION_STATE`: no longer OPEN"
+          },
+          "413" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication"
+          },
+          "415" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`UNSUPPORTED_MEDIA_TYPE`: the body is not application/json"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`RATE_LIMITED`: too many requests; retry after Retry-After seconds",
+            "headers" : {
+              "Retry-After" : {
+                "description" : "Whole seconds to wait before retrying",
+                "schema" : {
+                  "type" : "integer"
+                }
+              }
+            }
+          },
+          "500" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`SYSTEM_ERROR`: an unexpected error; no internal detail is returned"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Close an open investigation",
         "tags" : [ "Admin" ]
       }
     },

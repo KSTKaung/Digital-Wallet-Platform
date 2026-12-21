@@ -5,7 +5,13 @@
 
 import type { ComponentType } from 'react';
 import type { Role } from '../../auth/tokenStore';
-import { LockIcon, ShieldCheckIcon, TransferIcon, type IconProps } from '../../components/icons';
+import {
+  LockIcon,
+  SearchIcon,
+  ShieldCheckIcon,
+  TransferIcon,
+  type IconProps,
+} from '../../components/icons';
 
 export interface StaffNavItem {
   to: string;
@@ -35,6 +41,13 @@ export const STAFF_NAV_ITEMS: readonly StaffNavItem[] = [
     label: 'Transfer reviews',
     section: 'Reviews',
     icon: TransferIcon,
+    roles: COMPLIANCE_ROLES,
+  },
+  {
+    to: '/admin/investigations',
+    label: 'Investigations',
+    section: 'Reviews',
+    icon: SearchIcon,
     roles: COMPLIANCE_ROLES,
   },
   // Listed as "Wallet management" (documentations/08 §4H U7); the page heading stays "Wallet

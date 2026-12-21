@@ -4,6 +4,8 @@ import { RequireRole } from '../auth/RequireRole';
 import { CUSTOMER_ROLES, STAFF_ROLES } from '../auth/roles';
 import { AdminHome } from '../pages/admin/AdminHome';
 import { CustomerWalletPage } from '../pages/admin/CustomerWalletPage';
+import { InvestigationPage } from '../pages/admin/InvestigationPage';
+import { InvestigationsPage } from '../pages/admin/InvestigationsPage';
 import { KycQueuePage } from '../pages/admin/KycQueuePage';
 import { KycReviewPage } from '../pages/admin/KycReviewPage';
 import { TransferReviewPage } from '../pages/admin/TransferReviewPage';
@@ -111,6 +113,16 @@ export const routes: RouteObject[] = [
                 path: 'transfer-reviews/:transferId',
                 element: <TransferReviewPage />,
                 handle: titleHandle('Transfer review'),
+              },
+              {
+                path: 'investigations',
+                element: <InvestigationsPage />,
+                handle: titleHandle('Investigations'),
+              },
+              {
+                path: 'investigations/:investigationId',
+                element: <InvestigationPage />,
+                handle: titleHandle('Investigation'),
               },
             ],
           },

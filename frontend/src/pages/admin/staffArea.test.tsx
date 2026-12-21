@@ -17,6 +17,10 @@ import { PENDING_ITEM, TRANSFER_ID } from '../../test/transferReviewFixtures';
 const LIST = '/api/v1/admin/kyc/applications';
 const TRANSFER_LIST = '/api/v1/admin/transfer-reviews';
 const TRANSFER_PAGES = ['/admin/transfer-reviews', `/admin/transfer-reviews/${TRANSFER_ID}`];
+const INVESTIGATION_PAGES = [
+  '/admin/investigations',
+  '/admin/investigations/5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b',
+];
 const CUSTOMERS_PAGE = '/admin/customers';
 const health = () => jsonResponse(200, { status: 'UP' });
 
@@ -52,10 +56,15 @@ describe('staff navigation by role', () => {
     expect(area.getAllByRole('link').map((link) => link.textContent)).toEqual([
       'KYC reviews',
       'Transfer reviews',
+      'Investigations',
     ]);
     expect(nav().getByRole('link', { name: 'Transfer reviews' })).toHaveAttribute(
       'href',
       '/admin/transfer-reviews',
+    );
+    expect(nav().getByRole('link', { name: 'Investigations' })).toHaveAttribute(
+      'href',
+      '/admin/investigations',
     );
     expect(nav().queryByRole('link', { name: 'Wallet management' })).not.toBeInTheDocument();
     expect(await screen.findByText('Gateway is up')).toBeInTheDocument();
@@ -69,6 +78,7 @@ describe('staff navigation by role', () => {
 
     expect(nav().queryByRole('link', { name: 'KYC reviews' })).not.toBeInTheDocument();
     expect(nav().queryByRole('link', { name: 'Transfer reviews' })).not.toBeInTheDocument();
+    expect(nav().queryByRole('link', { name: 'Investigations' })).not.toBeInTheDocument();
     expect(nav().getByRole('link', { name: 'Wallet management' })).toHaveAttribute(
       'href',
       CUSTOMERS_PAGE,
@@ -90,6 +100,7 @@ describe('staff navigation by role', () => {
     expect(nav().getByRole('link', { name: 'Deposit' })).toBeInTheDocument();
     expect(nav().queryByRole('link', { name: 'KYC reviews' })).not.toBeInTheDocument();
     expect(nav().queryByRole('link', { name: 'Transfer reviews' })).not.toBeInTheDocument();
+    expect(nav().queryByRole('link', { name: 'Investigations' })).not.toBeInTheDocument();
     expect(nav().queryByRole('link', { name: 'Wallet management' })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Staff area' })).not.toBeInTheDocument();
     expect(await screen.findByText('Complete KYC to continue.')).toBeInTheDocument();
@@ -164,17 +175,19 @@ describe('/admin', () => {
     expect(adminCalls(http)).toHaveLength(0);
   });
 
-  it.each([['/admin/kyc'], [`/admin/kyc/${APPLICATION_ID}`], ...TRANSFER_PAGES.map((p) => [p])])(
-    'refuses %s to an admin without calling the API',
-    (path) => {
-      setSession(ADMIN, 900);
-      const http = stubs();
-      renderRoute(path);
+  it.each([
+    ['/admin/kyc'],
+    [`/admin/kyc/${APPLICATION_ID}`],
+    ...TRANSFER_PAGES.map((p) => [p]),
+    ...INVESTIGATION_PAGES.map((p) => [p]),
+  ])('refuses %s to an admin without calling the API', (path) => {
+    setSession(ADMIN, 900);
+    const http = stubs();
+    renderRoute(path);
 
-      expect(screen.getByRole('heading', { level: 1, name: 'Not available' })).toBeInTheDocument();
-      expect(adminCalls(http)).toHaveLength(0);
-    },
-  );
+    expect(screen.getByRole('heading', { level: 1, name: 'Not available' })).toBeInTheDocument();
+    expect(adminCalls(http)).toHaveLength(0);
+  });
 
   it.each([
     ['/admin'],
@@ -183,6 +196,7 @@ describe('/admin', () => {
     ['/ADMIN/KYC'],
     [CUSTOMERS_PAGE],
     ...TRANSFER_PAGES.map((p) => [p]),
+    ...INVESTIGATION_PAGES.map((p) => [p]),
   ])('shows a customer at %s "Not available" and calls no admin API', (path) => {
     setSession(CUSTOMER, 900);
     const http = stubs();
@@ -199,6 +213,7 @@ describe('/admin', () => {
     [`/admin/kyc/${APPLICATION_ID}`],
     [CUSTOMERS_PAGE],
     ...TRANSFER_PAGES.map((p) => [p]),
+    ...INVESTIGATION_PAGES.map((p) => [p]),
   ])('sends a signed-out visitor of %s to sign in, without calling the admin API', async (path) => {
     const http = stubs();
     const router = renderRoute(path);

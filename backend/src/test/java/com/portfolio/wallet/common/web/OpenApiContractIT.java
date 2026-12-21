@@ -207,21 +207,29 @@ class OpenApiContractIT {
   @Test
   void nullableFieldsAreMarkedAndStillRequired() {
     Map<String, List<String>> nullable =
-        Map.of(
-            "TransferResponse", List.of("rejectionReason", "reviewExpiresAt", "ledgerStatus"),
-            "TransferStatusResponse", List.of("ledgerStatus"),
-            "KycStatusResponse", List.of("applicationId", "verificationLevel"),
-            "KycApplicationResponse", List.of("rejectionReason", "submittedAt", "decidedAt"),
-            "CustomerProfileResponse",
-                List.of("phoneNumber", "firstName", "lastName", "dateOfBirth", "countryCode"),
-            "KycReviewDetailResponse", List.of("decidedAt", "reviewerId", "rejectionReason"),
-            "KycReviewSummaryResponse", List.of("decidedAt"),
-            "TransferReviewSummaryResponse", List.of("score"),
-            "TransferReviewDetailResponse",
-                List.of("decidedAt", "rejectionReasonCategory", "ledgerStatus"),
-            "History",
+        Map.ofEntries(
+            Map.entry(
+                "TransferResponse", List.of("rejectionReason", "reviewExpiresAt", "ledgerStatus")),
+            Map.entry("TransferStatusResponse", List.of("ledgerStatus")),
+            Map.entry("KycStatusResponse", List.of("applicationId", "verificationLevel")),
+            Map.entry(
+                "KycApplicationResponse", List.of("rejectionReason", "submittedAt", "decidedAt")),
+            Map.entry(
+                "CustomerProfileResponse",
+                List.of("phoneNumber", "firstName", "lastName", "dateOfBirth", "countryCode")),
+            Map.entry(
+                "KycReviewDetailResponse", List.of("decidedAt", "reviewerId", "rejectionReason")),
+            Map.entry("KycReviewSummaryResponse", List.of("decidedAt")),
+            Map.entry("TransferReviewSummaryResponse", List.of("score")),
+            Map.entry(
+                "TransferReviewDetailResponse",
+                List.of("decidedAt", "rejectionReasonCategory", "ledgerStatus")),
+            Map.entry(
+                "History",
                 List.of(
-                    "requestedAction", "actorUserId", "reasonCategory", "reason", "systemReason"));
+                    "requestedAction", "actorUserId", "reasonCategory", "reason", "systemReason")),
+            Map.entry("InvestigationSummaryResponse", List.of("closedAt")),
+            Map.entry("Investigation", List.of("closedAt", "closedBy", "outcome")));
     JsonNode schemas = generated.path("components").path("schemas");
     nullable.forEach(
         (schema, fields) -> {
@@ -235,6 +243,17 @@ class OpenApiContractIT {
                 .contains(field);
           }
         });
+    // A nullable object is a union of its reference and null, never a type next to the $ref.
+    JsonNode transfer =
+        schemas.path("InvestigationDetailResponse").path("properties").path("transfer");
+    assertThat(transfer.has("$ref")).isFalse();
+    assertThat(transfer.has("type")).isFalse();
+    assertThat(transfer.path("anyOf").toString())
+        .isEqualTo(
+            "[{\"$ref\":\"#/components/schemas/InvestigationTransfer\"},{\"type\":\"null\"}]");
+    assertThat(required(schemas, "InvestigationDetailResponse")).contains("transfer");
+    assertThat(required(schemas, "InvestigationTransfer"))
+        .containsExactlyInAnyOrder("transferId", "reference", "status");
     JsonNode createdAt =
         schemas.path("TransferResponse").path("properties").path("createdAt").path("type");
     assertThat(createdAt.isArray()).as("TransferResponse.createdAt is never null").isFalse();
@@ -246,6 +265,7 @@ class OpenApiContractIT {
     JsonNode schemas = generated.path("components").path("schemas");
     assertThat(required(schemas, "TokenResponse")).contains("accessToken", "expiresIn");
     assertThat(required(schemas, "RejectTransferRequest")).containsExactly("reason");
+    assertThat(required(schemas, "CloseInvestigationRequest")).containsExactly("outcome");
     assertThat(required(schemas, "CreateTransferRequest"))
         .containsExactlyInAnyOrder("receiverWalletNumber", "amount", "currency");
     assertThat(required(schemas, "ApiErrorResponse"))
@@ -391,7 +411,12 @@ class OpenApiContractIT {
               "POST /api/v1/admin/transfer-reviews/{transferId}/approve 200"),
           Map.entry(
               "rejectTransferReview",
-              "POST /api/v1/admin/transfer-reviews/{transferId}/reject 200"));
+              "POST /api/v1/admin/transfer-reviews/{transferId}/reject 200"),
+          Map.entry("listInvestigations", "GET /api/v1/admin/investigations 200"),
+          Map.entry("getInvestigation", "GET /api/v1/admin/investigations/{investigationId} 200"),
+          Map.entry(
+              "closeInvestigation",
+              "POST /api/v1/admin/investigations/{investigationId}/close 200"));
 
   /** "METHOD path" → operation, for every operation of the generated document. */
   private Map<String, JsonNode> operations() {

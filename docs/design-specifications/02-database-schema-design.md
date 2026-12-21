@@ -648,7 +648,7 @@ A case opened by a risk `BLOCK`. Status: IMPLEMENTED (`V5:149-224`).
   - `ck_investigations_closed_by_outcome`: a `CLOSED` row has all three set.
 - **Triggers:** an insert guard (the row must be `OPEN`) and an update guard (`CLOSED` is final, identity columns cannot change).
 - **Grants:** `SELECT, INSERT, UPDATE`.
-- **Writer:** only `RiskAssessmentRepository#openInvestigation`. **No code closes or lists investigations** (GAP, MVP-ADR-24 Q13).
+- **Writers:** `RiskAssessmentRepository#openInvestigation` opens one on a `BLOCK`; `InvestigationRepository` closes an `OPEN` one with a conditional update (`closed_by`, `outcome`; the trigger sets `closed_at`) and lists and reads them (PR 10, MVP-ADR-24 Q13 amendment).
 
 ### 7.6 ER diagram: `risk`
 
@@ -1283,5 +1283,5 @@ These are consolidated in [07](07-traceability-and-open-questions.md):
 | Kind | Items |
 | --- | --- |
 | Discrepancies | JPA wording in MVP-ADR-07; risk "band" column; stale V1 comment; `version` described as database-set |
-| Gaps | investigations cannot be closed; no field encryption; no outbox retention; 7-year retention not implemented; no ledger hash checksums; `device` never written; no migration lock timeout; `CLOSED` and `FROZEN`/`SUSPENDED` states unreachable; no reversal table |
+| Gaps | no field encryption; 7-year retention not implemented; no ledger hash checksums; `device` never written; no migration lock timeout; `CLOSED` and `FROZEN`/`SUSPENDED` states unreachable; no reversal table |
 | Open questions | outbox retention; migration safety; role-level timeout; 7-year retention design; unused indexes; duplicate document references; KYC correction workflow; minimum age |

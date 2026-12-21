@@ -97,9 +97,12 @@ public class SecurityConfig {
     "/api/v1/auth/logout", "/api/v1/auth/change-password"
   };
 
-  /** KYC decisions (MVP-ADR-10 amendment) and transfer reviews (MVP-ADR-12, -24). */
+  /**
+   * KYC decisions (MVP-ADR-10 amendment), transfer reviews (MVP-ADR-12, -24) and investigations
+   * (MVP-ADR-24 Q13; documentations/08 §4J).
+   */
   private static final String[] COMPLIANCE_PATHS = {
-    "/api/v1/admin/kyc/**", "/api/v1/admin/transfer-reviews/**"
+    "/api/v1/admin/kyc/**", "/api/v1/admin/transfer-reviews/**", "/api/v1/admin/investigations/**"
   };
 
   /** Wallet freeze and unfreeze (MVP-ADR-10 amendment). */

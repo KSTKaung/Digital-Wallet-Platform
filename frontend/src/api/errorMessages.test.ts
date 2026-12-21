@@ -37,6 +37,7 @@ describe('describeError', () => {
     ['RISK_BLOCKED', /^The transfer was refused.$/],
     ['INVALID_TRANSFER_STATE', /can no longer be cancelled/],
     ['PAYLOAD_TOO_LARGE', /too large to send/],
+    ['INVALID_INVESTIGATION_STATE', /^This investigation is no longer open\.$/],
   ])('maps %s to customer text', (code, expected) => {
     const described = describeError(err(400, code));
     expect(described.message).toMatch(expected);
@@ -229,6 +230,12 @@ describe('staff wording', () => {
     );
     expect(describeError(err(409, 'INVALID_TRANSFER_STATE')).message).toBe(
       'This transfer can no longer be cancelled: it has already been decided or has expired.',
+    );
+  });
+
+  it('labels the outcome field of an investigation close', () => {
+    expect(describeError(err(400, 'VALIDATION_ERROR', 'outcome: must not be blank')).message).toBe(
+      'Outcome must not be blank.',
     );
   });
 

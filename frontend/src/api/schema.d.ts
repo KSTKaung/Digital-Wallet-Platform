@@ -47,6 +47,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/investigations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the investigations
+         * @description Newest first (openedAt), then by id. Without status, every investigation.
+         */
+        get: operations["listInvestigations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/investigations/{investigationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get an investigation
+         * @description With its assessment, the transfer when its row exists, and the sender.
+         */
+        get: operations["getInvestigation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/investigations/{investigationId}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close an open investigation */
+        post: operations["closeInvestigation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/kyc/applications": {
         parameters: {
             query?: never;
@@ -707,6 +764,10 @@ export interface components {
             currentPassword: string;
             newPassword: string;
         };
+        CloseInvestigationRequest: {
+            /** @description Staff-only. Required: at most 500 characters, a letter or digit, no control or format characters. */
+            outcome: string;
+        };
         Counterparty: {
             maskedName: string;
             maskedWalletNumber: string;
@@ -768,6 +829,89 @@ export interface components {
             requestedAction: string | null;
             /** @description The system reason when the system decided, else null */
             systemReason: string | null;
+        };
+        Investigation: {
+            /**
+             * Format: date-time
+             * @description Null while OPEN; set by the server when it closes
+             */
+            closedAt: string | null;
+            /**
+             * Format: uuid
+             * @description The closing compliance officer; null while OPEN
+             */
+            closedBy: string | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            openedAt: string;
+            /** @description The closing officer's text, staff-only; null while OPEN */
+            outcome: string | null;
+            /** @description OPEN or CLOSED */
+            status: string;
+        };
+        InvestigationAssessment: {
+            amount: number;
+            /** Format: date-time */
+            assessedAt: string;
+            /** Format: uuid */
+            assessmentId: string;
+            currency: string;
+            /** @description BLOCK for an assessment that opened an investigation */
+            decision: string;
+            rules: components["schemas"]["InvestigationRuleHit"][];
+            /**
+             * Format: int32
+             * @description The risk score, 0-100
+             */
+            score: number;
+            /** Format: uuid */
+            transferId: string;
+        };
+        InvestigationDetailResponse: {
+            assessment: components["schemas"]["InvestigationAssessment"];
+            investigation: components["schemas"]["Investigation"];
+            sender: components["schemas"]["InvestigationSender"];
+            /** @description The assessed transfer; null when the assessment has no transfer row (an orphan assessment, documentations/06 MVP-ADR-24 Q4) */
+            transfer: components["schemas"]["InvestigationTransfer"] | null;
+        };
+        InvestigationRuleHit: {
+            /** @description TRANSFER_AMOUNT, TRANSFER_FREQUENCY, NEW_RECIPIENT or NEW_SENDER_WALLET (documentations/06 MVP-ADR-24) */
+            code: string;
+            /** Format: int32 */
+            weight: number;
+        };
+        InvestigationSender: {
+            /** Format: uuid */
+            customerId: string;
+            firstName: string;
+            lastName: string;
+        };
+        InvestigationSummaryResponse: {
+            amount: number;
+            /**
+             * Format: date-time
+             * @description Null while OPEN
+             */
+            closedAt: string | null;
+            currency: string;
+            /** Format: uuid */
+            investigationId: string;
+            /** Format: date-time */
+            openedAt: string;
+            /**
+             * Format: int32
+             * @description The risk score of the assessment, 0-100
+             */
+            score: number;
+            /** @description OPEN or CLOSED */
+            status: string;
+        };
+        InvestigationTransfer: {
+            reference: string;
+            status: string;
+            /** Format: uuid */
+            transferId: string;
         };
         KycApplicationRequest: {
             documentReference: string;
@@ -889,6 +1033,10 @@ export interface components {
             totalElements: number;
             /** Format: int64 */
             totalPages: number;
+        };
+        PageResponseInvestigationSummaryResponse: {
+            items: components["schemas"]["InvestigationSummaryResponse"][];
+            page: components["schemas"]["PageInfo"];
         };
         PageResponseKycReviewSummaryResponse: {
             items: components["schemas"]["KycReviewSummaryResponse"][];
@@ -1252,6 +1400,272 @@ export interface operations {
             };
             /** @description `NOT_FOUND`: no such resource, or it belongs to someone else: the response is identical */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `UNSUPPORTED_MEDIA_TYPE`: the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `RATE_LIMITED`: too many requests; retry after Retry-After seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    listInvestigations: {
+        parameters: {
+            query?: {
+                status?: "OPEN" | "CLOSED";
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageResponseInvestigationSummaryResponse"];
+                };
+            };
+            /**
+             * @description `VALIDATION_ERROR`: a missing or invalid query parameter. The message names the field, never its value.
+             *
+             *     `VALIDATION_ERROR`: status other than OPEN or CLOSED
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `RATE_LIMITED`: too many requests; retry after Retry-After seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    getInvestigation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                investigationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvestigationDetailResponse"];
+                };
+            };
+            /** @description `VALIDATION_ERROR`: a path id that is not a UUID (a well-formed unknown id is the 404). The message names the field, never its value. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `NOT_FOUND`: no such resource, or it belongs to someone else: the response is identical */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `RATE_LIMITED`: too many requests; retry after Retry-After seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    closeInvestigation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                investigationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloseInvestigationRequest"];
+            };
+        };
+        responses: {
+            /** @description The detail as committed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvestigationDetailResponse"];
+                };
+            };
+            /**
+             * @description `VALIDATION_ERROR`: a path id that is not a UUID (a well-formed unknown id is the 404); a malformed body or a body field that fails validation. The message names the field, never its value.
+             *
+             *     `VALIDATION_ERROR`: a missing, blank or invalid outcome, or one over 500 characters
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `NOT_FOUND`: no such resource, or it belongs to someone else: the response is identical */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `INVALID_INVESTIGATION_STATE`: no longer OPEN */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

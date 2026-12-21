@@ -231,13 +231,31 @@ public class OpenApiDocumentation implements OpenApiCustomizer, OperationCustomi
     return AnnotatedElementUtils.hasAnnotation(element, type);
   }
 
-  /** {@code nullable: true} (OpenAPI 3.0 style, from the annotation) as a 3.1 type union. */
+  /**
+   * {@code nullable: true} (OpenAPI 3.0 style, from the annotation) as a 3.1 type union. A nullable
+   * reference to another schema (which swagger-core writes as {@code type: "null"} next to the
+   * {@code $ref}, a schema that only {@code null} could satisfy together with the reference)
+   * becomes {@code anyOf: [{$ref}, {type: "null"}]} with the property's description.
+   */
+  // Schema.types(Set) and anyOf(List) are raw in the swagger model.
+  @SuppressWarnings({"unchecked", "rawtypes"})
   private static void markNullableProperties(Schema<?> schema) {
     if (schema.getProperties() == null) {
       return;
     }
-    for (Schema<?> property : schema.getProperties().values()) {
-      if (Boolean.TRUE.equals(property.getNullable())) {
+    for (Map.Entry<String, Schema> entry : schema.getProperties().entrySet()) {
+      Schema<?> property = entry.getValue();
+      boolean nullType = property.getTypes() != null && property.getTypes().contains("null");
+      if (property.get$ref() != null && (Boolean.TRUE.equals(property.getNullable()) || nullType)) {
+        Schema<?> union =
+            new Schema<>()
+                .anyOf(
+                    List.of(
+                        new Schema<>().$ref(property.get$ref()),
+                        new Schema<>().types(Set.of("null"))))
+                .description(property.getDescription());
+        entry.setValue(union);
+      } else if (Boolean.TRUE.equals(property.getNullable())) {
         Set<String> types = new LinkedHashSet<>();
         if (property.getTypes() != null) {
           types.addAll(property.getTypes());
