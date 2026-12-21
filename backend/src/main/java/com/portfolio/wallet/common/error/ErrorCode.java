@@ -9,8 +9,9 @@ import org.springframework.http.HttpStatus;
  * {@link #METHOD_NOT_ALLOWED} are MVP additions for generic framework errors that doc 02 maps to a
  * status but does not name (documentations/06 MVP-ADR-19, which also adds {@link #RATE_LIMITED},
  * {@link #UNSUPPORTED_MEDIA_TYPE}, {@link #INVALID_TRANSFER_STATE} and {@link #INVALID_KYC_STATE}).
- * {@link #INVALID_RESET_TOKEN} is the PR 7 addition (documentations/08 §4E.2 E3) and {@link
- * #PAYLOAD_TOO_LARGE} the PR 8 one (§4F F1).
+ * {@link #INVALID_RESET_TOKEN} is the PR 7 addition (documentations/08 §4E.2 E3), {@link
+ * #PAYLOAD_TOO_LARGE} the PR 8 one (§4F F1) and {@link #INVALID_INVESTIGATION_STATE} the PR 10 one
+ * (§4F F2).
  */
 public enum ErrorCode {
   // Generic (MVP additions)
@@ -43,6 +44,10 @@ public enum ErrorCode {
   KYC_REQUIRED(HttpStatus.FORBIDDEN),
   KYC_ALREADY_ACTIVE(HttpStatus.CONFLICT),
   INVALID_KYC_STATE(HttpStatus.CONFLICT),
+
+  // Investigations: a close of one that is no longer OPEN (owner, 2026-11-28, documentations/08
+  // §4F F2).
+  INVALID_INVESTIGATION_STATE(HttpStatus.CONFLICT),
 
   // Authentication
   INVALID_OTP(HttpStatus.BAD_REQUEST),

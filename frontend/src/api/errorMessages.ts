@@ -70,6 +70,8 @@ const MESSAGES: Readonly<Record<string, string>> = {
   RISK_BLOCKED: 'The transfer was refused.',
   INVALID_TRANSFER_STATE:
     'This transfer can no longer be cancelled: it has already been decided or has expired.',
+  // Investigations (staff only, doc 02 §2.7): closed meanwhile by this or another officer.
+  INVALID_INVESTIGATION_STATE: 'This investigation is no longer open.',
 };
 
 /**
@@ -129,6 +131,7 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   receiverWalletNumber: 'Wallet number',
   description: 'Description',
   reason: 'Reason',
+  outcome: 'Outcome',
   customerId: 'Customer ID',
 };
 

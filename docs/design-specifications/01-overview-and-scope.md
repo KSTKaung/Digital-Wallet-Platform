@@ -363,7 +363,7 @@ The FR IDs below were assigned by this specification; doc 05 uses its own featur
 | FR-TRF-03 | Transfer detail and status, with the same visibility rule | MVP-ADR-24 | transfer | `#get`, `#status` | IMPLEMENTED |
 | FR-TRF-04 | Cancel a `PENDING_REVIEW` transfer before its deadline | MVP-ADR-24 | transfer | `#cancel` | IMPLEMENTED |
 | FR-RISK-01 | Score 0–100 from configured rules and thresholds. Fails closed | MVP-ADR-24 | risk | `RiskAssessmentService` | IMPLEMENTED |
-| FR-RISK-02 | `BLOCK` opens an investigation | MVP-ADR-24 | risk | `risk.investigations` | IMPLEMENTED (opening only; list and close are a GAP) |
+| FR-RISK-02 | `BLOCK` opens an investigation | MVP-ADR-24 | risk | `risk.investigations` | IMPLEMENTED (opened on a `BLOCK`; listed, read and closed by a `COMPLIANCE_OFFICER` since PR 10, MVP-ADR-24 Q13 amendment) |
 | FR-REV-01 | Transfer review queue (soonest deadline first) and detail | MVP-ADR-24 | admin | `TransferReviewController#queue`, `#get` | IMPLEMENTED |
 | FR-REV-02 | Approve or reject a held transfer. A reviewer who is a party to the transfer gets 403 | MVP-ADR-24 | admin → transfer | `#approve`, `#reject` | IMPLEMENTED |
 | FR-REV-03 | Expiry after `app.transfer.review.duration`; reminder after `reminder-after` | MVP-ADR-24 | transfer | `TransferExpirySchedule`, `TransferReviewReminderSchedule` | IMPLEMENTED |
@@ -521,7 +521,7 @@ flowchart TD
 | Premium tier, limit changes, manual adjustments, maker-checker | not needed in the MVP (MVP-ADR-12) |
 | Account-level suspend and login freeze | out (MVP-ADR-10 "Freeze") |
 | Staff customer search | Backlog (doc 08 §4D D5) |
-| Investigation list and close | documented gap (MVP-ADR-24 Q13) |
+| Investigation list and close | implemented in PR 10 (MVP-ADR-24 Q13 amendment) |
 | KYC correction workflow; duplicate-document detection | future, open (MVP-ADR-10 P5, P6) |
 | Step-up auth, field-level encryption, breached-password check, ledger hash checksums, KMS, JWKS rotation, WAF, HSTS, Permissions-Policy, SAST, image scanning, SBOM | documented gaps (doc 06 §4) |
 | Degraded mode, `PENDING_POST`, `FAILED_POST` | not applicable (MVP-ADR-03) |

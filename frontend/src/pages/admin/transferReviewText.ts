@@ -144,21 +144,36 @@ const JAVA_STRIP = new RegExp(`^(?:${JAVA_WHITESPACE})+|(?:${JAVA_WHITESPACE})+$
  * a letter or a digit. The text is still sent as typed; the server normalises it.
  */
 export function rejectTransferReasonError(reason: string): string | undefined {
-  const checked = reason.normalize('NFC').replace(JAVA_STRIP, '');
+  return reasonTextError(reason, {
+    label: 'Reason',
+    whenBlank: 'Enter a reason.',
+    maxLength: TRANSFER_REJECTION_REASON_MAX_LENGTH,
+  });
+}
+
+/**
+ * The same TextRules.requireReason checks for any staff text field with those rules (the transfer
+ * reject reason, the investigation outcome), named by {@code label} in each message.
+ */
+export function reasonTextError(
+  text: string,
+  rule: { label: string; whenBlank: string; maxLength: number },
+): string | undefined {
+  const checked = text.normalize('NFC').replace(JAVA_STRIP, '');
   if (checked === '') {
-    return 'Enter a reason.';
+    return rule.whenBlank;
   }
   if (/[\r\n]/.test(checked)) {
-    return 'Reason must be on one line, without line breaks.';
+    return `${rule.label} must be on one line, without line breaks.`;
   }
   if (/[\p{Cc}\p{Cs}\p{Cf}]/u.test(checked)) {
-    return 'Reason must not contain control characters or invisible formatting characters.';
+    return `${rule.label} must not contain control characters or invisible formatting characters.`;
   }
-  if (Array.from(checked).length > TRANSFER_REJECTION_REASON_MAX_LENGTH) {
-    return `Reason must have at most ${TRANSFER_REJECTION_REASON_MAX_LENGTH} characters.`;
+  if (Array.from(checked).length > rule.maxLength) {
+    return `${rule.label} must have at most ${rule.maxLength} characters.`;
   }
   if (!/[\p{L}\p{N}]/u.test(checked)) {
-    return 'Reason must contain a letter or a digit.';
+    return `${rule.label} must contain a letter or a digit.`;
   }
   return undefined;
 }

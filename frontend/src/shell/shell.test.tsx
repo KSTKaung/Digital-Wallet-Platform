@@ -81,7 +81,12 @@ describe('navigation items by role', () => {
     stubs();
     renderRoute('/');
 
-    expect(linkNames(sidebar())).toEqual(['KYC reviews', 'Transfer reviews', 'Account settings']);
+    expect(linkNames(sidebar())).toEqual([
+      'KYC reviews',
+      'Transfer reviews',
+      'Investigations',
+      'Account settings',
+    ]);
     expect(sidebar().getByText('Reviews')).toBeInTheDocument();
     await screen.findByText('Gateway is up');
   });
@@ -266,7 +271,12 @@ describe('mobile drawer', () => {
     await user.click(openMenuButton());
 
     const mobile = within(screen.getByRole('navigation', { name: 'Mobile' }));
-    expect(linkNames(mobile)).toEqual(['KYC reviews', 'Transfer reviews', 'Account settings']);
+    expect(linkNames(mobile)).toEqual([
+      'KYC reviews',
+      'Transfer reviews',
+      'Investigations',
+      'Account settings',
+    ]);
   });
 });
 

@@ -365,6 +365,14 @@ public class TransferRepository {
         .optional();
   }
 
+  /**
+   * Any transfer, whatever its status, as committed now, without a lock. Staff reads only (the
+   * investigation detail); customer reads go through {@link #findVisible}.
+   */
+  public Optional<TransferRow> findById(UUID id) {
+    return jdbc.sql(SELECT + "id = :id").param("id", id).query(TransferRepository::map).optional();
+  }
+
   /** A transfer that was held for review, as committed now, without a lock. */
   public Optional<TransferRow> findHeldForReview(UUID id) {
     return jdbc.sql(SELECT + HELD_FOR_REVIEW)
