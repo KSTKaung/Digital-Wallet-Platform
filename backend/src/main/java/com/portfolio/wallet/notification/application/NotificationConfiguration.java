@@ -14,7 +14,11 @@ import org.springframework.core.env.Environment;
  * otherwise.
  */
 @Configuration
-@EnableConfigurationProperties({NotificationProperties.class, OutboxProperties.class})
+@EnableConfigurationProperties({
+  NotificationProperties.class,
+  OutboxProperties.class,
+  OutboxRetentionProperties.class
+})
 public class NotificationConfiguration {
 
   @Bean

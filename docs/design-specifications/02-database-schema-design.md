@@ -37,7 +37,7 @@ How to read the column tables:
 | Databases | one | IMPLEMENTED MVP-ADR-02 |
 | Module schemas | `auth`, `usr`, `wallet`, `transfer`, `ledger`, `risk`, `audit`, `notification` | IMPLEMENTED `V1:7-14` |
 | Flyway history | schema `flyway` (`spring.flyway.default-schema`) | IMPLEMENTED `app.yaml:42-43` |
-| Migration stream | one stream, `classpath:db/migration`, V1–V12 | IMPLEMENTED `app.yaml:34` |
+| Migration stream | one stream, `classpath:db/migration`, V1–V13 | IMPLEMENTED `app.yaml:34` |
 | Persistence | `JdbcClient` repositories, no JPA entities | IMPLEMENTED; MVP-ADR-10 amendment |
 | Cross-schema foreign keys | none; cross-module links are logical uuid references (§12) | IMPLEMENTED; MVP-ADR-02 |
 | Isolation | READ COMMITTED by default. Set explicitly on KYC profile, submit and approve and on the risk assessment. Reconciliation runs read-only REPEATABLE READ | IMPLEMENTED (`KycReviewService#approve`; `RiskAssessmentService`) |
@@ -71,8 +71,9 @@ How to read the column tables:
 | **V10** | — | Replaces `wallet.set_attempted_at()`, which now stamps `statement_timestamp()` (V3 object). Adds 4 CHECKs on `wallet.idempotency_records` (`V10:10-38`) |
 | **V11** | — | Re-adds `ck_notifications_kind` as a superset (V9). Adds `ck_transfers_rejection_reason_category` and `uq_transfers_risk_assessment` (V4). Adds 3 columns and 8 CHECKs on `risk.risk_reviews` (V5). Adds 4 CHECKs on `transfer.idempotency_records` (`V11:17-127`) |
 | **V12** | — | Adds `ck_risk_rule_hits_rule_code` (V5) (`V12:19-22`) |
+| **V13** | — | Outbox retention (MVP-ADR-27): delete-guard and TRUNCATE triggers, index `ix_notifications_final_updated`, DELETE granted on `notification.notifications` (V9) |
 
-V10–V12 leave the earlier migration files unchanged. Their ALTERs ran under an `ACCESS EXCLUSIVE` lock on tables that were empty or small at the time (owner decision AA1). The tables below show the **effective** definition after V12. Additions from later versions are marked "(V10)", "(V11)" or "(V12)".
+V10–V13 leave the earlier migration files unchanged. Their ALTERs ran under an `ACCESS EXCLUSIVE` lock on tables that were empty or small at the time (owner decision AA1). The tables below show the **effective** definition after V13. Additions from later versions are marked "(V10)" to "(V13)".
 
 ## 2. Common mechanics
 
@@ -81,7 +82,8 @@ V10–V12 leave the earlier migration files unchanged. Their ALTERs ran under an
 | Database-set timestamps | A BEFORE INSERT/UPDATE trigger overwrites the column with `now()` or `statement_timestamp()`. Application values are ignored | ledger rows and accounts, wallets, deposits, withdrawals, transfers (`created_at`, `updated_at`, `held_at`, `decided_at`), risk, lookup attempts, audit, `auth` `created_at`/`updated_at`, usr, notification | IMPLEMENTED |
 | Application-clock columns | Written from the application `Clock`, so policies and fixed-clock tests share one clock | auth `sent_at`, `expires_at`, `locked_until`, `last_seen_at`, `used_at`, `revoked_at`, …; idempotency `created_at`/`expires_at`; notification `next_attempt_at` | IMPLEMENTED `V7:11-14`; `V9:13-19` |
 | Append-only | A BEFORE UPDATE OR DELETE row trigger and a BEFORE TRUNCATE statement trigger raise `restrict_violation` (23001). `wallet_app` also has `UPDATE, DELETE, TRUNCATE` revoked | `ledger.financial_transactions`, `ledger.ledger_entries`, `wallet.deposits`, `wallet.withdrawals`, `risk.risk_assessments`, `risk.risk_rule_hits`, `risk.risk_reviews`, `audit.audit_logs` | IMPLEMENTED |
-| Never deleted, but updatable | `DELETE, TRUNCATE` revoked. An update-guard trigger protects identity columns and final states | `wallet.wallets`, `wallet.daily_limit_usage`, `transfer.transfers`, `ledger.ledger_accounts`, `risk.investigations`, `risk.sender_risk_state`, `usr.*`, `notification.notifications`, and `auth.users` except while `PENDING_VERIFICATION` | IMPLEMENTED |
+| Never deleted, but updatable | `DELETE, TRUNCATE` revoked. An update-guard trigger protects identity columns and final states | `wallet.wallets`, `wallet.daily_limit_usage`, `transfer.transfers`, `ledger.ledger_accounts`, `risk.investigations`, `risk.sender_risk_state`, `usr.*`, and `auth.users` except while `PENDING_VERIFICATION` | IMPLEMENTED |
+| Purged once final (V13) | `DELETE` granted, `TRUNCATE` revoked. A BEFORE DELETE row trigger refuses any row that is not `SENT`/`FAILED` with `updated_at` more than 720 hours (30 days) ago; a BEFORE TRUNCATE trigger refuses TRUNCATE. The update guard of V9 still applies | `notification.notifications` (MVP-ADR-27) | IMPLEMENTED |
 | Column-level UPDATE grants | `REVOKE UPDATE` on the table, then `GRANT UPDATE (cols)` | ledger accounts, auth (7 tables), usr (2), notification | IMPLEMENTED |
 | Error surfacing | Guard failures raise 23001; balance checks raise 23514. `logServerErrorDetail=false` keeps row values out of logs | all tables | IMPLEMENTED `app.yaml:24-27` |
 
@@ -117,7 +119,7 @@ V10–V12 leave the earlier migration files unchanged. Their ALTERs ran under an
 | 26 | `auth.password_reset_tokens` | auth | purged once expired | hourly | **Restricted** |
 | 27 | `usr.customers` | user | never deleted | none | Confidential |
 | 28 | `usr.kyc_applications` | user | never deleted; has final states | none | **Restricted** (KYC content) and Confidential |
-| 29 | `notification.notifications` | notification | never deleted; has final states | none (D29) | Confidential (INFERRED) |
+| 29 | `notification.notifications` | notification | has final states; `SENT`/`FAILED` purged 30 days after final (V13 trigger) | 30 days after final (D29, MVP-ADR-27) | Confidential (INFERRED) |
 
 Doc 03 §5.1 requires Restricted data to be encrypted at rest at field or object level. The MVP does not do this ([07](07-traceability-and-open-questions.md#missing-implementation)).
 
@@ -1070,10 +1072,12 @@ The email outbox for business notifications (MVP-ADR-25). A row is written insid
 | last_failure | varchar | 100 | Y | — | exception class name only |
 | occurred_at / sent_at / updated_at | timestamptz | — | — | — | set by trigger; `sent_at` is non-null exactly when `SENT` |
 
-- **Index:** `ix_notifications_pending_due (next_attempt_at, event_id) WHERE status = 'PENDING'`.
+- **Indexes:** `ix_notifications_pending_due (next_attempt_at, event_id) WHERE status = 'PENDING'`; `ix_notifications_final_updated (updated_at, event_id) WHERE status IN ('SENT', 'FAILED')` (V13), for the retention purge.
 - **Triggers:**
   - insert stamp: the row must be `PENDING` with 0 attempts;
-  - update guard: identity columns are immutable, only `PENDING` rows can change, and attempts never decrease.
+  - update guard: identity columns are immutable, only `PENDING` rows can change, and attempts never decrease;
+  - delete guard (V13): only a `SENT` or `FAILED` row final for more than 720 hours can be deleted;
+  - no TRUNCATE (V13).
 - **Grants:** `SELECT, INSERT`, and `UPDATE` on `status`, `attempts`, `next_attempt_at` and `last_failure`.
 - **Statements:**
   - `insert`;
@@ -1171,7 +1175,7 @@ The full step lists are in [04](04-algorithmic-logic-and-control-flow.md). "D14"
 
 **Kept, with no purge in the MVP:**
 - **Financial and risk records:** the ledger, deposits, withdrawals, transfers, wallets, accounts, usage, every risk table, and KYC. The 7-year retention is a deployment concern (doc 03 §5.2, §8).
-- **`notification.notifications`:** no purge yet. A retention period must be set before production, and it must not delete a `TRANSFER_REVIEW_EXPIRING` row before its deadline (doc 07 D29).
+- **`notification.notifications`:** `SENT` and `FAILED` rows are purged hourly, in batches of 500, once final (`updated_at`) for more than 30 days; a V13 trigger refuses deleting any other row and TRUNCATE. A `TRANSFER_REVIEW_EXPIRING` row outlives its review because startup requires the review duration (24 h) to be shorter than the retention period (doc 07 D29, MVP-ADR-27).
 - **`audit.audit_logs`:** append-only; 7 years in the target.
 
 ## 17. Normalisation notes

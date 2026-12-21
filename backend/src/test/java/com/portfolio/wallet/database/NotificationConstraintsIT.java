@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.portfolio.wallet.support.DatabaseIntegrationTest;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.Map;
 import java.util.UUID;
@@ -353,5 +354,143 @@ class NotificationConstraintsIT extends DatabaseIntegrationTest {
             jdbc.update(
                 "UPDATE notification.notifications SET status = 'RETRYING' WHERE event_id = ?",
                 eventId));
+  }
+
+  // Retention: only rows final for more than 30 days can go (V13, MVP-ADR-27) ----------------
+
+  /**
+   * Commits a row in {@code status} whose {@code updated_at} lies {@code age} in the past: states
+   * the runtime role cannot create, since the database stamps the times (see {@link
+   * #insertWithTriggersDisabled}).
+   */
+  static UUID plantedRow(String status, Duration age) throws SQLException {
+    UUID eventId = UUID.randomUUID();
+    OffsetDateTime at = OffsetDateTime.now().minus(age);
+    insertWithTriggersDisabled(
+        "notification.notifications",
+        row(
+            "event_id", eventId,
+            "user_id", UUID.randomUUID(),
+            "kind", "TRANSFER_REVIEW_EXPIRING",
+            "status", status,
+            "attempts", 1,
+            "occurred_at", at,
+            "next_attempt_at", at,
+            "sent_at", "SENT".equals(status) ? at : null,
+            "updated_at", at));
+    return eventId;
+  }
+
+  private int count(UUID eventId) {
+    return jdbc.queryForObject(
+        "SELECT count(*) FROM notification.notifications WHERE event_id = ?",
+        Integer.class,
+        eventId);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"SENT", "FAILED"})
+  void theRuntimeRoleCanDeleteARowFinalForMoreThan30Days(String finalStatus) throws SQLException {
+    UUID eventId = plantedRow(finalStatus, Duration.ofDays(30).plusHours(1));
+
+    assertThat(jdbc.update("DELETE FROM notification.notifications WHERE event_id = ?", eventId))
+        .isEqualTo(1);
+    assertThat(count(eventId)).isZero();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"SENT", "FAILED"})
+  void aRowFinalFor30DaysOrLessCannotBeDeleted(String finalStatus) throws SQLException {
+    UUID eventId = plantedRow(finalStatus, Duration.ofDays(30).minusHours(1));
+
+    assertRestrictViolation(
+        "only a SENT or FAILED row final for more than 30 days can be deleted",
+        () -> jdbc.update("DELETE FROM notification.notifications WHERE event_id = ?", eventId));
+    assertThat(count(eventId)).isEqualTo(1);
+  }
+
+  @Test
+  void aPendingRowCannotBeDeletedWhateverItsAge() throws SQLException {
+    UUID fresh = newRow();
+    UUID old = plantedRow("PENDING", Duration.ofDays(365));
+
+    for (UUID eventId : new UUID[] {fresh, old}) {
+      assertRestrictViolation(
+          "only a SENT or FAILED row final for more than 30 days can be deleted",
+          () -> jdbc.update("DELETE FROM notification.notifications WHERE event_id = ?", eventId));
+      assertThat(count(eventId)).isEqualTo(1);
+    }
+  }
+
+  @Test
+  void theDeleteRuleHoldsEvenForTheOwner() throws SQLException {
+    UUID eventId = newRow();
+
+    asOwnerRolledBack(
+        owner ->
+            assertRestrictViolation(
+                "only a SENT or FAILED row final for more than 30 days can be deleted",
+                () ->
+                    update(
+                        owner,
+                        "DELETE FROM notification.notifications WHERE event_id = ?",
+                        eventId)));
+    assertThat(count(eventId)).isEqualTo(1);
+  }
+
+  @Test
+  void aDeleteOfManyRowsFailsWholeIfOneRowIsProtected() throws SQLException {
+    UUID expired = plantedRow("SENT", Duration.ofDays(40));
+    UUID pending = newRow();
+
+    assertRestrictViolation(
+        "only a SENT or FAILED row final for more than 30 days can be deleted",
+        () ->
+            jdbc.update(
+                "DELETE FROM notification.notifications WHERE event_id IN (?, ?)",
+                expired,
+                pending));
+    assertThat(count(expired)).isEqualTo(1);
+    assertThat(count(pending)).isEqualTo(1);
+  }
+
+  @Test
+  void truncateIsRefusedByThePrivilegeAndEvenForTheOwnerByTheTrigger() throws SQLException {
+    newRow();
+
+    assertPermissionDenied(() -> jdbc.execute("TRUNCATE notification.notifications"));
+    asOwnerRolledBack(
+        owner ->
+            assertRestrictViolation(
+                "TRUNCATE on notification.notifications is not allowed",
+                () -> update(owner, "TRUNCATE notification.notifications")));
+  }
+
+  @Test
+  void theRuntimeRoleCannotDisableOrDropTheRetentionTriggers() {
+    assertPermissionDenied(
+        () -> jdbc.execute("ALTER TABLE notification.notifications DISABLE TRIGGER ALL"));
+    assertPermissionDenied(
+        () ->
+            jdbc.execute(
+                "DROP TRIGGER trg_notifications_delete_expired_only"
+                    + " ON notification.notifications"));
+    assertPermissionDenied(
+        () ->
+            jdbc.execute(
+                "DROP TRIGGER trg_notifications_no_truncate ON notification.notifications"));
+  }
+
+  @Test
+  void theRetentionTriggersAreInstalledAndEnabled() {
+    assertThat(
+            jdbc.queryForList(
+                "SELECT tgname || ' ' || tgenabled::text FROM pg_trigger"
+                    + " WHERE tgrelid = 'notification.notifications'::regclass"
+                    + " AND NOT tgisinternal AND tgname IN"
+                    + " ('trg_notifications_delete_expired_only', 'trg_notifications_no_truncate')",
+                String.class))
+        .containsExactlyInAnyOrder(
+            "trg_notifications_delete_expired_only O", "trg_notifications_no_truncate O");
   }
 }

@@ -214,6 +214,10 @@ class OutboxLeaseCheckTest {
               "app.notification.outbox.poll-interval=10s",
               "app.notification.outbox.lease-safety-margin=30s",
               "app.notification.outbox.address-lookup-timeout=5s",
+              // NotificationConfiguration also binds the retention (MVP-ADR-27).
+              "app.notification.outbox.retention.period=30d",
+              "app.notification.outbox.retention.interval=1h",
+              "app.notification.outbox.retention.batch-size=500",
               "spring.mail.properties[mail.smtp.connectiontimeout]=5000",
               "spring.mail.properties[mail.smtp.timeout]=5000",
               "spring.mail.properties[mail.smtp.writetimeout]=5000");
