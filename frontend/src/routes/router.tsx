@@ -25,6 +25,7 @@ import { TransferPage } from '../pages/transfer/TransferPage';
 import { TransfersPage } from '../pages/transfer/TransfersPage';
 import { MoneyMovementPage } from '../pages/wallet/MoneyMovementPage';
 import { RootLayout } from './RootLayout';
+import { titleHandle } from './routeHandle';
 
 /**
  * The application's route table. App.tsx mounts it in a browser router; tests mount the same
@@ -37,30 +38,57 @@ export const routes: RouteObject[] = [
     element: <RootLayout />,
     errorElement: <RouteErrorPage />,
     children: [
-      { index: true, element: <HomePage /> },
-      { path: 'register', element: <RegisterPage /> },
-      { path: 'verify', element: <VerifyPage /> },
-      { path: 'login', element: <LoginPage /> },
-      { path: 'forgot-password', element: <PasswordResetPage key="request" start="request" /> },
-      { path: 'reset-password', element: <PasswordResetPage key="code" start="code" /> },
+      { index: true, element: <HomePage />, handle: titleHandle('Home') },
+      { path: 'register', element: <RegisterPage />, handle: titleHandle('Create account') },
+      { path: 'verify', element: <VerifyPage />, handle: titleHandle('Verify your email') },
+      { path: 'login', element: <LoginPage />, handle: titleHandle('Sign in') },
+      {
+        path: 'forgot-password',
+        element: <PasswordResetPage key="request" start="request" />,
+        handle: titleHandle('Forgot password'),
+      },
+      {
+        path: 'reset-password',
+        element: <PasswordResetPage key="code" start="code" />,
+        handle: titleHandle('Reset password'),
+      },
       {
         element: <RequireAuth />,
-        children: [{ path: 'settings/password', element: <ChangePasswordPage /> }],
+        children: [
+          {
+            path: 'settings/password',
+            element: <ChangePasswordPage />,
+            handle: titleHandle('Change password'),
+          },
+        ],
       },
       {
         element: <RequireRole roles={CUSTOMER_ROLES} />,
         children: [
-          { path: 'profile', element: <ProfilePage /> },
-          { path: 'kyc', element: <KycPage /> },
-          { path: 'deposit', element: <MoneyMovementPage key="deposit" kind="deposit" /> },
+          { path: 'profile', element: <ProfilePage />, handle: titleHandle('Profile') },
+          { path: 'kyc', element: <KycPage />, handle: titleHandle('Verification') },
+          {
+            path: 'deposit',
+            element: <MoneyMovementPage key="deposit" kind="deposit" />,
+            handle: titleHandle('Deposit'),
+          },
           {
             path: 'withdraw',
             element: <MoneyMovementPage key="withdrawal" kind="withdrawal" />,
+            handle: titleHandle('Withdrawal'),
           },
-          { path: 'transfer', element: <TransferPage /> },
-          { path: 'transfers', element: <TransfersPage /> },
-          { path: 'transfers/:id', element: <TransferDetailPage /> },
-          { path: 'transactions', element: <TransactionsPage /> },
+          { path: 'transfer', element: <TransferPage />, handle: titleHandle('Transfer') },
+          { path: 'transfers', element: <TransfersPage />, handle: titleHandle('Transfers') },
+          {
+            path: 'transfers/:id',
+            element: <TransferDetailPage />,
+            handle: titleHandle('Transfer details'),
+          },
+          {
+            path: 'transactions',
+            element: <TransactionsPage />,
+            handle: titleHandle('Transactions'),
+          },
         ],
       },
       {
@@ -68,24 +96,38 @@ export const routes: RouteObject[] = [
         path: 'admin',
         element: <RequireRole roles={STAFF_ROLES} />,
         children: [
-          { index: true, element: <AdminHome /> },
+          { index: true, element: <AdminHome />, handle: titleHandle('Staff console') },
           {
             element: <RequireRole roles={COMPLIANCE_ROLES} />,
             children: [
-              { path: 'kyc', element: <KycQueuePage /> },
-              { path: 'kyc/:id', element: <KycReviewPage /> },
-              { path: 'transfer-reviews', element: <TransferReviewQueuePage /> },
-              { path: 'transfer-reviews/:transferId', element: <TransferReviewPage /> },
+              { path: 'kyc', element: <KycQueuePage />, handle: titleHandle('KYC reviews') },
+              { path: 'kyc/:id', element: <KycReviewPage />, handle: titleHandle('KYC review') },
+              {
+                path: 'transfer-reviews',
+                element: <TransferReviewQueuePage />,
+                handle: titleHandle('Transfer reviews'),
+              },
+              {
+                path: 'transfer-reviews/:transferId',
+                element: <TransferReviewPage />,
+                handle: titleHandle('Transfer review'),
+              },
             ],
           },
           {
             element: <RequireRole roles={ADMIN_ROLES} />,
-            children: [{ path: 'customers', element: <CustomerWalletPage /> }],
+            children: [
+              {
+                path: 'customers',
+                element: <CustomerWalletPage />,
+                handle: titleHandle('Wallet management'),
+              },
+            ],
           },
-          { path: '*', element: <NotFoundPage /> },
+          { path: '*', element: <NotFoundPage />, handle: titleHandle('Page not found') },
         ],
       },
-      { path: '*', element: <NotFoundPage /> },
+      { path: '*', element: <NotFoundPage />, handle: titleHandle('Page not found') },
     ],
   },
 ];

@@ -14,7 +14,16 @@ export interface DialogProps {
   initialFocusRef?: RefObject<HTMLElement | null>;
   /** When false, Escape does nothing (a request is in flight). */
   dismissible?: boolean;
+  /** `drawer` is a full-height panel against the left edge (the mobile navigation). */
+  variant?: 'center' | 'drawer';
 }
+
+const PANEL_CLASSES: Readonly<Record<'center' | 'drawer', string>> = {
+  center:
+    'm-auto w-full max-w-md rounded-card bg-white p-6 text-slate-900 shadow-xl backdrop:bg-navy-900/50',
+  drawer:
+    'm-0 mr-auto h-dvh max-h-none w-72 max-w-[85vw] overflow-y-auto rounded-r-card bg-navy-900 p-4 text-white shadow-xl backdrop:bg-navy-900/50',
+};
 
 /**
  * A modal dialog on the native `<dialog>`: the browser makes the rest of the page inert and traps
@@ -30,6 +39,7 @@ export function Dialog({
   footer,
   initialFocusRef,
   dismissible = true,
+  variant = 'center',
 }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   // True while this component wants the dialog shown; a native `close` outside that is unasked.
@@ -76,7 +86,7 @@ export function Dialog({
           dialog.querySelector<HTMLElement>(FOCUSABLE)?.focus();
         }
       }}
-      className="m-auto w-full max-w-md rounded-card bg-white p-6 text-slate-900 shadow-xl backdrop:bg-navy-900/50"
+      className={PANEL_CLASSES[variant]}
     >
       {open && (
         <div className="space-y-4">

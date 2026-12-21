@@ -57,25 +57,27 @@ describe('staff navigation by role', () => {
       'href',
       '/admin/transfer-reviews',
     );
-    expect(nav().queryByRole('link', { name: 'Wallet freeze' })).not.toBeInTheDocument();
+    expect(nav().queryByRole('link', { name: 'Wallet management' })).not.toBeInTheDocument();
     expect(await screen.findByText('Gateway is up')).toBeInTheDocument();
     expect(http.callsTo('GET', '/api/v1/wallet')).toHaveLength(0);
   });
 
-  it('shows only Wallet freeze to an admin, in the navigation and on the home page', async () => {
+  it('shows only Wallet management to an admin, in the navigation and on the home page', async () => {
     setSession(ADMIN, 900);
     const http = stubs();
     renderRoute('/');
 
     expect(nav().queryByRole('link', { name: 'KYC reviews' })).not.toBeInTheDocument();
     expect(nav().queryByRole('link', { name: 'Transfer reviews' })).not.toBeInTheDocument();
-    expect(nav().getByRole('link', { name: 'Wallet freeze' })).toHaveAttribute(
+    expect(nav().getByRole('link', { name: 'Wallet management' })).toHaveAttribute(
       'href',
       CUSTOMERS_PAGE,
     );
-    expect(nav().getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
+    expect(nav().getByRole('link', { name: 'Account settings' })).toBeInTheDocument();
     const area = within(screen.getByRole('region', { name: 'Staff area' }));
-    expect(area.getAllByRole('link').map((link) => link.textContent)).toEqual(['Wallet freeze']);
+    expect(area.getAllByRole('link').map((link) => link.textContent)).toEqual([
+      'Wallet management',
+    ]);
     expect(await screen.findByText('Gateway is up')).toBeInTheDocument();
     expect(adminCalls(http)).toHaveLength(0);
   });
@@ -88,7 +90,7 @@ describe('staff navigation by role', () => {
     expect(nav().getByRole('link', { name: 'Deposit' })).toBeInTheDocument();
     expect(nav().queryByRole('link', { name: 'KYC reviews' })).not.toBeInTheDocument();
     expect(nav().queryByRole('link', { name: 'Transfer reviews' })).not.toBeInTheDocument();
-    expect(nav().queryByRole('link', { name: 'Wallet freeze' })).not.toBeInTheDocument();
+    expect(nav().queryByRole('link', { name: 'Wallet management' })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Staff area' })).not.toBeInTheDocument();
     expect(await screen.findByText('Complete KYC to continue.')).toBeInTheDocument();
   });
@@ -145,7 +147,7 @@ describe('/admin', () => {
     ).toBeInTheDocument();
     expect(router.state.location.pathname).toBe(CUSTOMERS_PAGE);
     expect(router.state.location.search).toBe('');
-    expect(nav().getByRole('link', { name: 'Wallet freeze' })).toHaveAttribute(
+    expect(nav().getByRole('link', { name: 'Wallet management' })).toHaveAttribute(
       'aria-current',
       'page',
     );

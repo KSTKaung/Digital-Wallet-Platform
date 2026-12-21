@@ -77,10 +77,10 @@ These are GAPs: functionality that a document or an ADR requires or targets, but
 | G-17 | Staff customer search; wallet-status read for ADMIN; staff dashboard | doc 05 §7 F-ADMIN; doc 08 §4D D5 (backlog) | No endpoints | Yes |
 | G-18 | Remaining daily allowance is not shown to the customer | — (UX) | `WalletLimitsResponse` holds configured limits only | Yes |
 | G-19 | No filters or search on History and Transfers | doc 05 §2.3 (backlog) | Only `page` and `size` | Yes |
-| U1 | No per-route `document.title` | accessibility | `index.html:6` | No |
-| U2 | No focus move or announcement on route change | accessibility | none | No |
+| U1 | No per-route `document.title` | accessibility | **Closed** 2026-12-14 by UI-B2 (`routes/RouteFocus.tsx`) | No |
+| U2 | No focus move or announcement on route change | accessibility | **Closed** 2026-12-14 by UI-B2: focus moves to the new page's heading | No |
 | U3 | Anonymous Home has no welcome text or call to action | UX | `HomePage.tsx:13-20` | No |
-| U5 | No mobile navigation pattern; only one breakpoint | UX | `RootLayout.tsx:84` | No |
+| U5 | No mobile navigation pattern; only one breakpoint | UX | **Closed** 2026-12-14 by UI-B2: navigation drawer below `lg` | No |
 | U6 | No unsaved-changes guard on any form | UX | none | No |
 | U7 | Signed-in users are not redirected away from `/register`, `/verify` and the reset pages | UX | `router.tsx:41-45` | No |
 | U8 | Profile has no Refresh button or focus refetch, unlike the other data screens (D7) | doc 08 §4D D7 | `ProfilePage.tsx:53-63` | No |

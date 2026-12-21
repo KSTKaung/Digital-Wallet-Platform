@@ -189,7 +189,7 @@ describe('Transfers list', () => {
     const router = renderRoute('/transfers');
 
     expect(await screen.findByRole('alert')).toHaveFocus();
-    const home = screen.getByRole('link', { name: 'Home' });
+    const home = screen.getByRole('link', { name: 'Overview' });
     home.focus();
     await act(async () => {
       await router.navigate('/transfers', { state: { rerender: 1 } });
