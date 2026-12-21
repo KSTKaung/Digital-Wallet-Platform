@@ -561,7 +561,7 @@ describe('KycPage create, edit and submit', () => {
     const nav = within(screen.getByRole('navigation', { name: 'Main' }));
     await user.click(nav.getByRole('link', { name: 'Profile' }));
     await screen.findByText('a***@example.com');
-    await user.click(nav.getByRole('link', { name: 'KYC' }));
+    await user.click(nav.getByRole('link', { name: 'Verification' }));
 
     expect(await screen.findByRole('button', { name: 'Submit for review' })).toBeInTheDocument();
     expect(http.callsTo('GET', '/api/v1/kyc/applications/app-1')).toHaveLength(1);

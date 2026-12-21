@@ -230,6 +230,8 @@ describe('WalletDashboard freeze', () => {
     await waitFor(() => expect(http.callsTo('GET', '/api/v1/wallet')).toHaveLength(2));
     // Freezing does not end the session.
     expect(router.state.location.pathname).toBe('/');
+    // Sign out now lives in the profile menu.
+    await user.click(screen.getByRole('button', { name: 'Customer' }));
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
   });
 

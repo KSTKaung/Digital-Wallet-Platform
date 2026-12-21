@@ -20,8 +20,14 @@ function nav() {
   return within(screen.getByRole('navigation', { name: 'Main' }));
 }
 
+/** Sign out lives in the profile menu: open it, then return the button. */
+async function openMenuForSignOut(user: ReturnType<typeof userEvent.setup>, label = 'Customer') {
+  await user.click(screen.getByRole('button', { name: label }));
+  return screen.getByRole('button', { name: /^Sign(ing)? out/ });
+}
+
 describe('main navigation by session status', () => {
-  it('shows neither set while the session is being restored', async () => {
+  it('shows only the brand while the session is being restored', async () => {
     const pending = deferred<Response>();
     stubFetch({
       'POST /api/v1/auth/refresh': () => pending.promise,
@@ -29,19 +35,22 @@ describe('main navigation by session status', () => {
     });
     renderRoute('/');
 
-    expect(nav().getByRole('link', { name: 'Home' })).toBeInTheDocument();
-    expect(nav().queryByRole('link', { name: 'Sign in' })).not.toBeInTheDocument();
-    expect(nav().queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
+    // Only the brand: no navigation and no profile menu until the session is known.
+    expect(within(screen.getByRole('banner')).getByText('Digital Wallet')).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Main' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Sign in' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Customer' })).not.toBeInTheDocument();
 
     pending.resolve(tokenResponse(CUSTOMER));
-    expect(await nav().findByRole('button', { name: 'Sign out' })).toBeInTheDocument();
-    expect(nav().getByRole('link', { name: 'Change password' })).toHaveAttribute(
+    expect(await screen.findByRole('button', { name: 'Customer' })).toBeInTheDocument();
+    expect(nav().getByRole('link', { name: 'Overview' })).toBeInTheDocument();
+    expect(nav().getByRole('link', { name: 'Security' })).toHaveAttribute(
       'href',
       '/settings/password',
     );
   });
 
-  it('shows Deposit, Withdraw, Transfer, Transfers, History, Profile and KYC to a signed-in customer', async () => {
+  it('shows the customer items (Overview to Security) to a signed-in customer', async () => {
     setSession(CUSTOMER, 900);
     stubFetch({
       'GET /actuator/health': health,
@@ -50,29 +59,34 @@ describe('main navigation by session status', () => {
     renderRoute('/');
 
     expect(nav().getByRole('link', { name: 'Deposit' })).toHaveAttribute('href', '/deposit');
-    expect(nav().getByRole('link', { name: 'Withdraw' })).toHaveAttribute('href', '/withdraw');
+    expect(nav().getByRole('link', { name: 'Overview' })).toHaveAttribute('href', '/');
+    expect(nav().getByRole('link', { name: 'Withdrawal' })).toHaveAttribute('href', '/withdraw');
     expect(nav().getByRole('link', { name: 'Transfer' })).toHaveAttribute('href', '/transfer');
     expect(nav().getByRole('link', { name: 'Transfers' })).toHaveAttribute('href', '/transfers');
-    expect(nav().getByRole('link', { name: 'History' })).toHaveAttribute('href', '/transactions');
+    expect(nav().getByRole('link', { name: 'Transactions' })).toHaveAttribute(
+      'href',
+      '/transactions',
+    );
     expect(nav().getByRole('link', { name: 'Profile' })).toHaveAttribute('href', '/profile');
-    expect(nav().getByRole('link', { name: 'KYC' })).toHaveAttribute('href', '/kyc');
+    expect(nav().getByRole('link', { name: 'Verification' })).toHaveAttribute('href', '/kyc');
     expect(await screen.findByText('Complete KYC to continue.')).toBeInTheDocument();
   });
 
-  it.each([['ADMIN'], ['COMPLIANCE_OFFICER']])('hides the customer links from %s', async (role) => {
+  it.each([['ADMIN'], ['COMPLIANCE_OFFICER']])('hides the customer items from %s', async (role) => {
     setSession(makeJwt({ sub: 'staff-1', roles: [role], sid: 's9' }), 900);
     stubFetch({ 'GET /actuator/health': health });
     renderRoute('/');
 
-    expect(nav().getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
-    expect(nav().getByRole('link', { name: 'Change password' })).toBeInTheDocument();
+    expect(nav().getByRole('link', { name: 'Account settings' })).toBeInTheDocument();
+    expect(nav().queryByRole('link', { name: 'Security' })).not.toBeInTheDocument();
+    expect(nav().queryByRole('link', { name: 'Overview' })).not.toBeInTheDocument();
     expect(nav().queryByRole('link', { name: 'Profile' })).not.toBeInTheDocument();
-    expect(nav().queryByRole('link', { name: 'KYC' })).not.toBeInTheDocument();
+    expect(nav().queryByRole('link', { name: 'Verification' })).not.toBeInTheDocument();
     expect(nav().queryByRole('link', { name: 'Deposit' })).not.toBeInTheDocument();
-    expect(nav().queryByRole('link', { name: 'Withdraw' })).not.toBeInTheDocument();
+    expect(nav().queryByRole('link', { name: 'Withdrawal' })).not.toBeInTheDocument();
     expect(nav().queryByRole('link', { name: 'Transfer' })).not.toBeInTheDocument();
     expect(nav().queryByRole('link', { name: 'Transfers' })).not.toBeInTheDocument();
-    expect(nav().queryByRole('link', { name: 'History' })).not.toBeInTheDocument();
+    expect(nav().queryByRole('link', { name: 'Transactions' })).not.toBeInTheDocument();
     expect(await screen.findByText('Gateway is up')).toBeInTheDocument();
   });
 
@@ -83,14 +97,15 @@ describe('main navigation by session status', () => {
     });
     renderRoute('/');
 
-    expect(await nav().findByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
+    await screen.findByRole('navigation', { name: 'Main' });
+    expect(nav().getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
     expect(nav().getByRole('link', { name: 'Register' })).toHaveAttribute('href', '/register');
-    expect(nav().queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
-    expect(nav().queryByRole('link', { name: 'Change password' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
+    expect(nav().queryByRole('link', { name: 'Security' })).not.toBeInTheDocument();
     expect(nav().queryByRole('link', { name: 'Profile' })).not.toBeInTheDocument();
-    expect(nav().queryByRole('link', { name: 'KYC' })).not.toBeInTheDocument();
+    expect(nav().queryByRole('link', { name: 'Verification' })).not.toBeInTheDocument();
     expect(nav().queryByRole('link', { name: 'Transfer' })).not.toBeInTheDocument();
-    expect(nav().queryByRole('link', { name: 'History' })).not.toBeInTheDocument();
+    expect(nav().queryByRole('link', { name: 'Transactions' })).not.toBeInTheDocument();
   });
 
   it('signs out once on a double click and returns to the signed-out navigation', async () => {
@@ -103,8 +118,8 @@ describe('main navigation by session status', () => {
     });
     const router = renderRoute('/');
 
-    await user.dblClick(nav().getByRole('button', { name: 'Sign out' }));
-    expect(nav().getByRole('button', { name: 'Signing out…' })).toBeDisabled();
+    await user.dblClick(await openMenuForSignOut(user));
+    expect(screen.getByRole('button', { name: 'Signing out…' })).toBeDisabled();
     pending.resolve(emptyResponse(204));
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Sign in' })).toBeInTheDocument();
@@ -115,7 +130,7 @@ describe('main navigation by session status', () => {
     expect(logout!.headers.get('X-Requested-With')).toBe('XMLHttpRequest');
     expect(getAccessToken()).toBeNull();
     expect(nav().getByRole('link', { name: 'Sign in' })).toBeInTheDocument();
-    expect(nav().queryByRole('button', { name: /Sign out/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Sign out/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/could not be confirmed/)).not.toBeInTheDocument();
   });
 
@@ -132,7 +147,7 @@ describe('main navigation by session status', () => {
     });
     const router = renderRoute('/');
 
-    await user.click(nav().getByRole('button', { name: 'Sign out' }));
+    await user.click(await openMenuForSignOut(user));
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(

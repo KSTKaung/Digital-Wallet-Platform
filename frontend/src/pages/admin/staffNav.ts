@@ -3,11 +3,16 @@
 // the server refuses every call the role may not make. Every staff role has at least one item, so
 // a staff user always lands on a screen at /admin.
 
+import type { ComponentType } from 'react';
 import type { Role } from '../../auth/tokenStore';
+import { LockIcon, ShieldCheckIcon, TransferIcon, type IconProps } from '../../components/icons';
 
 export interface StaffNavItem {
   to: string;
   label: string;
+  /** The navigation section heading the item is listed under. */
+  section: string;
+  icon: ComponentType<IconProps>;
   /** Roles that may use the screen (the same as its route guard). */
   roles: readonly Role[];
 }
@@ -18,11 +23,30 @@ export const COMPLIANCE_ROLES: readonly Role[] = ['COMPLIANCE_OFFICER'];
 export const ADMIN_ROLES: readonly Role[] = ['ADMIN'];
 
 export const STAFF_NAV_ITEMS: readonly StaffNavItem[] = [
-  { to: '/admin/kyc', label: 'KYC reviews', roles: COMPLIANCE_ROLES },
-  { to: '/admin/transfer-reviews', label: 'Transfer reviews', roles: COMPLIANCE_ROLES },
-  // "Wallet freeze", not "Customers": the screen freezes and unfreezes by a typed customer id and
-  // lists or searches no customers (documentations/08 §4D D5).
-  { to: '/admin/customers', label: 'Wallet freeze', roles: ADMIN_ROLES },
+  {
+    to: '/admin/kyc',
+    label: 'KYC reviews',
+    section: 'Reviews',
+    icon: ShieldCheckIcon,
+    roles: COMPLIANCE_ROLES,
+  },
+  {
+    to: '/admin/transfer-reviews',
+    label: 'Transfer reviews',
+    section: 'Reviews',
+    icon: TransferIcon,
+    roles: COMPLIANCE_ROLES,
+  },
+  // Listed as "Wallet management" (documentations/08 §4H U7); the page heading stays "Wallet
+  // freeze" until B8, because the screen still only freezes and unfreezes by a typed customer id
+  // and lists or searches no customers (documentations/08 §4D D5).
+  {
+    to: '/admin/customers',
+    label: 'Wallet management',
+    section: 'Wallets',
+    icon: LockIcon,
+    roles: ADMIN_ROLES,
+  },
 ];
 
 /** The items the signed-in user may use, in navigation order. */

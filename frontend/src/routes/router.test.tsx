@@ -27,10 +27,11 @@ describe('app routes', () => {
 
     const banner = screen.getByRole('banner');
     expect(within(banner).getByText('Digital Wallet')).toBeInTheDocument();
-    expect(within(banner).getByText('Portfolio demo — simulated money only.')).toBeInTheDocument();
+    expect(within(banner).getByText('Demo — simulated money')).toBeInTheDocument();
 
-    const nav = screen.getByRole('navigation', { name: 'Main' });
-    expect(within(nav).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
+    // Signed out: the public header offers Sign in and Register only.
+    const nav = await screen.findByRole('navigation', { name: 'Main' });
+    expect(within(nav).getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
 
     const main = screen.getByRole('main');
     expect(within(main).getByRole('heading', { level: 1, name: 'Home' })).toBeInTheDocument();
@@ -52,7 +53,7 @@ describe('app routes', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: 'Page not found' })).toBeInTheDocument();
     expect(screen.getByRole('banner')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('link', { name: 'Go to the home page' })).toBeInTheDocument();
     expect(http.callsTo('GET', '/actuator/health')).toHaveLength(0);
     expect(http.callsTo('POST', '/api/v1/auth/refresh')).toHaveLength(1);
   });

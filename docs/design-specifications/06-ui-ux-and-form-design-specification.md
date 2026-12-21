@@ -21,8 +21,8 @@ This document describes the as-built React SPA in `frontend/`. Paths are relativ
 | Router | `createBrowserRouter(routes)`; one route table | IMPLEMENTED `App.tsx:4`, `routes/router.tsx:34` |
 | Hosting | nginx serves the SPA and proxies `/api/` and `/actuator/health` from the same origin | IMPLEMENTED `frontend/nginx.conf:37,73,78-79` |
 | CSP | `style-src 'self'`; no inline `style=` anywhere in `src` | IMPLEMENTED `nginx.conf:33` |
-| Page title | One static `<title>Digital Wallet</title>` for every route | IMPLEMENTED `index.html:6` (GAP U1) |
-| Shell | Skip link → header (brand "Digital Wallet", tagline "Portfolio demo — simulated money only.", main nav) → `<main id="main-content" tabIndex=-1>`. No footer, no breadcrumbs | IMPLEMENTED `routes/RootLayout.tsx:23-56` |
+| Page title | "{route title} · Digital Wallet" per route, from `handle.title` in the route table; the title follows the page heading ("Home", "Change password") until a later batch renames the page | IMPLEMENTED `routes/RouteFocus.tsx`, `routes/router.tsx` (B2; closes U1) |
+| Shell | Skip link → a frame chosen by the session (B2, 2026-12-14): public header (brand, "Demo — simulated money" badge, Sign in and Register when signed out); customer shell or admin shell (navy sidebar from `lg`, sticky top bar with the menu button below `lg`, demo badge and profile menu) → `<main id="main-content" tabIndex=-1>`. No footer, no breadcrumbs | IMPLEMENTED `routes/RootLayout.tsx`, `shell/` |
 | Render error | `RouteErrorPage` replaces the whole layout: "Something went wrong" with a full-reload link | IMPLEMENTED `pages/RouteErrorPage.tsx:5-23` |
 
 ### 1.2 Roles in the UI
@@ -67,19 +67,25 @@ Evidence: `routes/router.tsx:34-91`. Status: IMPLEMENTED.
 
 ### 1.4 Main navigation per role
 
-`<nav aria-label="Main">` is a wrapping row of `NavLink`s. The active item has a background and an underline (`RootLayout.tsx:8-16, 63-173`). Status: IMPLEMENTED.
+Updated 2026-12-14 (UI-B2, doc 08 §4H.4). The frame is chosen by the session in `RootLayout`, not by the URL: a customer gets the customer shell, a staff user the admin shell ("Staff console"), anyone else the public header. In the shells, `<nav aria-label="Main">` is the sidebar (from `lg`, 1024 px), grouped in sections with icons; below `lg` the same items open from the top bar's "Open menu" button in a drawer (a `Dialog` titled "Menu" with a nav labelled "Mobile"), which closes on Escape, on Close and on choosing an item. The active item has `aria-current="page"`. Items are listed only for screens that exist (`shell/navModel.ts`, `pages/admin/staffNav.ts`). Status: IMPLEMENTED.
 
 | State / role | Items |
 | --- | --- |
-| Restoring | Home only (avoids flicker) |
-| Signed out | Home · Sign in · Register |
-| `CUSTOMER` | Home · Deposit · Withdraw · Transfer · Transfers · History · Profile · KYC · Change password · Sign out |
-| `COMPLIANCE_OFFICER` | Home · KYC reviews · Transfer reviews · Change password · Sign out |
-| `ADMIN` | Home · Wallet freeze · Change password · Sign out |
+| Restoring | Brand and demo badge only (avoids flicker) |
+| Signed out | Sign in · Register |
+| `CUSTOMER` | Overview · Deposit · Withdrawal · Transfer; *Activity:* Transactions · Transfers; *Account:* Profile · Verification · Security |
+| `COMPLIANCE_OFFICER` | *Reviews:* KYC reviews · Transfer reviews; *Account:* Account settings |
+| `ADMIN` | *Wallets:* Wallet management; *Account:* Account settings |
 
+- The profile menu (top bar) is a disclosure button showing the role label (Customer, Compliance officer, Administrator), with Security or Account settings and Sign out. It closes on Escape, an outside click, Tab out and navigation. No email or name is shown (B2-2).
 - Sign out is a `<button>`. It shows "Signing out…" and is disabled while it runs, and a ref guard blocks a double click.
-- Deposit, Withdraw and Transfer stay in the nav even when the customer has no wallet or a frozen one; the target page explains what is wrong.
-- The ADMIN item is labelled "Wallet freeze" because the screen lists no customers (doc 08 §4D D5).
+- Deposit, Withdrawal and Transfer stay in the nav even when the customer has no wallet or a frozen one; the target page explains what is wrong.
+- The ADMIN item is "Wallet management" (doc 08 §4H U7); its page heading stays "Wallet freeze" until B8. Customer search comes with PR 12.
+- A user holding CUSTOMER and a staff role gets the customer shell (`isStaff` is false when CUSTOMER is present).
+- Every route has a title (`handle.title`): the tab shows "{title} · Digital Wallet". After a path change (not a query-only change) focus moves to the page's `h1`, or `<main>` when no heading has rendered yet, unless the page already moved focus inside `<main>` (`routes/RouteFocus.tsx`). The first load does not move focus, but a redirect during it does (for example `/admin` → the first staff screen, or a guarded page → `/login`): the user lands on the heading of the page they are sent to.
+- Signing in or out changes only the chrome: one `Frame` component keeps `<main>` and the routed page in place, so the page is not remounted.
+- A signed-in user with no role the UI knows gets the public header with Sign out.
+- Any navigation closes the profile menu and the drawer, Back and Forward included.
 
 ### 1.5 Authentication in the UI
 
@@ -906,9 +912,9 @@ Client and server rules differ in these places (details in [07](07-traceability-
 ### 10.1 Responsive behaviour
 
 All IMPLEMENTED.
-- **Breakpoint:** one only, `sm` (640 px).
-- **Header:** stacked on narrow screens and a row from `sm` up.
-- **Navigation:** the nav row wraps. There is no mobile menu.
+- **Breakpoints:** `sm` (640 px) in pages; `lg` (1024 px) for the shells (B2).
+- **Shell:** sidebar from `lg` up; below it a top bar with the brand and an "Open menu" button for the navigation drawer.
+- **Navigation:** see §1.4.
 - **Detail lists:** one column, becoming two (`[auto_1fr]`) or three (staff) columns from `sm`.
 - **Tables:** sit inside `overflow-x-auto` and scroll sideways; they never become cards.
 - **Forms:** inputs are `w-full`; button rows wrap.
@@ -917,7 +923,8 @@ All IMPLEMENTED.
 ### 10.2 Accessibility
 
 **In place** (IMPLEMENTED):
-- Skip link and landmarks (`header`, `nav aria-label="Main"`, `main`).
+- Skip link and landmarks (`header`, `main`; in the shells `aside aria-label="Sidebar"` holding `nav aria-label="Main"`, and the drawer's `nav aria-label="Mobile"` while it is open).
+- Per-route `document.title`, and focus moved to the new page on a route change (B2).
 - Sections use `aria-labelledby`.
 - `role="status"` for loading and success, `role="alert"` (focused) for errors.
 - `aria-invalid` and `aria-describedby` on fields; `aria-busy` on busy buttons.
@@ -925,8 +932,6 @@ All IMPLEMENTED.
 - Escape closes the freeze, cancel and staff panels, and focus returns to the opening button.
 
 **Missing** (GAP, all frontend-only):
-- There is no per-route `document.title`.
-- Focus is not moved, and nothing is announced, on route change.
 - `RefreshFailed` is not a live region.
 - The KYC submit and money confirm panels ignore Escape.
 
@@ -949,8 +954,8 @@ Every item here is PROPOSED. None replaces an as-built decision without the owne
 | R11 | Irreversible confirm buttons use the primary blue | Add a danger button variant for reject and freeze | Destructive intent is clearer | No |
 | R12 | ADMIN cannot see a wallet's status or find a customer | A status-only read endpoint and a customer search | Ends the freeze dead end (J6) | **Yes** |
 | R13 | Remaining daily limit is not shown | Show used and remaining amounts next to "Per day" | Explains `DAILY_LIMIT_EXCEEDED` before it happens | **Yes** |
-| R14 | No route title or route focus handling | Set `document.title` per route and focus the h1 on navigation | Accessibility | No |
-| R15 | No mobile navigation; 10 items wrap | Disclosure "Menu" below `sm` | Shorter header | No |
+| R14 | No route title or route focus handling | Set `document.title` per route and focus the h1 on navigation | Accessibility | No — **done in B2** (2026-12-14) |
+| R15 | No mobile navigation; 10 items wrap | Disclosure "Menu" below `sm` | Shorter header | No — **done in B2** as a drawer below `lg` (2026-12-14) |
 | R16 | "Gateway" wording and raw error codes in the health panel (`HealthStatus.tsx:21-22,50-52`) | Rename to "Service status", show plain text, show it only when signed out | Accurate, no technical codes | No |
 | R17 | Money columns are aligned differently across tables | Right-align them and use `tabular-nums` | Easier scanning | No |
 | R18 | The available balance has the same visual weight as a heading | Make it the dominant element | Dashboard hierarchy | No |

@@ -146,7 +146,7 @@ describe('Transaction history', () => {
     const router = renderRoute('/transactions');
 
     expect(await screen.findByRole('alert')).toHaveFocus();
-    const home = screen.getByRole('link', { name: 'Home' });
+    const home = screen.getByRole('link', { name: 'Overview' });
     home.focus();
     await act(async () => {
       await router.navigate('/transactions', { state: { rerender: 1 } });
