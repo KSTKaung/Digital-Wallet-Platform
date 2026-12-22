@@ -179,8 +179,13 @@ export function waitText(seconds: number | undefined): string {
   if (seconds === undefined) {
     return 'Please try again later.';
   }
+  return `Please wait ${waitSeconds(seconds)} and try again.`;
+}
+
+/** "30 seconds" or "1 second": Retry-After rounded up, at least one second. */
+export function waitSeconds(seconds: number): string {
   const rounded = Math.max(1, Math.ceil(seconds));
-  return `Please wait ${rounded} ${rounded === 1 ? 'second' : 'seconds'} and try again.`;
+  return `${rounded} ${rounded === 1 ? 'second' : 'seconds'}`;
 }
 
 function needsWait(error: ApiError): boolean {

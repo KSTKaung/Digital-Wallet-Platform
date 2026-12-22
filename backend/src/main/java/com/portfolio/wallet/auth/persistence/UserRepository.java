@@ -174,6 +174,32 @@ public class UserRepository {
         == 1;
   }
 
+  /**
+   * The id, role and status of the account with this email, for the staff customer search
+   * (MVP-ADR-29). The caller canonicalises the email first.
+   */
+  public Optional<IdentityRow> findIdentityByEmail(String email) {
+    return findIdentity("email = :value", email);
+  }
+
+  /** The id, role and status of one account (MVP-ADR-29). */
+  public Optional<IdentityRow> findIdentityById(UUID id) {
+    return findIdentity("id = :value", id);
+  }
+
+  // The condition is one of this class's constants, never client input.
+  private Optional<IdentityRow> findIdentity(String condition, Object value) {
+    return jdbc.sql("SELECT id, role, status FROM auth.users WHERE " + condition)
+        .param("value", value)
+        .query(
+            (rs, row) ->
+                new IdentityRow(
+                    rs.getObject("id", UUID.class),
+                    Role.valueOf(rs.getString("role")),
+                    UserStatus.valueOf(rs.getString("status"))))
+        .optional();
+  }
+
   /** Email and phone of one account, for the profile view of another module (PR 4a). */
   public Optional<ContactRow> findContacts(UUID id) {
     return jdbc.sql("SELECT email, phone_number FROM auth.users WHERE id = :id")

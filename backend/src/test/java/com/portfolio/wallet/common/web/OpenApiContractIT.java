@@ -230,7 +230,8 @@ class OpenApiContractIT {
                     "requestedAction", "actorUserId", "reasonCategory", "reason", "systemReason")),
             Map.entry("InvestigationSummaryResponse", List.of("closedAt")),
             Map.entry("Investigation", List.of("closedAt", "closedBy", "outcome")),
-            Map.entry("AuditLogResponse", List.of("actorId", "resourceId", "correlationId")));
+            Map.entry("AuditLogResponse", List.of("actorId", "resourceId", "correlationId")),
+            Map.entry("CustomerSummaryResponse", List.of("maskedLegalName")));
     JsonNode schemas = generated.path("components").path("schemas");
     nullable.forEach(
         (schema, fields) -> {
@@ -255,6 +256,23 @@ class OpenApiContractIT {
     assertThat(required(schemas, "InvestigationDetailResponse")).contains("transfer");
     assertThat(required(schemas, "InvestigationTransfer"))
         .containsExactlyInAnyOrder("transferId", "reference", "status");
+    // MVP-ADR-29 B-Q2: exactly the summary keys, the wallet a nullable object ("No wallet").
+    assertThat(required(schemas, "CustomerSummaryResponse"))
+        .containsExactlyInAnyOrder(
+            "customerId", "maskedEmail", "maskedLegalName", "accountStatus", "kycStatus", "wallet");
+    assertThat(
+            schemas
+                .path("CustomerSummaryResponse")
+                .path("properties")
+                .path("wallet")
+                .path("anyOf")
+                .toString())
+        .isEqualTo(
+            "[{\"$ref\":\"#/components/schemas/CustomerWalletSummary\"},{\"type\":\"null\"}]");
+    assertThat(required(schemas, "CustomerWalletSummary"))
+        .containsExactlyInAnyOrder("maskedWalletNumber", "status", "tier", "createdAt");
+    // The search body: neither field required, so a request without one reaches the service.
+    assertThat(required(schemas, "CustomerSearchRequest")).isEmpty();
     JsonNode createdAt =
         schemas.path("TransferResponse").path("properties").path("createdAt").path("type");
     assertThat(createdAt.isArray()).as("TransferResponse.createdAt is never null").isFalse();
@@ -405,6 +423,9 @@ class OpenApiContractIT {
           Map.entry("freezeCustomerWallet", "POST /api/v1/admin/customers/{customerId}/freeze 200"),
           Map.entry(
               "unfreezeCustomerWallet", "POST /api/v1/admin/customers/{customerId}/unfreeze 200"),
+          Map.entry("searchCustomer", "POST /api/v1/admin/customers/search 200"),
+          Map.entry(
+              "getCustomerWalletSummary", "GET /api/v1/admin/customers/{customerId}/wallet 200"),
           Map.entry("listTransferReviews", "GET /api/v1/admin/transfer-reviews 200"),
           Map.entry("getTransferReview", "GET /api/v1/admin/transfer-reviews/{transferId} 200"),
           Map.entry(

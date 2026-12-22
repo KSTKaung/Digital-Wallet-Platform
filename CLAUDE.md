@@ -55,7 +55,7 @@ Full stack: copy `.env.example` to `.env`, paste the output of `scripts/generate
 - **No existence disclosure:** use `ApiException.notFound()` for both missing and other users' resources; 401 responses are identical for every path; validation messages name the field, never the value.
 - Error body `{success:false, errorCode, message, correlationId, timestamp}`. A new error code needs a doc 06 entry.
 - Never log or return passwords, tokens, OTPs, refresh-token values, KYC content or secrets. Secrets come only from environment variables.
-- The rate limiter is in-memory and correct only for a single instance (MVP-ADR-06). The exceptions are the wallet-lookup limits and the OTP counters, which are stored in PostgreSQL (MVP-ADR-20, -23).
+- The rate limiter is in-memory and correct only for a single instance (MVP-ADR-06). The exceptions are the wallet-lookup limits, the OTP counters and the ADMIN customer search limit, which are stored in PostgreSQL (MVP-ADR-20, -23, -29).
 
 ### Not in the MVP — do not add without a doc 06 ADR
 Kafka or a general event outbox (the email outbox of MVP-ADR-25 is the only exception), Redis, API gateway, Eureka/Config Server, mTLS/internal network APIs, Kubernetes/service mesh, payments/QR/merchants, cards, bill payment, real bank integration.

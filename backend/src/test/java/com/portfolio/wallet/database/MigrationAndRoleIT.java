@@ -29,7 +29,8 @@ import org.springframework.util.ClassUtils;
 class MigrationAndRoleIT extends DatabaseIntegrationTest {
 
   private static final List<String> MODULE_SCHEMAS =
-      List.of("auth", "usr", "wallet", "transfer", "ledger", "risk", "audit", "notification");
+      List.of(
+          "auth", "usr", "wallet", "transfer", "ledger", "risk", "audit", "notification", "admin");
 
   @Autowired Environment environment;
   @Autowired ApplicationContext context;

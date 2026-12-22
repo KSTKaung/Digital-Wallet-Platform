@@ -111,7 +111,7 @@ describe('route focus', () => {
     stubs();
     const router = renderRoute('/admin');
 
-    const heading = await screen.findByRole('heading', { level: 1, name: 'Wallet freeze' });
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Wallet management' });
     expect(router.state.location.pathname).toBe('/admin/customers');
     await waitFor(() => expect(heading).toHaveFocus());
   });

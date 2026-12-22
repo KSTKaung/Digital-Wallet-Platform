@@ -201,6 +201,48 @@ export function freezeCustomerWallet(
   return changeWalletStatus(customerId, 'freeze', reason);
 }
 
+/**
+ * What a customer search and a wallet read return (CustomerSummaryResponse): masked email and
+ * name (`maskedLegalName` is `null` before KYC approval), account and KYC status, and the
+ * wallet (`null` when there is none; masked number, status, tier, creation time). No balance and
+ * no customer contact data beyond the masked email.
+ */
+export type CustomerSummary = ResponseBodyOf<'/api/v1/admin/customers/search', 'post'>;
+
+/** Exactly one field: the exact email, or the exact 11-digit wallet number. */
+export type CustomerSearchTerm = { email: string } | { walletNumber: string };
+
+/**
+ * ADMIN finds one customer (doc 02 §2.7 "Customer search"). `POST` with the term in the body only,
+ * never in the URL, so it stays out of access logs. Every request that reaches the service counts
+ * toward 10 a minute per admin (a `400` too); `429 RATE_LIMITED` carries `Retry-After`. An unknown
+ * term, a wrong check digit, a staff account and an unverified account are the same `404`;
+ * `400 VALIDATION_ERROR` names `email` or `walletNumber`.
+ */
+export function searchCustomer(
+  term: CustomerSearchTerm,
+  signal?: AbortSignal,
+): Promise<CustomerSummary> {
+  const body: CustomerSearchTerm =
+    'email' in term ? { email: term.email } : { walletNumber: term.walletNumber };
+  return apiRequest<CustomerSummary>('/api/v1/admin/customers/search', {
+    method: 'POST',
+    body: JSON.stringify(body),
+    signal,
+  });
+}
+
+/** Reads the summary again by the id a search returned (also the status after a freeze). */
+export function getCustomerWalletSummary(
+  customerId: string,
+  signal?: AbortSignal,
+): Promise<CustomerSummary> {
+  return apiRequest<CustomerSummary>(
+    `/api/v1/admin/customers/${encodeURIComponent(customerId)}/wallet`,
+    { signal },
+  );
+}
+
 /** ADMIN unfreezes: the only way back to `ACTIVE`. Otherwise as freezeCustomerWallet. */
 export function unfreezeCustomerWallet(
   customerId: string,

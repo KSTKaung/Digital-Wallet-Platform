@@ -160,13 +160,13 @@ describe('/admin', () => {
     expect(http.callsTo('GET', TRANSFER_LIST)).toHaveLength(1);
   });
 
-  it('takes an admin to Wallet freeze, without calling the API', async () => {
+  it('takes an admin to Wallet management, without calling the API', async () => {
     setSession(ADMIN, 900);
     const http = stubs();
     const router = renderRoute('/admin');
 
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Wallet freeze' }),
+      await screen.findByRole('heading', { level: 1, name: 'Wallet management' }),
     ).toBeInTheDocument();
     expect(router.state.location.pathname).toBe(CUSTOMERS_PAGE);
     expect(router.state.location.search).toBe('');
@@ -177,13 +177,13 @@ describe('/admin', () => {
     expect(adminCalls(http)).toHaveLength(0);
   });
 
-  it('refuses Wallet freeze to a compliance officer without calling the API', () => {
+  it('refuses Wallet management to a compliance officer without calling the API', () => {
     setSession(COMPLIANCE, 900);
     const http = stubs();
     renderRoute(CUSTOMERS_PAGE);
 
     expect(screen.getByRole('heading', { level: 1, name: 'Not available' })).toBeInTheDocument();
-    expect(screen.queryByLabelText('Customer ID')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Customer email')).not.toBeInTheDocument();
     expect(adminCalls(http)).toHaveLength(0);
   });
 

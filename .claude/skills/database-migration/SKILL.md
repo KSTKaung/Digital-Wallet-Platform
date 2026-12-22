@@ -7,7 +7,7 @@ argument-hint: "<module> <change description>"
 # Database migration (PostgreSQL + Flyway)
 
 ## Prerequisites
-- Identify the owning module and its schema (`auth`, `usr`, `wallet`, `transfer`, `ledger`, `risk`, `audit`, `notification`; doc 06 MVP-ADR-02). A module's tables live only in its own schema. No foreign keys or joins across schemas.
+- Identify the owning module and its schema (`auth`, `usr`, `wallet`, `transfer`, `ledger`, `risk`, `audit`, `notification`, `admin`; doc 06 MVP-ADR-02). A module's tables live only in its own schema. No foreign keys or joins across schemas.
 - Migrations live in `backend/src/main/resources/db/migration` (one Flyway stream for the whole database).
 - Read the target design: `documentations/01. HighLevelArchitecture.md` §7 (tables §7.2, schema delta §7.3, constraints §7.4, indexing §7.7) and doc 06 for MVP deviations, which govern (e.g. `NUMERIC(19,2)` instead of doc 01's `numeric(19,4)`, MVP-ADR-21; ledger immutability trigger, MVP-ADR-03).
 

@@ -80,7 +80,7 @@ Updated 2026-12-14 (UI-B2, doc 08 §4H.4). The frame is chosen by the session in
 - The profile menu (top bar) is a disclosure button showing the role label (Customer, Compliance officer, Administrator), with Security or Account settings and Sign out. It closes on Escape, an outside click, Tab out and navigation. No email or name is shown (B2-2).
 - Sign out is a `<button>`. It shows "Signing out…" and is disabled while it runs, and a ref guard blocks a double click.
 - Deposit, Withdrawal and Transfer stay in the nav even when the customer has no wallet or a frozen one; the target page explains what is wrong.
-- The ADMIN item is "Wallet management" (doc 08 §4H U7); its page heading stays "Wallet freeze" until B8. Customer search comes with PR 12.
+- The ADMIN item is "Wallet management" (doc 08 §4H U7). Since PR 12 the page has that heading and finds the customer by email or wallet number before a freeze or unfreeze (MVP-ADR-29).
 - A user holding CUSTOMER and a staff role gets the customer shell (`isStaff` is false when CUSTOMER is present).
 - Every route has a title (`handle.title`): the tab shows "{title} · Digital Wallet". After a path change (not a query-only change) focus moves to the page's `h1`, or `<main>` when no heading has rendered yet, unless the page already moved focus inside `<main>` (`routes/RouteFocus.tsx`). The first load does not move focus, but a redirect during it does (for example `/admin` → the first staff screen, or a guarded page → `/login`): the user lands on the heading of the page they are sent to.
 - Signing in or out changes only the chrome: one `Frame` component keeps `<main>` and the routed page in place, so the page is not remounted.
@@ -952,7 +952,7 @@ Every item here is PROPOSED. None replaces an as-built decision without the owne
 | R9 | No queue counts on the staff screens; `page.totalElements` is ignored | Show "12 pending" and the totals | Visible backlog | No |
 | R10 | Transfer decision buttons sit above the evidence (`TransferReviewPage.tsx:165-176`) | Move them below the evidence, or add a summary next to them | Decisions based on the evidence | No |
 | R11 | Irreversible confirm buttons use the primary blue | Add a danger button variant for reject and freeze | Destructive intent is clearer | No |
-| R12 | ADMIN cannot see a wallet's status or find a customer | A status-only read endpoint and a customer search | Ends the freeze dead end (J6) | **Yes** |
+| R12 | ADMIN cannot see a wallet's status or find a customer | A status-only read endpoint and a customer search | Ends the freeze dead end (J6) | **Yes** (done in PR 12) |
 | R13 | Remaining daily limit is not shown | Show used and remaining amounts next to "Per day" | Explains `DAILY_LIMIT_EXCEEDED` before it happens | **Yes** |
 | R14 | No route title or route focus handling | Set `document.title` per route and focus the h1 on navigation | Accessibility | No — **done in B2** (2026-12-14) |
 | R15 | No mobile navigation; 10 items wrap | Disclosure "Menu" below `sm` | Shorter header | No — **done in B2** as a drawer below `lg` (2026-12-14) |

@@ -27,6 +27,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/customers/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Find one customer by exact email or wallet number
+         * @description Exactly one of email and walletNumber. Every request that reaches the service counts toward the limit of 10 per minute per ADMIN (a sliding window), a 400 included; a 429 is not counted. Each counted search is audited as CUSTOMER_SEARCH, never with the search term.
+         */
+        post: operations["searchCustomer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/customers/{customerId}/freeze": {
         parameters: {
             query?: never;
@@ -61,6 +81,26 @@ export interface paths {
          * @description An unknown customer and one without a wallet are the same 404.
          */
         post: operations["unfreezeCustomerWallet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/customers/{customerId}/wallet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a customer's summary and wallet status again
+         * @description The search's summary by customer id, for reading the wallet status again after a freeze or unfreeze. Not counted by the search limit; audited as CUSTOMER_WALLET_READ.
+         */
+        get: operations["getCustomerWalletSummary"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -835,8 +875,38 @@ export interface components {
             /** @description Masked; null for an account without a phone number */
             phoneNumber: string | null;
         };
+        CustomerSearchRequest: {
+            /** @description The customer's exact email, matched case-insensitively; leading and trailing whitespace is ignored. Give either email or walletNumber, not both. */
+            email?: string | null;
+            /** @description The exact 11-digit wallet number with its check digit; a wallet in any status is found. Give either email or walletNumber, not both. */
+            walletNumber?: string | null;
+        };
+        CustomerSummaryResponse: {
+            /** @description ACTIVE, FROZEN or SUSPENDED */
+            accountStatus: string;
+            /** Format: uuid */
+            customerId: string;
+            /** @description NONE (no application), DRAFT, PENDING_REVIEW, APPROVED or REJECTED */
+            kycStatus: string;
+            /** @description The first character, ***, @ and the domain, e.g. s***@example.com */
+            maskedEmail: string;
+            /** @description The first name and the initial of the last name, e.g. Somchai J.; null before KYC approval */
+            maskedLegalName: string | null;
+            /** @description The customer's wallet; null when there is none */
+            wallet: components["schemas"]["CustomerWalletSummary"] | null;
+        };
         CustomerWalletStatusResponse: {
             status: string;
+        };
+        CustomerWalletSummary: {
+            /** Format: date-time */
+            createdAt: string;
+            /** @description ******* and the last 4 digits */
+            maskedWalletNumber: string;
+            /** @description ACTIVE, FROZEN or CLOSED */
+            status: string;
+            /** @description BASIC or VERIFIED */
+            tier: string;
         };
         DepositRequest: {
             amount: number;
@@ -1376,6 +1446,112 @@ export interface operations {
             };
         };
     };
+    searchCustomer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerSearchRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerSummaryResponse"];
+                };
+            };
+            /**
+             * @description `VALIDATION_ERROR`: a malformed body or a body field that fails validation. The message names the field, never its value.
+             *
+             *     `VALIDATION_ERROR`: both or neither of email and walletNumber, a malformed email, or a wallet number that is not 11 digits; counted toward the limit
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `NOT_FOUND`: no customer with this email or wallet number, a wrong check digit, a staff account or an account not yet verified; identical in every case */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `UNSUPPORTED_MEDIA_TYPE`: the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /**
+             * @description `RATE_LIMITED`: over the per-ADMIN search window
+             *
+             *     `RATE_LIMITED`: too many requests; retry after Retry-After seconds
+             */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
     freezeCustomerWallet: {
         parameters: {
             query?: never;
@@ -1547,6 +1723,88 @@ export interface operations {
             };
             /** @description `UNSUPPORTED_MEDIA_TYPE`: the body is not application/json */
             415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `RATE_LIMITED`: too many requests; retry after Retry-After seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    getCustomerWalletSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerSummaryResponse"];
+                };
+            };
+            /** @description `VALIDATION_ERROR`: a path id that is not a UUID (a well-formed unknown id is the 404). The message names the field, never its value. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /**
+             * @description `NOT_FOUND`: no such resource, or it belongs to someone else: the response is identical
+             *
+             *     `NOT_FOUND`: no such customer, a staff account or an account not yet verified; identical
+             */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

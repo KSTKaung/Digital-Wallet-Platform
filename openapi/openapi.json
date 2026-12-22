@@ -154,6 +154,55 @@
         "required" : [ "countryCode", "dateOfBirth", "email", "firstName", "lastName", "phoneNumber" ],
         "type" : "object"
       },
+      "CustomerSearchRequest" : {
+        "properties" : {
+          "email" : {
+            "description" : "The customer's exact email, matched case-insensitively; leading and trailing whitespace is ignored. Give either email or walletNumber, not both.",
+            "maxLength" : 254,
+            "type" : [ "string", "null" ]
+          },
+          "walletNumber" : {
+            "description" : "The exact 11-digit wallet number with its check digit; a wallet in any status is found. Give either email or walletNumber, not both.",
+            "pattern" : "^[0-9]{11}$",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "type" : "object"
+      },
+      "CustomerSummaryResponse" : {
+        "properties" : {
+          "accountStatus" : {
+            "description" : "ACTIVE, FROZEN or SUSPENDED",
+            "type" : "string"
+          },
+          "customerId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kycStatus" : {
+            "description" : "NONE (no application), DRAFT, PENDING_REVIEW, APPROVED or REJECTED",
+            "type" : "string"
+          },
+          "maskedEmail" : {
+            "description" : "The first character, ***, @ and the domain, e.g. s***@example.com",
+            "type" : "string"
+          },
+          "maskedLegalName" : {
+            "description" : "The first name and the initial of the last name, e.g. Somchai J.; null before KYC approval",
+            "type" : [ "string", "null" ]
+          },
+          "wallet" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/CustomerWalletSummary"
+            }, {
+              "type" : "null"
+            } ],
+            "description" : "The customer's wallet; null when there is none"
+          }
+        },
+        "required" : [ "accountStatus", "customerId", "kycStatus", "maskedEmail", "maskedLegalName", "wallet" ],
+        "type" : "object"
+      },
       "CustomerWalletStatusResponse" : {
         "properties" : {
           "status" : {
@@ -161,6 +210,28 @@
           }
         },
         "required" : [ "status" ],
+        "type" : "object"
+      },
+      "CustomerWalletSummary" : {
+        "properties" : {
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "maskedWalletNumber" : {
+            "description" : "******* and the last 4 digits",
+            "type" : "string"
+          },
+          "status" : {
+            "description" : "ACTIVE, FROZEN or CLOSED",
+            "type" : "string"
+          },
+          "tier" : {
+            "description" : "BASIC or VERIFIED",
+            "type" : "string"
+          }
+        },
+        "required" : [ "createdAt", "maskedWalletNumber", "status", "tier" ],
         "type" : "object"
       },
       "DepositRequest" : {
@@ -1458,6 +1529,127 @@
         "tags" : [ "Admin" ]
       }
     },
+    "/api/v1/admin/customers/search" : {
+      "post" : {
+        "description" : "Exactly one of email and walletNumber. Every request that reaches the service counts toward the limit of 10 per minute per ADMIN (a sliding window), a 400 included; a 429 is not counted. Each counted search is audited as CUSTOMER_SEARCH, never with the search term.",
+        "operationId" : "searchCustomer",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CustomerSearchRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CustomerSummaryResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`VALIDATION_ERROR`: a malformed body or a body field that fails validation. The message names the field, never its value.\n\n`VALIDATION_ERROR`: both or neither of email and walletNumber, a malformed email, or a wallet number that is not 11 digits; counted toward the limit"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`FORBIDDEN`: the caller's role may not use this endpoint"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`NOT_FOUND`: no customer with this email or wallet number, a wrong check digit, a staff account or an account not yet verified; identical in every case"
+          },
+          "413" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication"
+          },
+          "415" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`UNSUPPORTED_MEDIA_TYPE`: the body is not application/json"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`RATE_LIMITED`: over the per-ADMIN search window\n\n`RATE_LIMITED`: too many requests; retry after Retry-After seconds",
+            "headers" : {
+              "Retry-After" : {
+                "description" : "Whole seconds to wait before retrying",
+                "schema" : {
+                  "type" : "integer"
+                }
+              }
+            }
+          },
+          "500" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`SYSTEM_ERROR`: an unexpected error; no internal detail is returned"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Find one customer by exact email or wallet number",
+        "tags" : [ "Admin" ]
+      }
+    },
     "/api/v1/admin/customers/{customerId}/freeze" : {
       "post" : {
         "description" : "An unknown customer and one without a wallet are the same 404.",
@@ -1715,6 +1907,106 @@
           "bearerAuth" : [ ]
         } ],
         "summary" : "Unfreeze a customer's wallet",
+        "tags" : [ "Admin" ]
+      }
+    },
+    "/api/v1/admin/customers/{customerId}/wallet" : {
+      "get" : {
+        "description" : "The search's summary by customer id, for reading the wallet status again after a freeze or unfreeze. Not counted by the search limit; audited as CUSTOMER_WALLET_READ.",
+        "operationId" : "getCustomerWalletSummary",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "customerId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CustomerSummaryResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`VALIDATION_ERROR`: a path id that is not a UUID (a well-formed unknown id is the 404). The message names the field, never its value."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`FORBIDDEN`: the caller's role may not use this endpoint"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`NOT_FOUND`: no such resource, or it belongs to someone else: the response is identical\n\n`NOT_FOUND`: no such customer, a staff account or an account not yet verified; identical"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`RATE_LIMITED`: too many requests; retry after Retry-After seconds",
+            "headers" : {
+              "Retry-After" : {
+                "description" : "Whole seconds to wait before retrying",
+                "schema" : {
+                  "type" : "integer"
+                }
+              }
+            }
+          },
+          "500" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`SYSTEM_ERROR`: an unexpected error; no internal detail is returned"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Read a customer's summary and wallet status again",
         "tags" : [ "Admin" ]
       }
     },
