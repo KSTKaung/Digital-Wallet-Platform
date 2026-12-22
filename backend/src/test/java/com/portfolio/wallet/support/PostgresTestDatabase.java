@@ -83,6 +83,7 @@ public final class PostgresTestDatabase {
     registry.add("app.wallet.idempotency.purge.enabled", () -> false);
     registry.add("app.transfer.idempotency.purge.enabled", () -> false);
     registry.add("app.wallet.lookup.purge.enabled", () -> false);
+    registry.add("app.admin.customer-search.purge.enabled", () -> false);
     // Tests run the transfer expiry themselves, so no background run expires their held transfers.
     registry.add("app.transfer.expiry.enabled", () -> false);
     // And the review reminder, so no background run writes reminders their outbox checks would see.

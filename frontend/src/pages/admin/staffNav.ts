@@ -54,9 +54,9 @@ export const STAFF_NAV_ITEMS: readonly StaffNavItem[] = [
     icon: SearchIcon,
     roles: COMPLIANCE_ROLES,
   },
-  // Listed as "Wallet management" (documentations/08 §4H U7); the page heading stays "Wallet
-  // freeze" until B8, because the screen still only freezes and unfreezes by a typed customer id
-  // and lists or searches no customers (documentations/08 §4D D5).
+  // Listed as "Wallet management" (documentations/08 §4H U7); since PR 12 the page has the same
+  // heading: it searches one customer by exact email or wallet number, shows the wallet and
+  // freezes or unfreezes it (documentations/08 §4L; this supersedes §4D D5).
   {
     to: '/admin/customers',
     label: 'Wallet management',

@@ -1,53 +1,108 @@
 import { describe, expect, it } from 'vitest';
 import {
-  customerIdError,
-  parseCustomerId,
+  accountStatusLabel,
+  actionFor,
+  kycStatusLabel,
   resultMessage,
+  searchRateLimitMessage,
+  searchTermError,
+  searchTermToSend,
+  tierLabel,
+  walletStatusLabel,
   walletStatusReasonError,
 } from './customerWalletText';
 import { rejectReasonError } from './kycReviewText';
 
-const ID = '0a1b2c3d-4e5f-4a6b-8c7d-8e9f00112233';
-
-describe('parseCustomerId and customerIdError', () => {
+describe('searchTermError and searchTermToSend (email)', () => {
   it.each([
-    ['lower case', ID, ID],
-    ['upper case', ID.toUpperCase(), ID],
-    ['mixed case', '0A1b2C3d-4E5f-4a6B-8c7D-8e9F00112233', ID],
-    ['surrounding spaces', `  ${ID}\t `, ID],
-    [
-      'the nil UUID',
-      '00000000-0000-0000-0000-000000000000',
-      '00000000-0000-0000-0000-000000000000',
-    ],
-  ])('accepts %s and sends it trimmed in lower case', (_name, typed, sent) => {
-    expect(parseCustomerId(typed)).toBe(sent);
-    expect(customerIdError(typed)).toBeUndefined();
+    ['a@b.co'],
+    ['user@localhost'],
+    ['  somchai@example.com  '],
+    [`${'a'.repeat(64)}@${'b'.repeat(180)}.com`],
+  ])('accepts %j', (value) => {
+    expect(searchTermError('email', value)).toBeUndefined();
+  });
+
+  it('sends the email trimmed', () => {
+    expect(searchTermToSend('email', '  a@b.co \t')).toBe('a@b.co');
   });
 
   it.each([
     ['empty', ''],
     ['blank', '   '],
-  ])('asks for an id when it is %s', (_name, typed) => {
-    expect(parseCustomerId(typed)).toBeUndefined();
-    expect(customerIdError(typed)).toBe('Enter the customer ID.');
+  ])('asks for an email when it is %s', (_n, value) => {
+    expect(searchTermError('email', value)).toBe('Enter the customer email.');
+  });
+
+  it.each([['no at sign', 'somchai.example.com']])('refuses an email with %s', (_n, value) => {
+    expect(searchTermError('email', value)).toBe('Enter a valid email, such as name@example.com.');
+  });
+
+  it('refuses an email over 254 characters', () => {
+    expect(searchTermError('email', `${'a'.repeat(250)}@b.co`)).toBe(
+      'Email must have at most 254 characters.',
+    );
+  });
+});
+
+describe('searchTermError and searchTermToSend (wallet number)', () => {
+  it('accepts exactly 11 digits and sends them as typed', () => {
+    expect(searchTermError('walletNumber', '12345678901')).toBeUndefined();
+    expect(searchTermToSend('walletNumber', '12345678901')).toBe('12345678901');
+  });
+
+  it('asks for a number when empty', () => {
+    expect(searchTermError('walletNumber', '')).toBe('Enter the wallet number.');
   });
 
   it.each([
-    ['without hyphens', '0a1b2c3d4e5f4a6b8c7d8e9f00112233'],
-    ['too short', '0a1b2c3d-4e5f-4a6b-8c7d-8e9f0011223'],
-    ['too long', `${ID}0`],
-    ['a non-hex digit', '0a1b2c3d-4e5f-4a6b-8c7d-8e9f0011223g'],
-    ['braces', `{${ID}}`],
-    ['a space inside', '0a1b2c3d-4e5f-4a6b-8c7d 8e9f00112233'],
-    ['a path', `${ID}/freeze`],
-    ['an email', 'customer@example.com'],
-    ['a wallet number', '12345678901'],
-  ])('refuses an id %s', (_name, typed) => {
-    expect(parseCustomerId(typed)).toBeUndefined();
-    expect(customerIdError(typed)).toBe(
-      'Customer ID must be a UUID, such as 0a1b2c3d-4e5f-4a6b-8c7d-8e9f00112233.',
-    );
+    ['10 digits', '1234567890'],
+    ['12 digits', '123456789012'],
+    ['spaces around', ' 12345678901 '],
+    ['a space inside', '1234 567 8901'],
+    ['dashes', '123-4567-8901'],
+    ['a letter', '1234567890a'],
+    ['non-ASCII digits', '١٢٣٤٥٦٧٨٩٠١'],
+  ])('refuses %s', (_n, value) => {
+    expect(searchTermError('walletNumber', value)).toBe('Wallet number must be exactly 11 digits.');
+  });
+});
+
+describe('labels and actions', () => {
+  it('names every KYC status and shows an unknown one as sent', () => {
+    expect(kycStatusLabel('NONE')).toBe('Not started');
+    expect(kycStatusLabel('DRAFT')).toBe('Draft');
+    expect(kycStatusLabel('PENDING_REVIEW')).toBe('Pending review');
+    expect(kycStatusLabel('APPROVED')).toBe('Approved');
+    expect(kycStatusLabel('REJECTED')).toBe('Rejected');
+    expect(kycStatusLabel('SOMETHING_NEW')).toBe('SOMETHING_NEW');
+    expect(kycStatusLabel(undefined)).toBe('—');
+  });
+
+  it('names account and wallet statuses and tiers', () => {
+    expect(accountStatusLabel('SUSPENDED')).toBe('Suspended');
+    expect(walletStatusLabel('CLOSED')).toBe('Closed');
+    expect(tierLabel('VERIFIED')).toBe('Verified');
+    expect(walletStatusLabel('ODD')).toBe('ODD');
+  });
+
+  it('offers freeze for ACTIVE, unfreeze for FROZEN and nothing otherwise', () => {
+    expect(actionFor('ACTIVE')).toBe('freeze');
+    expect(actionFor('FROZEN')).toBe('unfreeze');
+    expect(actionFor('CLOSED')).toBeUndefined();
+    expect(actionFor('ODD')).toBeUndefined();
+    expect(actionFor(undefined)).toBeUndefined();
+  });
+});
+
+describe('searchRateLimitMessage', () => {
+  it.each([
+    [30, 'Too many searches. Try again in 30 seconds.'],
+    [1, 'Too many searches. Try again in 1 second.'],
+    [0.2, 'Too many searches. Try again in 1 second.'],
+    [undefined, 'Too many searches. Try again later.'],
+  ])('%s -> %s', (seconds, text) => {
+    expect(searchRateLimitMessage(seconds)).toBe(text);
   });
 });
 

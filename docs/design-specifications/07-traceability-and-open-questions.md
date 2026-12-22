@@ -60,7 +60,7 @@ These are GAPs: functionality that a document or an ADR requires or targets, but
 | --- | --- | --- | --- | --- |
 | G-01 | Investigation list and close | doc 05 F-RISK; MVP-ADR-24 Q13 (documented gap) | **Closed (PR 10):** `GET /api/v1/admin/investigations`, `GET …/{id}`, `POST …/{id}/close`, COMPLIANCE_OFFICER only, with a staff screen (MVP-ADR-24 Q13 amendment) | Yes |
 | G-02 | Staff audit-log read API | doc 02 §2.7 `GET /admin/audit-logs`; MVP-ADR-03 Z5 ("read by staff only") | **Closed (PR 11):** `GET /api/v1/admin/audit-logs` for ADMIN and COMPLIANCE_OFFICER, each limited to its category, with a read-only staff screen (MVP-ADR-28) | Yes |
-| G-03 | No writer for user `FROZEN`/`SUSPENDED`. A wallet freeze does not end sessions | MVP-ADR-23 ("freeze takes effect at once") | `UserStatus.java:7-8`; the only status update is `activatePending` | Yes |
+| G-03 | No writer for user `FROZEN`/`SUSPENDED`. A wallet freeze does not end sessions | MVP-ADR-23 ("freeze takes effect at once") | `UserStatus.java:7-8`; the only status update is `activatePending`. **Wording resolved (PR 12):** MVP-ADR-23 amendment: suspension is not in the MVP, a wallet freeze does not end sessions, rules recorded for later | Yes |
 | G-04 | Maximum request body size | MVP-ADR-06 T4; doc 07 D32 | Not configured | Config |
 | G-05 | HSTS, Permissions-Policy, HTTPS; no backend CSP | doc 06 §4 (accepted) | `nginx.conf:30-33` | Deployment |
 | G-06 | SAST, image scanning, SBOM | doc 06 §4; doc 04 §4.1 (accepted) | `.github/workflows/*` | CI |
@@ -74,7 +74,7 @@ These are GAPs: functionality that a document or an ADR requires or targets, but
 | G-14 | No reversal or correction table ("corrections by reversal") | doc 07 D17 | Not implemented | Yes |
 | G-15 | No explicit mapping for 406 or some binding exceptions (they return 500). `ReviewAlreadyRecordedException` is unmapped | MVP-ADR-19 (generic errors) | `GlobalExceptionHandler` | Yes |
 | G-16 | Metrics, tracing, dashboards; no load test | doc 04 §4.2, §6 | Actuator exposes `health,info` only | Yes |
-| G-17 | Staff customer search; wallet-status read for ADMIN; staff dashboard | doc 05 §7 F-ADMIN; doc 08 §4D D5 (backlog) | No endpoints | Yes |
+| G-17 | Staff customer search; wallet-status read for ADMIN; staff dashboard | doc 05 §7 F-ADMIN; doc 08 §4D D5 (backlog) | **Closed (PR 12) for search and the wallet-status read:** `POST /api/v1/admin/customers/search`, `GET …/{customerId}/wallet` (MVP-ADR-29). Staff dashboard still not built | Yes |
 | G-18 | Remaining daily allowance is not shown to the customer | — (UX) | `WalletLimitsResponse` holds configured limits only | Yes |
 | G-19 | No filters or search on History and Transfers | doc 05 §2.3 (backlog) | Only `page` and `size` | Yes |
 | U1 | No per-route `document.title` | accessibility | **Closed** 2026-12-14 by UI-B2 (`routes/RouteFocus.tsx`) | No |
@@ -191,7 +191,7 @@ These are open questions that the owner must decide. None was resolved in this s
 | OQ-07 | Should the unused JPA starter and `spring.jpa.*` be removed? | D-01 |
 | OQ-08 | When should the smoke job become a required check? When should `v1.0.0-mvp` be tagged? | doc 08 §1, §4E |
 | OQ-09 | What is the correction workflow for approved KYC data? Should duplicate document references across customers be detected? | MVP-ADR-10 P5, P6; doc 07 D30, D31 |
-| OQ-10 | How and by whom is an account set to FROZEN or SUSPENDED? Should a wallet freeze end the customer's sessions? | G-03; MVP-ADR-23 |
+| OQ-10 | How and by whom is an account set to FROZEN or SUSPENDED? Should a wallet freeze end the customer's sessions? **Answered (PR 12):** not in the MVP; a wallet freeze keeps sessions; rules for later in the MVP-ADR-23 amendment | G-03; MVP-ADR-23 |
 | OQ-11 | Should a 406 get an explicit mapping, and with an existing error code or a new one? | G-15; MVP-ADR-19 |
 | OQ-12 | Is `500` acceptable for `ReviewAlreadyRecordedException`, or should it map to `409 INVALID_TRANSFER_STATE`? | D-15 |
 | OQ-13 | Should doc 02 §1.7, §1.8, §1.10 and §2.6/2.7 be annotated, or formally descoped, where doc 06 supersedes them? | D-04, D-07, D-09 |

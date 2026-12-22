@@ -16,7 +16,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 class SchemaObjectsIT extends DatabaseIntegrationTest {
 
   private static final String[] MODULE_SCHEMAS = {
-    "auth", "usr", "wallet", "transfer", "ledger", "risk", "audit", "notification"
+    "auth", "usr", "wallet", "transfer", "ledger", "risk", "audit", "notification", "admin"
   };
 
   /**
@@ -174,7 +174,10 @@ class SchemaObjectsIT extends DatabaseIntegrationTest {
             + " | WHERE ((status)::text = ANY ((ARRAY['SENT'::character varying, 'FAILED'::character varying])::text[]))",
         // MVP-ADR-28 (A-Q6): the staff audit-log read, a time range newest first, by category.
         "audit.ix_audit_logs_occurred | (occurred_at, id) | ",
-        "audit.ix_audit_logs_action_occurred | (action, occurred_at) | "
+        "audit.ix_audit_logs_action_occurred | (action, occurred_at) | ",
+        // MVP-ADR-29 (F9): the per-admin search window, and its purge by time.
+        "admin.ix_customer_search_attempts_admin_attempted | (admin_id, attempted_at) | ",
+        "admin.ix_customer_search_attempts_attempted | (attempted_at) | "
       })
   void accessPathIndexExists(String index, String columns, String predicate) {
     String definition =

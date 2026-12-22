@@ -520,7 +520,7 @@ flowchart TD
 | Kafka or a general event outbox, Redis, API gateway, Eureka or Config Server, mTLS, Kubernetes | out (CLAUDE.md; MVP-ADR-04, -05, -06, -17) |
 | Premium tier, limit changes, manual adjustments, maker-checker | not needed in the MVP (MVP-ADR-12) |
 | Account-level suspend and login freeze | out (MVP-ADR-10 "Freeze") |
-| Staff customer search | Backlog (doc 08 §4D D5) |
+| Staff customer search | IMPLEMENTED in PR 12: ADMIN, exact email or wallet number, masked summary, 10 per minute (MVP-ADR-29) |
 | Investigation list and close | implemented in PR 10 (MVP-ADR-24 Q13 amendment) |
 | KYC correction workflow; duplicate-document detection | future, open (MVP-ADR-10 P5, P6) |
 | Step-up auth, field-level encryption, breached-password check, ledger hash checksums, KMS, JWKS rotation, WAF, HSTS, Permissions-Policy, SAST, image scanning, SBOM | documented gaps (doc 06 §4) |
@@ -578,7 +578,7 @@ flowchart TD
 | Reconciliation | IMPLEMENTED | alert routing (target) |
 | Email outbox and direct auth mail | IMPLEMENTED | retention period (D29); SMS and push (Backlog) |
 | Audit trail | write only | staff viewer: OPEN QUESTION; 7-year retention (target) |
-| Staff customer search, dashboard, RBAC management, fraud alerts | not implemented | Backlog / target |
+| Staff dashboard, RBAC management, fraud alerts | not implemented | Backlog / target (customer search implemented in PR 12, MVP-ADR-29) |
 | Customer and staff SPA screens | IMPLEMENTED ([06](06-ui-ux-and-form-design-specification.md)) | — |
 | OpenAPI contract committed and drift-checked | IMPLEMENTED | Swagger UI after the DOMPurify fix (MVP-ADR-15) |
 | HTTPS, HSTS, Permissions-Policy | not implemented locally | required for any deployment |

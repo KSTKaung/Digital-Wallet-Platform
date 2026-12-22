@@ -1,8 +1,12 @@
-// Staff wording for the wallet freeze screen (doc 02 §2.7 "Wallet freeze (MVP, role ADMIN)"; doc
-// 06 MVP-ADR-10 amendment, MVP-ADR-25). The response is only `{status}` and a repeat is also
-// `200`, so no text claims that this request changed the wallet.
+// Staff wording for the wallet management screen: customer search, wallet summary, freeze and
+// unfreeze (doc 02 §2.7 "Customer search" and "Wallet freeze"; doc 06 MVP-ADR-10 amendment,
+// MVP-ADR-25, MVP-ADR-29). The freeze response is only `{status}` and a repeat is also `200`, so no
+// text claims that this request changed the wallet.
 
 import { WALLET_STATUS_REASON_MAX_LENGTH } from '../../api/admin';
+import { waitSeconds } from '../../api/errorMessages';
+import type { ChipTone } from '../../components/StatusChip';
+import { emailError, EMAIL_MAX_LENGTH } from '../auth/validation';
 import { staffReasonError } from './staffReason';
 
 export type WalletStatusAction = 'freeze' | 'unfreeze';
@@ -13,26 +17,50 @@ export const TARGET_STATUS: Readonly<Record<WalletStatusAction, string>> = {
   unfreeze: 'ACTIVE',
 };
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export type SearchMode = 'email' | 'walletNumber';
+
+export const SEARCH_MODE_OPTIONS: readonly { value: SearchMode; label: string }[] = [
+  { value: 'email', label: 'Email' },
+  { value: 'walletNumber', label: 'Wallet number' },
+];
+
+/** The longest email the server accepts (CustomerSearchRequest). */
+export const SEARCH_EMAIL_MAX_LENGTH = EMAIL_MAX_LENGTH;
+const WALLET_NUMBER = /^[0-9]{11}$/;
 
 /**
- * The customer id as it is sent: surrounding spaces removed, lower case. `undefined` when the text
- * is not a UUID (8-4-4-4-12 hexadecimal digits, either case), so it is never sent.
+ * The term as it is sent: an email is trimmed (the server ignores surrounding whitespace too), a
+ * wallet number is sent exactly as typed. The server decides every match; the browser only refuses
+ * input that cannot be valid, before a request is counted against the search limit.
  */
-export function parseCustomerId(value: string): string | undefined {
-  const trimmed = value.trim();
-  return UUID.test(trimmed) ? trimmed.toLowerCase() : undefined;
+export function searchTermToSend(mode: SearchMode, value: string): string {
+  return mode === 'email' ? value.trim() : value;
 }
 
-export function customerIdError(value: string): string | undefined {
-  if (value.trim() === '') {
-    return 'Enter the customer ID.';
+export function searchTermError(mode: SearchMode, value: string): string | undefined {
+  if (mode === 'email') {
+    const email = value.trim();
+    if (email === '') {
+      return 'Enter the customer email.';
+    }
+    if (email.length > SEARCH_EMAIL_MAX_LENGTH) {
+      return `Email must have at most ${SEARCH_EMAIL_MAX_LENGTH} characters.`;
+    }
+    // The same check as registration: whatever the server could have registered is accepted.
+    return emailError(email) === undefined
+      ? undefined
+      : 'Enter a valid email, such as name@example.com.';
   }
-  if (parseCustomerId(value) === undefined) {
-    return 'Customer ID must be a UUID, such as 0a1b2c3d-4e5f-4a6b-8c7d-8e9f00112233.';
+  if (value === '') {
+    return 'Enter the wallet number.';
   }
-  return undefined;
+  return WALLET_NUMBER.test(value) ? undefined : 'Wallet number must be exactly 11 digits.';
 }
+
+export const SEARCH_HINTS: Readonly<Record<SearchMode, string>> = {
+  email: "The customer's full email. Surrounding spaces are ignored.",
+  walletNumber: 'Exactly 11 digits, without spaces or dashes.',
+};
 
 /** The format checks of WalletStatusReasonRequest, which are those of RejectKycRequest. */
 export function walletStatusReasonError(reason: string): string | undefined {
@@ -40,19 +68,89 @@ export function walletStatusReasonError(reason: string): string | undefined {
 }
 
 export const CUSTOMER_WALLET_INTRO =
-  "Freeze or unfreeze a customer's wallet by the customer's ID. Every change is audited with your staff ID and reason.";
-export const NO_STATUS_READ_NOTE =
-  "This screen cannot show the wallet's current status. Each action reports the status after it.";
+  'Find a customer by exact email or wallet number, check the wallet, then freeze or unfreeze it. Every search and every change is audited with your staff ID. A search never records what you typed; a change records your reason.';
 
-export const CUSTOMER_ID_HINT =
-  'The customer ID is a UUID: 32 hexadecimal digits in groups of 8-4-4-4-12.';
 export const WALLET_STATUS_REASON_HINT =
   'Staff only: the reason is kept in the audit log. The email to the customer never includes it.';
 export const WALLET_STATUS_REASON_FORMAT_HINT = `Write it on one line, at most ${WALLET_STATUS_REASON_MAX_LENGTH} characters.`;
 
-/** Unknown customer and customer without a wallet: one identical `404`, so one text. */
+/** One identical `404` for every reason a search finds nobody: no hint about why. */
+export const SEARCH_NOT_FOUND_MESSAGE = 'No customer found.';
+/** The status re-read `404`: the customer cannot be read any more. */
+export const CUSTOMER_GONE_MESSAGE = 'This customer is no longer available.';
+/** A freeze or unfreeze `404`: unknown customer or no wallet, one text. */
 export const CUSTOMER_WALLET_NOT_FOUND_MESSAGE =
-  'We could not find a wallet for this customer ID. Check the ID and try again.';
+  'We could not find a wallet for this customer. Search again.';
+export const NO_WALLET_MESSAGE = 'No wallet';
+export const NO_LEGAL_NAME_MESSAGE = 'Name not on file';
+export const REREAD_FAILED_NOTE =
+  'The details below may be out of date, so no action is offered until they are reloaded.';
+
+export const SEARCH_AGAIN_MESSAGE = 'You can search again now.';
+
+/** `429` on the search: counted searches are limited per admin. */
+export function searchRateLimitMessage(retryAfterSeconds: number | undefined): string {
+  if (retryAfterSeconds === undefined) {
+    return 'Too many searches. Try again later.';
+  }
+  return `Too many searches. Try again in ${waitSeconds(retryAfterSeconds)}.`;
+}
+
+const ACCOUNT_STATUS_LABELS: Readonly<Record<string, string>> = {
+  ACTIVE: 'Active',
+  FROZEN: 'Frozen',
+  SUSPENDED: 'Suspended',
+};
+const KYC_STATUS_LABELS: Readonly<Record<string, string>> = {
+  NONE: 'Not started',
+  DRAFT: 'Draft',
+  PENDING_REVIEW: 'Pending review',
+  APPROVED: 'Approved',
+  REJECTED: 'Rejected',
+};
+const WALLET_STATUS_LABELS: Readonly<Record<string, string>> = {
+  ACTIVE: 'Active',
+  FROZEN: 'Frozen',
+  CLOSED: 'Closed',
+};
+const TIER_LABELS: Readonly<Record<string, string>> = { BASIC: 'Basic', VERIFIED: 'Verified' };
+
+// An unknown value is shown as sent, never mapped to a known one.
+function labelOf(labels: Readonly<Record<string, string>>, value: string | null | undefined) {
+  return (value ? labels[value] : undefined) ?? (value || '—');
+}
+export const accountStatusLabel = (status: string | null | undefined) =>
+  labelOf(ACCOUNT_STATUS_LABELS, status);
+export const kycStatusLabel = (status: string | null | undefined) =>
+  labelOf(KYC_STATUS_LABELS, status);
+export const walletStatusLabel = (status: string | null | undefined) =>
+  labelOf(WALLET_STATUS_LABELS, status);
+export const tierLabel = (tier: string | null | undefined) => labelOf(TIER_LABELS, tier);
+
+export function accountStatusTone(status: string | null | undefined): ChipTone {
+  if (status === 'ACTIVE') return 'success';
+  if (status === 'FROZEN') return 'warning';
+  if (status === 'SUSPENDED') return 'danger';
+  return 'neutral';
+}
+
+export function walletStatusTone(status: string | null | undefined): ChipTone {
+  if (status === 'ACTIVE') return 'success';
+  if (status === 'FROZEN') return 'warning';
+  return 'neutral';
+}
+
+/** The action the wallet's status allows; a CLOSED wallet (or any other status) has none. */
+export function actionFor(status: string | null | undefined): WalletStatusAction | undefined {
+  if (status === 'ACTIVE') return 'freeze';
+  if (status === 'FROZEN') return 'unfreeze';
+  return undefined;
+}
+
+export const ACTION_BUTTONS: Readonly<Record<WalletStatusAction, string>> = {
+  freeze: 'Freeze wallet',
+  unfreeze: 'Unfreeze wallet',
+};
 
 export const CONFIRM_HEADINGS: Readonly<Record<WalletStatusAction, string>> = {
   freeze: 'Freeze this wallet?',

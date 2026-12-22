@@ -1,38 +1,62 @@
-import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import {
   freezeCustomerWallet,
+  getCustomerWalletSummary,
+  searchCustomer,
   unfreezeCustomerWallet,
-  type CustomerWalletStatus,
+  type CustomerSummary,
 } from '../../api/admin';
 import { ApiError } from '../../api/client';
 import {
   describeError,
   STAFF_ERROR_OVERRIDES,
   validationErrorField,
+  waitSeconds,
   type DescribedError,
   type ErrorOverrides,
 } from '../../api/errorMessages';
+import { BangkokTime } from '../../components/BangkokTime';
+import { Button } from '../../components/Button';
+import { Card, CardHeader } from '../../components/Card';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ErrorNotice } from '../../components/ErrorNotice';
-import { useFocusFirstInvalid, useFocusOn, useSubmitGuard } from '../../components/formHooks';
-import { PRIMARY_BUTTON_CLASSES, SECONDARY_BUTTON_CLASSES } from '../../components/SubmitButton';
+import { useFocusFirstInvalid, useSubmitGuard } from '../../components/formHooks';
+import { Notice } from '../../components/Notice';
+import { StatusChip } from '../../components/StatusChip';
 import { TextAreaField } from '../../components/TextAreaField';
 import { TextField } from '../../components/TextField';
 import {
+  accountStatusLabel,
+  accountStatusTone,
+  ACTION_BUTTONS,
+  actionFor,
   BUSY_BUTTONS,
   CONFIRM_BUTTONS,
   CONFIRM_HEADINGS,
   CONFIRM_REPEAT_NOTES,
   CONFIRM_WARNINGS,
-  CUSTOMER_ID_HINT,
+  CUSTOMER_GONE_MESSAGE,
   CUSTOMER_WALLET_INTRO,
   CUSTOMER_WALLET_NOT_FOUND_MESSAGE,
-  customerIdError,
-  NO_STATUS_READ_NOTE,
-  parseCustomerId,
+  kycStatusLabel,
+  NO_LEGAL_NAME_MESSAGE,
+  NO_WALLET_MESSAGE,
+  REREAD_FAILED_NOTE,
   resultMessage,
+  SEARCH_AGAIN_MESSAGE,
+  SEARCH_HINTS,
+  SEARCH_MODE_OPTIONS,
+  SEARCH_NOT_FOUND_MESSAGE,
+  searchRateLimitMessage,
+  searchTermError,
+  searchTermToSend,
+  tierLabel,
   WALLET_STATUS_REASON_FORMAT_HINT,
   WALLET_STATUS_REASON_HINT,
+  walletStatusLabel,
   walletStatusReasonError,
+  walletStatusTone,
+  type SearchMode,
   type WalletStatusAction,
 } from './customerWalletText';
 
@@ -41,252 +65,486 @@ const OVERRIDES: ErrorOverrides = {
   NOT_FOUND: CUSTOMER_WALLET_NOT_FOUND_MESSAGE,
 };
 
-const PANEL_CLASSES =
-  'space-y-3 rounded-lg border border-amber-400 bg-amber-50 p-4 text-amber-950 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100';
-
 const QUOTE_CLASSES =
-  'rounded-md border border-amber-400 bg-white p-3 break-words whitespace-pre-wrap text-slate-900 dark:border-amber-700 dark:bg-slate-900 dark:text-slate-100';
+  'rounded-md border border-slate-300 bg-white p-3 break-words whitespace-pre-wrap text-slate-900';
 
-interface Result {
-  action: WalletStatusAction;
-  status: string | undefined;
-}
-
-interface Confirming {
-  action: WalletStatusAction;
-  /** The id as sent: trimmed and lower case. */
-  customerId: string;
-}
+/** What the search area shows besides the form: a neutral message or an error. */
+type Outcome = { kind: 'info'; message: string } | { kind: 'error'; error: DescribedError } | null;
 
 /**
- * `/admin/customers` (ADMIN): freeze or unfreeze a customer's wallet by a typed customer id and a
- * required reason (doc 02 §2.7; documentations/08 §4D D5, AC 13). There is no customer search and
- * no read of a customer's wallet status, so the screen shows only the status a `200` returns. The
- * id stays in component state: never in the URL, in storage or in the console.
+ * `/admin/customers` (ADMIN): search one customer by exact email or wallet number, read the
+ * masked summary and its wallet, and freeze or unfreeze the wallet with a required reason (doc 02
+ * §2.7; doc 06 MVP-ADR-29; documentations/08 §4L). The browser decides nothing: it refuses input
+ * that cannot be valid, and the server answers every search and every change.
  *
- * Each action asks for confirmation (Escape or "Cancel" returns focus to the button that opened
- * it); the confirm button is guarded against a double click. No Idempotency-Key: a repeat is
- * `200` with the current status. The browser checks the id and the reason format only. A `400`
- * naming a field goes back to that field; the `404` (unknown customer or no wallet, one text) goes
- * back to the form; anything else stays in the panel so the admin can retry. Typed values are kept
- * after an error; after a `200` the reason is cleared and the id kept.
+ * The search term and the reason stay in component state: never in the URL, in storage or in the
+ * console. The customer id comes from the search result and is used only in the request path of the
+ * wallet actions. Each action asks for confirmation; after a `200` the summary is read again, and
+ * the notice states the status the server returned, never that this request changed it (a repeat is
+ * also `200`). No Idempotency-Key: a repeat changes nothing.
  */
 export function CustomerWalletPage() {
-  const [customerId, setCustomerId] = useState('');
+  const [mode, setMode] = useState<SearchMode>('email');
+  const [term, setTerm] = useState('');
+  const [termError, setTermError] = useState<string | undefined>(undefined);
+  const [outcome, setOutcome] = useState<Outcome>(null);
+  const [summary, setSummary] = useState<CustomerSummary | null>(null);
+  const [stale, setStale] = useState(false);
+
   const [reason, setReason] = useState('');
-  const [idError, setIdError] = useState<string | undefined>(undefined);
   const [reasonError, setReasonError] = useState<string | undefined>(undefined);
-  const [confirming, setConfirming] = useState<Confirming | null>(null);
-  const [panelError, setPanelError] = useState<DescribedError | null>(null);
-  const [formError, setFormError] = useState<DescribedError | null>(null);
-  const [result, setResult] = useState<Result | null>(null);
-  const [returnTo, setReturnTo] = useState<{ action: WalletStatusAction; n: number } | null>(null);
-  const { busy, run } = useSubmitGuard();
+  const [confirming, setConfirming] = useState<WalletStatusAction | null>(null);
+  const [dialogError, setDialogError] = useState<DescribedError | null>(null);
+  const [result, setResult] = useState<string | null>(null);
 
-  const formRef = useRef<HTMLFormElement>(null);
-  const freezeButtonRef = useRef<HTMLButtonElement>(null);
-  const unfreezeButtonRef = useRef<HTMLButtonElement>(null);
-  const confirmHeadingRef = useRef<HTMLHeadingElement>(null);
-  const resultRef = useRef<HTMLParagraphElement>(null);
-  const focusFirstInvalid = useFocusFirstInvalid(formRef);
+  // A 429 with Retry-After: the end time is fixed once; the remaining seconds are derived from it.
+  const [limit, setLimit] = useState<{ endsAt: number; initial: number } | null>(null);
+  const [remaining, setRemaining] = useState(0);
+  const [limitDone, setLimitDone] = useState(false);
 
-  useFocusOn(confirmHeadingRef, confirming);
-  useFocusOn(resultRef, result);
-  useFocusOn(freezeButtonRef, returnTo?.action === 'freeze' ? returnTo : null);
-  useFocusOn(unfreezeButtonRef, returnTo?.action === 'unfreeze' ? returnTo : null);
+  const [summaryFocus, setSummaryFocus] = useState(0);
+  const [resultFocus, setResultFocus] = useState(0);
+  const [reasonFocus, setReasonFocus] = useState(0);
+
+  // The latest search or re-read; an older response is ignored (the controls are also disabled).
+  const latest = useRef(0);
+  const search = useSubmitGuard();
+  const change = useSubmitGuard();
+
+  const searchFormRef = useRef<HTMLFormElement>(null);
+  const reasonFormRef = useRef<HTMLFormElement>(null);
+  const summaryHeadingRef = useRef<HTMLHeadingElement>(null);
+  const resultRef = useRef<HTMLDivElement>(null);
+  const reasonRef = useRef<HTMLTextAreaElement>(null);
+  const focusFirstInvalidTerm = useFocusFirstInvalid(searchFormRef);
+  const focusFirstInvalidReason = useFocusFirstInvalid(reasonFormRef);
+
+  // Passive effects run after the dialog's cleanup has handed focus back to its opener, so these
+  // focus moves come last.
+  useEffect(() => {
+    if (summaryFocus > 0) summaryHeadingRef.current?.focus();
+  }, [summaryFocus]);
+  useEffect(() => {
+    if (resultFocus > 0) resultRef.current?.focus();
+  }, [resultFocus]);
+  useEffect(() => {
+    if (reasonFocus > 0) reasonRef.current?.focus();
+  }, [reasonFocus]);
+
+  const limitEndsAt = limit?.endsAt;
+  useEffect(() => {
+    if (limitEndsAt === undefined) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tick = () => {
+      const left = Math.ceil((limitEndsAt - Date.now()) / 1000);
+      if (left <= 0) {
+        setLimit(null);
+        setLimitDone(true);
+        return;
+      }
+      setRemaining(left);
+      // Wake when the whole seconds left change, from the end time, so a late tick self-corrects.
+      timer = setTimeout(tick, Math.max(1, limitEndsAt - (left - 1) * 1000 - Date.now()));
+    };
+    tick();
+    return () => clearTimeout(timer);
+  }, [limitEndsAt]);
+
+  const clearCustomer = () => {
+    setSummary(null);
+    setStale(false);
+    setReason('');
+    setReasonError(undefined);
+    setConfirming(null);
+    setDialogError(null);
+    setResult(null);
+  };
+
+  const changeMode = (next: SearchMode) => {
+    setMode(next);
+    setTerm('');
+    setTermError(undefined);
+    setOutcome(null);
+  };
+
+  const onSearch = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (change.busy || limit !== null) {
+      return;
+    }
+    const invalid = searchTermError(mode, term);
+    setTermError(invalid);
+    if (invalid) {
+      focusFirstInvalidTerm();
+      return;
+    }
+    void search.run(async () => {
+      const mine = ++latest.current;
+      setOutcome(null);
+      setLimitDone(false);
+      clearCustomer();
+      const sent = searchTermToSend(mode, term);
+      try {
+        const found = await searchCustomer(
+          mode === 'email' ? { email: sent } : { walletNumber: sent },
+        );
+        if (mine !== latest.current) return;
+        setSummary(found);
+        setSummaryFocus((n) => n + 1);
+      } catch (caught) {
+        if (mine !== latest.current) return;
+        handleSearchError(caught);
+      }
+    });
+  };
+
+  const handleSearchError = (caught: unknown) => {
+    if (caught instanceof ApiError && caught.status === 404) {
+      setOutcome({ kind: 'info', message: SEARCH_NOT_FOUND_MESSAGE });
+      return;
+    }
+    const field = validationErrorField(caught);
+    if (field === 'email' || field === 'walletNumber') {
+      setTermError(describeError(caught).message);
+      focusFirstInvalidTerm();
+      return;
+    }
+    if (
+      caught instanceof ApiError &&
+      caught.status === 429 &&
+      caught.retryAfterSeconds !== undefined
+    ) {
+      const seconds = Math.max(1, Math.ceil(caught.retryAfterSeconds));
+      setLimit({ endsAt: Date.now() + caught.retryAfterSeconds * 1000, initial: seconds });
+      setRemaining(seconds);
+      return;
+    }
+    if (caught instanceof ApiError && caught.status === 429) {
+      const base = describeError(caught);
+      setOutcome({
+        kind: 'error',
+        error: {
+          ...base,
+          message: searchRateLimitMessage(caught.retryAfterSeconds),
+        },
+      });
+      return;
+    }
+    setOutcome({ kind: 'error', error: describeError(caught, OVERRIDES) });
+  };
 
   const review = (action: WalletStatusAction) => {
-    const nextIdError = customerIdError(customerId);
-    const nextReasonError = walletStatusReasonError(reason);
-    setIdError(nextIdError);
-    setReasonError(nextReasonError);
-    setFormError(null);
-    setPanelError(null);
+    const invalid = walletStatusReasonError(reason);
+    setReasonError(invalid);
     setResult(null);
-    const parsed = parseCustomerId(customerId);
-    if (nextIdError || nextReasonError || parsed === undefined) {
-      focusFirstInvalid();
+    if (invalid) {
+      focusFirstInvalidReason();
       return;
     }
-    setConfirming({ action, customerId: parsed });
+    setDialogError(null);
+    setConfirming(action);
   };
 
-  const close = () => {
-    if (busy || !confirming) {
-      return;
-    }
-    const { action } = confirming;
-    setConfirming(null);
-    setPanelError(null);
-    setReturnTo((previous) => ({ action, n: (previous?.n ?? 0) + 1 }));
-  };
-
-  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      close();
+  const cancel = () => {
+    if (!change.busy) {
+      setConfirming(null);
+      setDialogError(null);
     }
   };
 
-  const handleError = (caught: unknown) => {
-    const field = validationErrorField(caught);
-    if (field === 'reason' || field === 'customerId') {
-      const message = describeError(caught).message;
-      if (field === 'reason') {
-        setReasonError(message);
-      } else {
-        setIdError(message);
+  /** Reads the summary again (a 404 clears the customer); an answer that is not the latest is dropped. */
+  const reread = async (customerId: string, notice: string | null): Promise<void> => {
+    const mine = ++latest.current;
+    try {
+      const fresh = await getCustomerWalletSummary(customerId);
+      if (mine !== latest.current) return;
+      setSummary(fresh);
+      setStale(false);
+      setResult(notice);
+      setResultFocus((n) => n + 1);
+    } catch (caught) {
+      if (mine !== latest.current) return;
+      if (caught instanceof ApiError && caught.status === 404) {
+        clearCustomer();
+        setOutcome({ kind: 'info', message: CUSTOMER_GONE_MESSAGE });
+        return;
       }
-      setConfirming(null);
-      focusFirstInvalid();
-      return;
+      setStale(true);
+      setResult(notice);
+      setOutcome({ kind: 'error', error: describeError(caught, STAFF_ERROR_OVERRIDES) });
     }
-    if (caught instanceof ApiError && caught.status === 404) {
-      setConfirming(null);
-      setFormError(describeError(caught, OVERRIDES));
-      return;
-    }
-    setPanelError(describeError(caught, OVERRIDES));
   };
 
   const confirm = () =>
-    void run(async () => {
-      if (!confirming) {
+    void change.run(async () => {
+      if (!confirming || !summary) {
         return;
       }
-      const { action, customerId: id } = confirming;
-      setPanelError(null);
+      const action = confirming;
+      const customerId = summary.customerId;
+      setDialogError(null);
+      let status: string | undefined;
       try {
-        const response: CustomerWalletStatus =
+        const response =
           action === 'freeze'
-            ? await freezeCustomerWallet(id, reason)
-            : await unfreezeCustomerWallet(id, reason);
-        setConfirming(null);
-        setReason('');
-        setResult({ action, status: response.status });
+            ? await freezeCustomerWallet(customerId, reason)
+            : await unfreezeCustomerWallet(customerId, reason);
+        status = response.status;
       } catch (caught) {
-        handleError(caught);
+        if (validationErrorField(caught) === 'reason') {
+          setConfirming(null);
+          setReasonError(describeError(caught).message);
+          setReasonFocus((n) => n + 1);
+          return;
+        }
+        if (caught instanceof ApiError && caught.status === 404) {
+          clearCustomer();
+          setOutcome({ kind: 'info', message: CUSTOMER_WALLET_NOT_FOUND_MESSAGE });
+          return;
+        }
+        setDialogError(describeError(caught, OVERRIDES));
+        return;
       }
+      setConfirming(null);
+      setReason('');
+      setOutcome(null);
+      await reread(customerId, resultMessage(action, status));
     });
 
-  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
-    // Enter in the id field submits the form; neither action starts without its own button.
-    event.preventDefault();
-  };
+  const wallet = summary?.wallet ?? null;
+  const action = stale ? undefined : actionFor(wallet?.status);
 
   return (
     <section aria-labelledby="customer-wallet-heading" className="mx-auto max-w-2xl space-y-4">
       <h1 id="customer-wallet-heading" className="text-xl font-semibold">
-        Wallet freeze
+        Wallet management
       </h1>
       <p>{CUSTOMER_WALLET_INTRO}</p>
-      <p className="text-sm text-slate-700 dark:text-slate-300">{NO_STATUS_READ_NOTE}</p>
+
+      <Card as="div" className="space-y-4">
+        <form
+          ref={searchFormRef}
+          noValidate
+          onSubmit={onSearch}
+          aria-label="Find a customer"
+          className="space-y-4"
+        >
+          <fieldset className="space-y-1">
+            <legend className="text-sm font-medium text-slate-900">Search by</legend>
+            <div className="flex flex-wrap gap-4">
+              {SEARCH_MODE_OPTIONS.map((option) => (
+                <label key={option.value} className="flex items-center gap-2 text-base">
+                  <input
+                    type="radio"
+                    name="searchMode"
+                    value={option.value}
+                    checked={mode === option.value}
+                    onChange={() => changeMode(option.value)}
+                    disabled={search.busy || change.busy}
+                    className="h-4 w-4 accent-primary-600"
+                  />
+                  {option.label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <TextField
+            key={mode}
+            label={mode === 'email' ? 'Customer email' : 'Customer wallet number'}
+            name={mode}
+            type="text"
+            value={term}
+            onChange={setTerm}
+            autoComplete="off"
+            inputMode={mode === 'email' ? 'email' : 'numeric'}
+            hint={SEARCH_HINTS[mode]}
+            error={termError}
+            required
+          />
+          <Button
+            type="submit"
+            busy={search.busy}
+            busyText="Searching…"
+            disabled={change.busy || limit !== null}
+          >
+            Search
+          </Button>
+        </form>
+      </Card>
+
+      <div role="status">
+        {limit && (
+          <Notice tone="warning" role="none">
+            <p aria-hidden="true">{searchRateLimitMessage(remaining)}</p>
+            <p className="sr-only">
+              Too many searches. You can search again in {waitSeconds(limit.initial)}.
+            </p>
+          </Notice>
+        )}
+        {limitDone && !limit && (
+          <Notice tone="info" role="none">
+            <p>{SEARCH_AGAIN_MESSAGE}</p>
+          </Notice>
+        )}
+      </div>
+      {outcome?.kind === 'info' && (
+        <Notice tone="info">
+          <p>{outcome.message}</p>
+        </Notice>
+      )}
+      {outcome?.kind === 'error' && <ErrorNotice error={outcome.error} />}
 
       {result && (
-        <p
-          ref={resultRef}
-          role="status"
-          tabIndex={-1}
-          className="rounded-md border border-blue-300 bg-blue-50 p-3 font-medium text-blue-950 focus:outline-2 focus:outline-offset-2 focus:outline-blue-600 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-100"
-        >
-          {resultMessage(result.action, result.status)}
-        </p>
+        <Notice tone="success" ref={resultRef} tabIndex={-1}>
+          <p className="font-medium">{result}</p>
+        </Notice>
+      )}
+      {stale && summary && (
+        <Notice tone="warning">
+          <p>{REREAD_FAILED_NOTE}</p>
+          <Button
+            variant="secondary"
+            size="sm"
+            busy={change.busy}
+            onClick={() =>
+              void change.run(async () => {
+                setOutcome(null);
+                await reread(summary.customerId, result);
+              })
+            }
+          >
+            Reload details
+          </Button>
+        </Notice>
       )}
 
-      {confirming ? (
-        <section
-          aria-labelledby="wallet-status-confirm-heading"
-          onKeyDown={onKeyDown}
-          className={PANEL_CLASSES}
-        >
-          <h2
-            id="wallet-status-confirm-heading"
-            ref={confirmHeadingRef}
-            tabIndex={-1}
-            className="font-semibold focus:outline-none"
-          >
-            {CONFIRM_HEADINGS[confirming.action]}
-          </h2>
-          <p>{CONFIRM_WARNINGS[confirming.action]}</p>
-          <p>{CONFIRM_REPEAT_NOTES[confirming.action]}</p>
-          <dl className="space-y-2 text-sm">
-            <div>
-              <dt className="font-medium">Customer ID</dt>
-              <dd className="font-mono break-all">{confirming.customerId}</dd>
-            </div>
-            <div>
-              <dt className="font-medium">Your reason (staff only)</dt>
-              <dd className={QUOTE_CLASSES}>{reason}</dd>
-            </div>
-          </dl>
-          {panelError && <ErrorNotice error={panelError} />}
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={confirm}
-              disabled={busy}
-              aria-busy={busy}
-              className={PRIMARY_BUTTON_CLASSES}
+      {summary && (
+        <Card aria-labelledby="customer-summary-heading">
+          <CardHeader title="Customer" id="customer-summary-heading" />
+          <SummaryDetails summary={summary} headingRef={summaryHeadingRef} />
+          {action && (
+            <form
+              ref={reasonFormRef}
+              noValidate
+              onSubmit={(event) => {
+                event.preventDefault();
+              }}
+              aria-label="Change wallet status"
+              className="mt-4 space-y-3 border-t border-slate-200 pt-4"
             >
-              {busy ? BUSY_BUTTONS[confirming.action] : CONFIRM_BUTTONS[confirming.action]}
-            </button>
-            <button
-              type="button"
-              onClick={close}
-              disabled={busy}
-              className={SECONDARY_BUTTON_CLASSES}
-            >
-              Cancel
-            </button>
-          </div>
-        </section>
-      ) : (
-        <form ref={formRef} noValidate onSubmit={onSubmit} className="space-y-4">
-          {formError && <ErrorNotice error={formError} />}
-          <TextField
-            label="Customer ID"
-            name="customerId"
-            value={customerId}
-            onChange={setCustomerId}
-            autoComplete="off"
-            hint={CUSTOMER_ID_HINT}
-            error={idError}
-            required
-          />
-          <TextAreaField
-            label="Reason"
-            name="reason"
-            value={reason}
-            onChange={setReason}
-            hint={
-              <>
-                <p className="font-medium">{WALLET_STATUS_REASON_HINT}</p>
-                <p>{WALLET_STATUS_REASON_FORMAT_HINT}</p>
-              </>
-            }
-            error={reasonError}
-            required
-          />
-          <div className="flex flex-wrap gap-2">
-            <button
-              ref={freezeButtonRef}
-              type="button"
-              onClick={() => review('freeze')}
-              className={PRIMARY_BUTTON_CLASSES}
-            >
-              Freeze wallet
-            </button>
-            <button
-              ref={unfreezeButtonRef}
-              type="button"
-              onClick={() => review('unfreeze')}
-              className={SECONDARY_BUTTON_CLASSES}
-            >
-              Unfreeze wallet
-            </button>
-          </div>
-        </form>
+              <TextAreaField
+                ref={reasonRef}
+                label="Reason"
+                name="reason"
+                value={reason}
+                onChange={setReason}
+                hint={
+                  <>
+                    <p className="font-medium">{WALLET_STATUS_REASON_HINT}</p>
+                    <p>{WALLET_STATUS_REASON_FORMAT_HINT}</p>
+                  </>
+                }
+                error={reasonError}
+                required
+              />
+              <Button
+                variant={action === 'freeze' ? 'danger' : 'primary'}
+                disabled={change.busy || confirming !== null}
+                onClick={() => review(action)}
+              >
+                {ACTION_BUTTONS[action]}
+              </Button>
+            </form>
+          )}
+        </Card>
       )}
+
+      <ConfirmDialog
+        open={confirming !== null}
+        title={confirming ? CONFIRM_HEADINGS[confirming] : ''}
+        confirmLabel={confirming ? CONFIRM_BUTTONS[confirming] : ''}
+        busyText={confirming ? BUSY_BUTTONS[confirming] : undefined}
+        tone={confirming === 'freeze' ? 'danger' : 'primary'}
+        busy={change.busy}
+        error={dialogError}
+        onConfirm={confirm}
+        onCancel={cancel}
+      >
+        {confirming && (
+          <>
+            <p>{CONFIRM_WARNINGS[confirming]}</p>
+            <p className="mt-2">{CONFIRM_REPEAT_NOTES[confirming]}</p>
+            <dl className="mt-2 space-y-2">
+              <div>
+                <dt className="font-medium">Wallet</dt>
+                <dd className="font-mono">{wallet?.maskedWalletNumber}</dd>
+              </div>
+              <div>
+                <dt className="font-medium">Your reason (staff only)</dt>
+                <dd className={QUOTE_CLASSES}>{reason}</dd>
+              </div>
+            </dl>
+          </>
+        )}
+      </ConfirmDialog>
     </section>
+  );
+}
+
+function SummaryDetails({
+  summary,
+  headingRef,
+}: {
+  summary: CustomerSummary;
+  headingRef: RefObject<HTMLHeadingElement | null>;
+}) {
+  const { wallet } = summary;
+  return (
+    <div className="space-y-4">
+      <h2
+        ref={headingRef}
+        tabIndex={-1}
+        className="text-base font-semibold break-words focus:outline-none"
+      >
+        {summary.maskedLegalName ?? NO_LEGAL_NAME_MESSAGE}
+      </h2>
+      <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-[10rem_1fr]">
+        <dt className="font-medium">Email</dt>
+        <dd className="break-all">{summary.maskedEmail}</dd>
+        <dt className="font-medium">Account status</dt>
+        <dd>
+          <StatusChip tone={accountStatusTone(summary.accountStatus)}>
+            {accountStatusLabel(summary.accountStatus)}
+          </StatusChip>
+        </dd>
+        <dt className="font-medium">KYC status</dt>
+        <dd>{kycStatusLabel(summary.kycStatus)}</dd>
+      </dl>
+      <section aria-labelledby="customer-wallet-section-heading" className="space-y-2">
+        <h3 id="customer-wallet-section-heading" className="text-base font-semibold">
+          Wallet
+        </h3>
+        {wallet ? (
+          <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-[10rem_1fr]">
+            <dt className="font-medium">Wallet number</dt>
+            <dd className="font-mono">{wallet.maskedWalletNumber}</dd>
+            <dt className="font-medium">Wallet status</dt>
+            <dd>
+              <StatusChip tone={walletStatusTone(wallet.status)}>
+                {walletStatusLabel(wallet.status)}
+              </StatusChip>
+            </dd>
+            <dt className="font-medium">Tier</dt>
+            <dd>{tierLabel(wallet.tier)}</dd>
+            <dt className="font-medium">Created</dt>
+            <dd>
+              <BangkokTime value={wallet.createdAt} />
+            </dd>
+          </dl>
+        ) : (
+          <p>{NO_WALLET_MESSAGE}</p>
+        )}
+      </section>
+    </div>
   );
 }

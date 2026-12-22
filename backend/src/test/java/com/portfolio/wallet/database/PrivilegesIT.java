@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Test;
 class PrivilegesIT extends DatabaseIntegrationTest {
 
   private static final String[] MODULE_SCHEMAS = {
-    "auth", "usr", "wallet", "transfer", "ledger", "risk", "audit", "notification"
+    "auth", "usr", "wallet", "transfer", "ledger", "risk", "audit", "notification", "admin"
   };
 
   private static final String[] TABLE_PRIVILEGES = {
@@ -62,6 +62,8 @@ class PrivilegesIT extends DatabaseIntegrationTest {
           entry("wallet.idempotency_records", PURGEABLE),
           entry("transfer.idempotency_records", PURGEABLE),
           entry("wallet.lookup_attempts", APPEND_AND_PURGE),
+          // The ADMIN customer search window (V15, MVP-ADR-29 F9), as the lookup's.
+          entry("admin.customer_search_attempts", APPEND_AND_PURGE),
           // Per-sender lock rows: never deleted (owner, 2026-10-30).
           entry("risk.sender_risk_state", NO_DELETE),
           // UPDATE only on the columns in COLUMN_UPDATE_GRANTS, so has_table_privilege is false.
@@ -196,7 +198,8 @@ class PrivilegesIT extends DatabaseIntegrationTest {
         PostgresTestDatabase.APP_ROLE,
         MODULE_SCHEMAS);
 
-    // Identity sequences of audit.audit_logs and wallet.lookup_attempts.
+    // Identity sequences of audit.audit_logs, wallet.lookup_attempts and
+    // admin.customer_search_attempts.
     assertThat(actual).isNotEmpty();
     assertThat(actual.values()).containsOnly(Set.of("USAGE", "SELECT"));
   }

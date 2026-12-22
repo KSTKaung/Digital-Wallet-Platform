@@ -131,6 +131,19 @@ app:
     # How often the job runs: hourly (Q11, MVP value), counted from the end of the previous run.
     # Checked at startup: positive.
     interval: 1h
+  # The ADMIN customer search (documentations/06 MVP-ADR-29 F9; doc 08 §4L B-Q8): a sliding window
+  # per ADMIN stored in PostgreSQL, as the wallet lookup's. Checked at startup: limit at least 1,
+  # window whole seconds and at least 1s.
+  admin:
+    customer-search:
+      limit: 10
+      window: 1m
+      purge:
+        # Deletes attempts older than the window; tests turn it off and call the purge directly.
+        enabled: true
+        # Not documented values.
+        interval: 1h
+        batch-size: 500
   # The business calendar of every module (documentations/06 MVP-ADR-22): "today" for the
   # date-of-birth check and the daily limits, and the zone in which emails state a time.
   business-zone: Asia/Bangkok
