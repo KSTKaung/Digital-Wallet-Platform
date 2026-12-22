@@ -49,7 +49,7 @@ How to read the columns:
 | FR-REV-03 Expiry and reminder | `transfers`, `notifications` | — | §6.3, §6.4 | — | IMPLEMENTED |
 | FR-HIST-01 History | `ledger.ledger_entries`, `ledger_accounts` | #30 | §8 | S17 | IMPLEMENTED |
 | FR-NOTIF-01/02 Email | `notification.notifications` | — | §12 | — | IMPLEMENTED |
-| FR-AUD-01 Audit | `audit.audit_logs` | — | 05 §5.7 row 19 | — | IMPLEMENTED (no staff read path; open question) |
+| FR-AUD-01 Audit | `audit.audit_logs` | — | 05 §5.7 row 19 | — | IMPLEMENTED; staff read path since PR 11 (MVP-ADR-28) |
 | FR-REC-01 Reconciliation | read-only, all money tables | — | §7 | — | IMPLEMENTED |
 
 ## Missing implementation
@@ -59,7 +59,7 @@ These are GAPs: functionality that a document or an ADR requires or targets, but
 | # | Gap | Required by | Code state | Needs backend? |
 | --- | --- | --- | --- | --- |
 | G-01 | Investigation list and close | doc 05 F-RISK; MVP-ADR-24 Q13 (documented gap) | **Closed (PR 10):** `GET /api/v1/admin/investigations`, `GET …/{id}`, `POST …/{id}/close`, COMPLIANCE_OFFICER only, with a staff screen (MVP-ADR-24 Q13 amendment) | Yes |
-| G-02 | Staff audit-log read API | doc 02 §2.7 `GET /admin/audit-logs`; MVP-ADR-03 Z5 ("read by staff only") | No reader in the code | Yes |
+| G-02 | Staff audit-log read API | doc 02 §2.7 `GET /admin/audit-logs`; MVP-ADR-03 Z5 ("read by staff only") | **Closed (PR 11):** `GET /api/v1/admin/audit-logs` for ADMIN and COMPLIANCE_OFFICER, each limited to its category, with a read-only staff screen (MVP-ADR-28) | Yes |
 | G-03 | No writer for user `FROZEN`/`SUSPENDED`. A wallet freeze does not end sessions | MVP-ADR-23 ("freeze takes effect at once") | `UserStatus.java:7-8`; the only status update is `activatePending` | Yes |
 | G-04 | Maximum request body size | MVP-ADR-06 T4; doc 07 D32 | Not configured | Config |
 | G-05 | HSTS, Permissions-Policy, HTTPS; no backend CSP | doc 06 §4 (accepted) | `nginx.conf:30-33` | Deployment |
@@ -185,7 +185,7 @@ These are open questions that the owner must decide. None was resolved in this s
 | OQ-01 | What maximum request body size should apply? | MVP-ADR-06 T4; doc 07 D32 |
 | OQ-02 | What minimum customer age applies, per country? | MVP-ADR-10 (2026-11-03) |
 | OQ-03 | Do any of the doc 04 §1 / doc 05 §1.3 KPIs, or the doc 04 §6 observability items, apply to the MVP? | doc 04, doc 05; MVP-ADR-17 |
-| OQ-04 | How do staff read audit rows: database access only, or `GET /admin/audit-logs`? | doc 02 §2.7; MVP-ADR-03 Z5 |
+| OQ-04 | How do staff read audit rows: database access only, or `GET /admin/audit-logs`? **Answered (PR 11):** through the API and screen (MVP-ADR-28) | doc 02 §2.7; MVP-ADR-03 Z5 |
 | OQ-05 | What retention period applies to `notification.notifications`, given the `TRANSFER_REVIEW_EXPIRING` constraint? | MVP-ADR-25; doc 07 D29 |
 | OQ-06 | Should there be a migration `lock_timeout`, a role-level timeout default, and D14 timeouts for KYC decisions, auth and the outbox? | doc 07 D33, D34; 04 §10.2 |
 | OQ-07 | Should the unused JPA starter and `spring.jpa.*` be removed? | D-01 |
@@ -228,6 +228,6 @@ Each row was checked in the main session against code read or grepped during thi
 | Workflows | UI step order (form → confirm → POST → result) matches the single-transaction services. Key reuse on an unknown outcome matches the idempotency engine: consistent |
 | Errors | Every error code an endpoint can return has a UI text, except the dead mappings (X14) and imprecise wordings (X5, X8, X15, X18) |
 | Status values | UI chips cover the wallet (`ACTIVE`, `FROZEN`, `CLOSED`), transfer (6 statuses), KYC (4 plus `NONE`) and ledger (`POSTED`; it also maps `PENDING_POST` and `FAILED_POST`, which are never sent in the MVP) values. They match the domain enums and SQL CHECKs. Unknown values are shown as sent: consistent |
-| Actions | Every UI action has a backend capability. Backend capabilities with no UI: the 3 unused GETs (X19) and the jobs (expected). Capabilities with no endpoint at all: audit read (G-02); investigation close (G-01) has one since PR 10 |
+| Actions | Every UI action has a backend capability. Backend capabilities with no UI: the 3 unused GETs (X19) and the jobs (expected). Investigation close (G-01) has an endpoint since PR 10 and audit read (G-02) since PR 11 |
 | Spot checks re-run in the main session | All confirmed: phone check (`RegisterPage.tsx:47` vs `PhoneNumber.java:7`); country pattern (`ProfilePage.tsx:36`); 0 placeholders, 0 `md:`/`lg:` classes, 0 `<dialog>`; OpenAPI `description` is `{"type":"string"}`; `ChangePasswordPage.tsx:60` clears the current password; JPA starter at `pom.xml:70` with 0 `@Entity`; no writer for `FROZEN`/`SUSPENDED`; `PUBLIC_PATHS` at `SecurityConfig.java:70`; V1–V12; doc 06 runs to MVP-ADR-25; `sender_risk_state` upsert at `RiskAssessmentRepository.java:47` |
 | Answered from the other pass | The 3b question "is a risk-evaluation `SYSTEM_ERROR` stored?" is answered no (2d, 2e). The 3b question "does a refused reset keep the token usable?" is answered yes (2c, `PasswordService:287-306`) |

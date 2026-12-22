@@ -16,12 +16,21 @@ public class UrlRuleProbeController {
 
   public static final String ADMIN_CUSTOMERS = "/api/v1/admin/customers/test-probe";
   public static final String ADMIN_KYC = "/api/v1/admin/kyc/test-probe";
+  public static final String ADMIN_AUDIT = "/api/v1/admin/audit-logs/test-probe";
   public static final String ADMIN_OTHER = "/api/v1/admin/test-probe";
   public static final String CUSTOMER_KYC = "/api/v1/kyc/test-probe";
   public static final String CUSTOMER_WALLET = "/api/v1/wallet/test-probe";
   public static final String OTHER_API = "/api/v1/test-probe-other";
 
-  @GetMapping({ADMIN_CUSTOMERS, ADMIN_KYC, ADMIN_OTHER, CUSTOMER_KYC, CUSTOMER_WALLET, OTHER_API})
+  @GetMapping({
+    ADMIN_CUSTOMERS,
+    ADMIN_KYC,
+    ADMIN_AUDIT,
+    ADMIN_OTHER,
+    CUSTOMER_KYC,
+    CUSTOMER_WALLET,
+    OTHER_API
+  })
   String probe() {
     return "ok";
   }

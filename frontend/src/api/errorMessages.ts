@@ -133,6 +133,13 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   reason: 'Reason',
   outcome: 'Outcome',
   customerId: 'Customer ID',
+  from: 'From',
+  to: 'To',
+  action: 'Action',
+  resource: 'Resource',
+  resourceId: 'Resource ID',
+  actorId: 'Actor ID',
+  result: 'Outcome',
 };
 
 export function describeError(error: unknown, overrides: ErrorOverrides = {}): DescribedError {

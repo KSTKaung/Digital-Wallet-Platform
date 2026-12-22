@@ -6,6 +6,7 @@
 import type { ComponentType } from 'react';
 import type { Role } from '../../auth/tokenStore';
 import {
+  ListIcon,
   LockIcon,
   SearchIcon,
   ShieldCheckIcon,
@@ -27,6 +28,9 @@ export const COMPLIANCE_ROLES: readonly Role[] = ['COMPLIANCE_OFFICER'];
 
 /** SecurityConfig admits only ADMIN to /api/v1/admin/customers/**. */
 export const ADMIN_ROLES: readonly Role[] = ['ADMIN'];
+
+/** SecurityConfig admits both staff roles to /api/v1/admin/audit-logs (doc 06 MVP-ADR-28). */
+export const AUDIT_LOG_ROLES: readonly Role[] = ['ADMIN', 'COMPLIANCE_OFFICER'];
 
 export const STAFF_NAV_ITEMS: readonly StaffNavItem[] = [
   {
@@ -59,6 +63,13 @@ export const STAFF_NAV_ITEMS: readonly StaffNavItem[] = [
     section: 'Wallets',
     icon: LockIcon,
     roles: ADMIN_ROLES,
+  },
+  {
+    to: '/admin/audit-log',
+    label: 'Audit log',
+    section: 'Oversight',
+    icon: ListIcon,
+    roles: AUDIT_LOG_ROLES,
   },
 ];
 

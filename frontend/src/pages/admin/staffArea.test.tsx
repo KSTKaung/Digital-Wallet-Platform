@@ -22,6 +22,7 @@ const INVESTIGATION_PAGES = [
   '/admin/investigations/5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b',
 ];
 const CUSTOMERS_PAGE = '/admin/customers';
+const AUDIT_PAGE = '/admin/audit-log';
 const health = () => jsonResponse(200, { status: 'UP' });
 
 function nav() {
@@ -57,6 +58,7 @@ describe('staff navigation by role', () => {
       'KYC reviews',
       'Transfer reviews',
       'Investigations',
+      'Audit log',
     ]);
     expect(nav().getByRole('link', { name: 'Transfer reviews' })).toHaveAttribute(
       'href',
@@ -67,6 +69,10 @@ describe('staff navigation by role', () => {
       '/admin/investigations',
     );
     expect(nav().queryByRole('link', { name: 'Wallet management' })).not.toBeInTheDocument();
+    expect(nav().getByRole('link', { name: 'Audit log' })).toHaveAttribute(
+      'href',
+      '/admin/audit-log',
+    );
     expect(await screen.findByText('Gateway is up')).toBeInTheDocument();
     expect(http.callsTo('GET', '/api/v1/wallet')).toHaveLength(0);
   });
@@ -87,7 +93,12 @@ describe('staff navigation by role', () => {
     const area = within(screen.getByRole('region', { name: 'Staff area' }));
     expect(area.getAllByRole('link').map((link) => link.textContent)).toEqual([
       'Wallet management',
+      'Audit log',
     ]);
+    expect(nav().getByRole('link', { name: 'Audit log' })).toHaveAttribute(
+      'href',
+      '/admin/audit-log',
+    );
     expect(await screen.findByText('Gateway is up')).toBeInTheDocument();
     expect(adminCalls(http)).toHaveLength(0);
   });
@@ -102,6 +113,7 @@ describe('staff navigation by role', () => {
     expect(nav().queryByRole('link', { name: 'Transfer reviews' })).not.toBeInTheDocument();
     expect(nav().queryByRole('link', { name: 'Investigations' })).not.toBeInTheDocument();
     expect(nav().queryByRole('link', { name: 'Wallet management' })).not.toBeInTheDocument();
+    expect(nav().queryByRole('link', { name: 'Audit log' })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Staff area' })).not.toBeInTheDocument();
     expect(await screen.findByText('Complete KYC to continue.')).toBeInTheDocument();
   });
@@ -195,6 +207,7 @@ describe('/admin', () => {
     [`/admin/kyc/${APPLICATION_ID}`],
     ['/ADMIN/KYC'],
     [CUSTOMERS_PAGE],
+    [AUDIT_PAGE],
     ...TRANSFER_PAGES.map((p) => [p]),
     ...INVESTIGATION_PAGES.map((p) => [p]),
   ])('shows a customer at %s "Not available" and calls no admin API', (path) => {
@@ -212,6 +225,7 @@ describe('/admin', () => {
     ['/admin/kyc'],
     [`/admin/kyc/${APPLICATION_ID}`],
     [CUSTOMERS_PAGE],
+    [AUDIT_PAGE],
     ...TRANSFER_PAGES.map((p) => [p]),
     ...INVESTIGATION_PAGES.map((p) => [p]),
   ])('sends a signed-out visitor of %s to sign in, without calling the admin API', async (path) => {

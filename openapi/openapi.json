@@ -27,6 +27,46 @@
         "required" : [ "correlationId", "errorCode", "message", "success", "timestamp" ],
         "type" : "object"
       },
+      "AuditLogResponse" : {
+        "properties" : {
+          "action" : {
+            "type" : "string"
+          },
+          "actorId" : {
+            "description" : "Null for anonymous and system actions",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "actorType" : {
+            "description" : "CUSTOMER, STAFF, SYSTEM or ANONYMOUS",
+            "type" : "string"
+          },
+          "correlationId" : {
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "occurredAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "resource" : {
+            "type" : "string"
+          },
+          "resourceId" : {
+            "description" : "A UUID, or the email kind on EMAIL rows; null otherwise (other identifiers are withheld)",
+            "type" : [ "string", "null" ]
+          },
+          "result" : {
+            "description" : "SUCCESS, FAILURE or DENIED",
+            "type" : "string"
+          }
+        },
+        "required" : [ "action", "actorId", "actorType", "correlationId", "id", "occurredAt", "resource", "resourceId", "result" ],
+        "type" : "object"
+      },
       "ChangePasswordRequest" : {
         "properties" : {
           "currentPassword" : {
@@ -643,6 +683,21 @@
         "required" : [ "page", "size", "totalElements", "totalPages" ],
         "type" : "object"
       },
+      "PageResponseAuditLogResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AuditLogResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
       "PageResponseInvestigationSummaryResponse" : {
         "properties" : {
           "items" : {
@@ -1242,6 +1297,167 @@
   },
   "openapi" : "3.1.0",
   "paths" : {
+    "/api/v1/admin/audit-logs" : {
+      "get" : {
+        "description" : "ADMIN sees account, session, access and wallet-status actions; COMPLIANCE_OFFICER sees KYC, money, risk and investigation actions. Half-open range [from, to) of at most 31 days; newest occurredAt first, then id descending. Each successful read is audited as AUDIT_LOG_READ.",
+        "operationId" : "listAuditLogs",
+        "parameters" : [ {
+          "description" : "Inclusive start; ISO-8601 with an offset, e.g. 2026-12-21T00:00:00+07:00",
+          "in" : "query",
+          "name" : "from",
+          "required" : true,
+          "schema" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Exclusive end, default the server's current time; ISO-8601 with an offset, e.g. 2026-12-21T00:00:00+07:00",
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        }, {
+          "description" : "An action of the caller's category",
+          "in" : "query",
+          "name" : "action",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "1-60 characters A-Z and _",
+          "in" : "query",
+          "name" : "resource",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "resourceId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "actorId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "result",
+          "required" : false,
+          "schema" : {
+            "enum" : [ "SUCCESS", "FAILURE", "DENIED" ],
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "default" : 20,
+            "format" : "int32",
+            "maximum" : 100,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseAuditLogResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`VALIDATION_ERROR`: a missing or invalid query parameter. The message names the field, never its value.\n\n`VALIDATION_ERROR`: from missing; a timestamp without an offset; from after to; a range over 31 days; an action outside the caller's category; a malformed resource; a resourceId or actorId that is not a UUID; a result other than SUCCESS, FAILURE or DENIED; page or size out of range"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`FORBIDDEN`: the caller's role may not use this endpoint"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`RATE_LIMITED`: too many requests; retry after Retry-After seconds",
+            "headers" : {
+              "Retry-After" : {
+                "description" : "Whole seconds to wait before retrying",
+                "schema" : {
+                  "type" : "integer"
+                }
+              }
+            }
+          },
+          "500" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`SYSTEM_ERROR`: an unexpected error; no internal detail is returned"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Read the audit log of the caller's category",
+        "tags" : [ "Admin" ]
+      }
+    },
     "/api/v1/admin/customers/{customerId}/freeze" : {
       "post" : {
         "description" : "An unknown customer and one without a wallet are the same 404.",
