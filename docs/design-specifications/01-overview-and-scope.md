@@ -370,7 +370,7 @@ The FR IDs below were assigned by this specification; doc 05 uses its own featur
 | FR-HIST-01 | Ledger-based history of completed movements, own account only, page size 1–100 | MVP-ADR-11 | transaction | `TransactionController#list` | IMPLEMENTED |
 | FR-NOTIF-01 | Business emails written to the outbox inside the business transaction and sent after commit, with retries | MVP-ADR-25 | notification | `OutboxSchedule`, `EmailKind` | IMPLEMENTED |
 | FR-NOTIF-02 | Auth emails (OTP, lock notice, existing-account notice) are sent directly | MVP-ADR-25 | auth → notification | `EmailDispatcher` | IMPLEMENTED |
-| FR-AUD-01 | Append-only audit of security and money events | doc 03 §7 | audit | `audit.audit_logs` | IMPLEMENTED (write only; how staff read it is an OPEN QUESTION) |
+| FR-AUD-01 | Append-only audit of security and money events | doc 03 §7 | audit | `audit.audit_logs` | IMPLEMENTED; staff read it through `GET /api/v1/admin/audit-logs` and the Audit log screen, each role its own category (PR 11, MVP-ADR-28) |
 | FR-REC-01 | Hourly read-only reconciliation that logs `RECONCILIATION_MISMATCH` and `RECONCILIATION_FAILED` | MVP-ADR-03 | admin | `ReconciliationSchedule` | IMPLEMENTED |
 
 ## 9. Non-functional requirements

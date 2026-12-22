@@ -229,7 +229,8 @@ class OpenApiContractIT {
                 List.of(
                     "requestedAction", "actorUserId", "reasonCategory", "reason", "systemReason")),
             Map.entry("InvestigationSummaryResponse", List.of("closedAt")),
-            Map.entry("Investigation", List.of("closedAt", "closedBy", "outcome")));
+            Map.entry("Investigation", List.of("closedAt", "closedBy", "outcome")),
+            Map.entry("AuditLogResponse", List.of("actorId", "resourceId", "correlationId")));
     JsonNode schemas = generated.path("components").path("schemas");
     nullable.forEach(
         (schema, fields) -> {
@@ -416,7 +417,8 @@ class OpenApiContractIT {
           Map.entry("getInvestigation", "GET /api/v1/admin/investigations/{investigationId} 200"),
           Map.entry(
               "closeInvestigation",
-              "POST /api/v1/admin/investigations/{investigationId}/close 200"));
+              "POST /api/v1/admin/investigations/{investigationId}/close 200"),
+          Map.entry("listAuditLogs", "GET /api/v1/admin/audit-logs 200"));
 
   /** "METHOD path" → operation, for every operation of the generated document. */
   private Map<String, JsonNode> operations() {

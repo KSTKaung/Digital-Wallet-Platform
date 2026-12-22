@@ -175,6 +175,24 @@ class SecurityConfigWebTest {
         .andExpect(status().isOk());
   }
 
+  /**
+   * The audit-log rule (MVP-ADR-28; doc 08 §4K) admits both staff roles by the URL layer alone,
+   * before the deny-all staff catch-all; a customer is refused and an anonymous caller gets 401.
+   */
+  @Test
+  void theAuditLogPathAdmitsBothStaffRolesOnly() throws Exception {
+    for (String role : new String[] {"ADMIN", "COMPLIANCE_OFFICER"}) {
+      mvc.perform(get(UrlRuleProbeController.ADMIN_AUDIT).with(user("s").roles(role)))
+          .andExpect(status().isOk());
+    }
+    mvc.perform(get(UrlRuleProbeController.ADMIN_AUDIT).with(user("c").roles("CUSTOMER")))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.errorCode").value("FORBIDDEN"));
+    mvc.perform(get(UrlRuleProbeController.ADMIN_AUDIT))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.errorCode").value("UNAUTHORIZED"));
+  }
+
   /** A wrong method on a known path is still an endpoint: the wrong role gets 403, not 405. */
   @Test
   void aWrongMethodOnAKnownPathIs403ForTheWrongRoleAnd405ForTheRightOne() throws Exception {
@@ -197,6 +215,7 @@ class SecurityConfigWebTest {
         new String[] {
           UrlRuleProbeController.CUSTOMER_WALLET,
           UrlRuleProbeController.ADMIN_KYC,
+          UrlRuleProbeController.ADMIN_AUDIT,
           UrlRuleProbeController.ADMIN_OTHER,
           UrlRuleProbeController.OTHER_API,
           "/api/v1/wallet/xyz",

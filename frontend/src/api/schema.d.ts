@@ -7,6 +7,26 @@
  */
 
 export interface paths {
+    "/api/v1/admin/audit-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the audit log of the caller's category
+         * @description ADMIN sees account, session, access and wallet-status actions; COMPLIANCE_OFFICER sees KYC, money, risk and investigation actions. Half-open range [from, to) of at most 31 days; newest occurredAt first, then id descending. Each successful read is audited as AUDIT_LOG_READ.
+         */
+        get: operations["listAuditLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/customers/{customerId}/freeze": {
         parameters: {
             query?: never;
@@ -760,6 +780,26 @@ export interface components {
             /** Format: date-time */
             timestamp: string;
         };
+        AuditLogResponse: {
+            action: string;
+            /**
+             * Format: uuid
+             * @description Null for anonymous and system actions
+             */
+            actorId: string | null;
+            /** @description CUSTOMER, STAFF, SYSTEM or ANONYMOUS */
+            actorType: string;
+            correlationId: string | null;
+            /** Format: int64 */
+            id: number;
+            /** Format: date-time */
+            occurredAt: string;
+            resource: string;
+            /** @description A UUID, or the email kind on EMAIL rows; null otherwise (other identifiers are withheld) */
+            resourceId: string | null;
+            /** @description SUCCESS, FAILURE or DENIED */
+            result: string;
+        };
         ChangePasswordRequest: {
             currentPassword: string;
             newPassword: string;
@@ -1034,6 +1074,10 @@ export interface components {
             /** Format: int64 */
             totalPages: number;
         };
+        PageResponseAuditLogResponse: {
+            items: components["schemas"]["AuditLogResponse"][];
+            page: components["schemas"]["PageInfo"];
+        };
         PageResponseInvestigationSummaryResponse: {
             items: components["schemas"]["InvestigationSummaryResponse"][];
             page: components["schemas"]["PageInfo"];
@@ -1247,6 +1291,91 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listAuditLogs: {
+        parameters: {
+            query: {
+                /** @description Inclusive start; ISO-8601 with an offset, e.g. 2026-12-21T00:00:00+07:00 */
+                from: string;
+                /** @description Exclusive end, default the server's current time; ISO-8601 with an offset, e.g. 2026-12-21T00:00:00+07:00 */
+                to?: string;
+                /** @description An action of the caller's category */
+                action?: string;
+                /** @description 1-60 characters A-Z and _ */
+                resource?: string;
+                resourceId?: string;
+                actorId?: string;
+                result?: "SUCCESS" | "FAILURE" | "DENIED";
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageResponseAuditLogResponse"];
+                };
+            };
+            /**
+             * @description `VALIDATION_ERROR`: a missing or invalid query parameter. The message names the field, never its value.
+             *
+             *     `VALIDATION_ERROR`: from missing; a timestamp without an offset; from after to; a range over 31 days; an action outside the caller's category; a malformed resource; a resourceId or actorId that is not a UUID; a result other than SUCCESS, FAILURE or DENIED; page or size out of range
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `RATE_LIMITED`: too many requests; retry after Retry-After seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
     freezeCustomerWallet: {
         parameters: {
             query?: never;

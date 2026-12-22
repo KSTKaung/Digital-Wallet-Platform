@@ -171,7 +171,10 @@ class SchemaObjectsIT extends DatabaseIntegrationTest {
             + " | WHERE ((status)::text = 'PENDING'::text)",
         // MVP-ADR-27: the retention purge deletes final rows, oldest first.
         "notification.ix_notifications_final_updated | (updated_at, event_id)"
-            + " | WHERE ((status)::text = ANY ((ARRAY['SENT'::character varying, 'FAILED'::character varying])::text[]))"
+            + " | WHERE ((status)::text = ANY ((ARRAY['SENT'::character varying, 'FAILED'::character varying])::text[]))",
+        // MVP-ADR-28 (A-Q6): the staff audit-log read, a time range newest first, by category.
+        "audit.ix_audit_logs_occurred | (occurred_at, id) | ",
+        "audit.ix_audit_logs_action_occurred | (action, occurred_at) | "
       })
   void accessPathIndexExists(String index, String columns, String predicate) {
     String definition =

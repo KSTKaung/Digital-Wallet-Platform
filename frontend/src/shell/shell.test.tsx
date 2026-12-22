@@ -70,7 +70,8 @@ describe('navigation items by role', () => {
     stubs();
     renderRoute('/');
 
-    expect(linkNames(sidebar())).toEqual(['Wallet management', 'Account settings']);
+    expect(linkNames(sidebar())).toEqual(['Wallet management', 'Audit log', 'Account settings']);
+    expect(sidebar().getByText('Oversight')).toBeInTheDocument();
     expect(sidebar().getByText('Wallets')).toBeInTheDocument();
     expect(screen.getAllByText('Staff console').length).toBeGreaterThan(0);
     await screen.findByText('Gateway is up');
@@ -85,6 +86,7 @@ describe('navigation items by role', () => {
       'KYC reviews',
       'Transfer reviews',
       'Investigations',
+      'Audit log',
       'Account settings',
     ]);
     expect(sidebar().getByText('Reviews')).toBeInTheDocument();
@@ -275,6 +277,7 @@ describe('mobile drawer', () => {
       'KYC reviews',
       'Transfer reviews',
       'Investigations',
+      'Audit log',
       'Account settings',
     ]);
   });

@@ -72,6 +72,7 @@ How to read the column tables:
 | **V11** | — | Re-adds `ck_notifications_kind` as a superset (V9). Adds `ck_transfers_rejection_reason_category` and `uq_transfers_risk_assessment` (V4). Adds 3 columns and 8 CHECKs on `risk.risk_reviews` (V5). Adds 4 CHECKs on `transfer.idempotency_records` (`V11:17-127`) |
 | **V12** | — | Adds `ck_risk_rule_hits_rule_code` (V5) (`V12:19-22`) |
 | **V13** | — | Outbox retention (MVP-ADR-27): delete-guard and TRUNCATE triggers, index `ix_notifications_final_updated`, DELETE granted on `notification.notifications` (V9) |
+| **V14** | — | Staff audit read (MVP-ADR-28): indexes `ix_audit_logs_occurred (occurred_at, id)` and `ix_audit_logs_action_occurred (action, occurred_at)` on `audit.audit_logs` (V6) |
 
 V10–V13 leave the earlier migration files unchanged. Their ALTERs ran under an `ACCESS EXCLUSIVE` lock on tables that were empty or small at the time (owner decision AA1). The tables below show the **effective** definition after V13. Additions from later versions are marked "(V10)" to "(V13)".
 
@@ -1030,10 +1031,11 @@ The append-only audit trail (doc 03 §7.2). Status: IMPLEMENTED (`V6:4-63`).
 | correlation_id | varchar | 64 | Y | — |
 | old_value / new_value | jsonb | — | Y | never contains hashes, tokens, OTPs or KYC content |
 
-- **Indexes:** `(actor_id, occurred_at)` and `(resource, resource_id)`. No query reads them today.
+- **Indexes:** `(actor_id, occurred_at)` and `(resource, resource_id)` (V6); `(occurred_at, id)` and `(action, occurred_at)` (V14, MVP-ADR-28).
 - **Triggers:** `occurred_at` stamp, append-only, no-truncate.
 - **Grants:** `SELECT, INSERT`.
-- **Writer:** only `AuditLogRepository#insert`. **The code has no reader.**
+- **Writer:** only `AuditLogRepository#insert`.
+- **Reader:** `AuditLogRepository#count` and `#search` for the staff audit read (PR 11, MVP-ADR-28): always limited to the caller's category, only the nine listed columns, never `client_ip`, `device`, `old_value` or `new_value`.
 
 ```mermaid
 erDiagram

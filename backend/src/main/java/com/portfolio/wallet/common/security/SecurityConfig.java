@@ -108,6 +108,12 @@ public class SecurityConfig {
   /** Wallet freeze and unfreeze (MVP-ADR-10 amendment). */
   private static final String[] ADMIN_PATHS = {"/api/v1/admin/customers/**"};
 
+  /**
+   * The staff audit-log read (MVP-ADR-28; documentations/08 §4K): both staff roles, each limited to
+   * its own category by the service.
+   */
+  private static final String[] AUDIT_PATHS = {"/api/v1/admin/audit-logs/**"};
+
   /** Every other staff path is refused for every role until it gets its own rule. */
   private static final String[] OTHER_STAFF_PATHS = {"/api/v1/admin/**"};
 
@@ -248,6 +254,10 @@ public class SecurityConfig {
                             AuthorityAuthorizationManager.hasRole(COMPLIANCE_OFFICER)))
                     .requestMatchers(anyMethod(ADMIN_PATHS))
                     .access(routed.onEndpoints(AuthorityAuthorizationManager.hasRole(ADMIN)))
+                    .requestMatchers(anyMethod(AUDIT_PATHS))
+                    .access(
+                        routed.onEndpoints(
+                            AuthorityAuthorizationManager.hasAnyRole(ADMIN, COMPLIANCE_OFFICER)))
                     .requestMatchers(anyMethod(OTHER_STAFF_PATHS))
                     .access(routed.onEndpoints(DENY_ALL))
                     .requestMatchers(anyMethod(CUSTOMER_PATHS))

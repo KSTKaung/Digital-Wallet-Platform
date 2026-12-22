@@ -1,0 +1,315 @@
+import { fireEvent, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ADMIN_AUDIT_ACTIONS, COMPLIANCE_AUDIT_ACTIONS } from '../../api/auditLogs';
+import { setSession } from '../../auth/tokenStore';
+import {
+  AUDIT_ACTOR_ID,
+  AUDIT_RESOURCE_ID,
+  LOGIN_DENIED_ENTRY,
+  TRANSFER_FAILURE_ENTRY,
+  WALLET_FREEZE_ENTRY,
+} from '../../test/auditLogFixtures';
+import { errorResponse, jsonResponse, stubFetch } from '../../test/http';
+import { ADMIN, COMPLIANCE, CUSTOMER } from '../../test/kycReviewFixtures';
+import { renderRoute } from '../../test/render';
+import { page } from '../../test/transferFixtures';
+
+const LIST = '/api/v1/admin/audit-logs';
+const PATH = '/admin/audit-log';
+// 12:00 on 21 Dec 2026 in Bangkok.
+const NOW = '2026-12-21T05:00:00Z';
+type Routes = Parameters<typeof stubFetch>[0];
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(NOW));
+});
+
+function setup(token: string, routes: Routes) {
+  setSession(token, 900);
+  return stubFetch(routes);
+}
+
+function params(http: ReturnType<typeof stubFetch>, index: number) {
+  return new URLSearchParams(http.callsTo('GET', LIST)[index]!.search);
+}
+
+async function findTable() {
+  return within(await screen.findByRole('table', { name: 'Audit entries, newest first' }));
+}
+
+function setDay(label: string, value: string) {
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+}
+
+describe('Audit log screen', () => {
+  it('loads today at once: both days are today in Bangkok, to is the current time', async () => {
+    const http = setup(ADMIN, { [`GET ${LIST}`]: () => jsonResponse(200, page([])) });
+    renderRoute(PATH);
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Audit log' })).toBeInTheDocument();
+    expect(screen.getByLabelText('From')).toHaveValue('2026-12-21');
+    expect(screen.getByLabelText('To')).toHaveValue('2026-12-21');
+    expect(screen.getByRole('status')).toHaveTextContent('Loading audit entries…');
+    await screen.findByText('No audit entries in this range.');
+    expect(http.callsTo('GET', LIST)).toHaveLength(1);
+    const sent = params(http, 0);
+    expect(sent.get('from')).toBe('2026-12-21T00:00:00+07:00');
+    expect(sent.get('to')).toBe('2026-12-21T05:00:00.000Z');
+    expect(sent.get('page')).toBe('0');
+    expect(sent.get('size')).toBe('20');
+  });
+
+  it('uses the Bangkok day, not the browser day, for the default', async () => {
+    vi.setSystemTime(new Date('2026-12-21T18:30:00Z')); // 22 Dec 01:30 in Bangkok
+    setup(ADMIN, { [`GET ${LIST}`]: () => jsonResponse(200, page([])) });
+    renderRoute(PATH);
+
+    expect(screen.getByLabelText('From')).toHaveValue('2026-12-22');
+    await screen.findByText('No audit entries in this range.');
+  });
+
+  it('renders rows with Bangkok time, chips, null actor and resource ids, and no edit controls', async () => {
+    setup(ADMIN, {
+      [`GET ${LIST}`]: () =>
+        jsonResponse(200, page([WALLET_FREEZE_ENTRY, LOGIN_DENIED_ENTRY, TRANSFER_FAILURE_ENTRY])),
+    });
+    renderRoute(PATH);
+
+    const table = await findTable();
+    const rows = table.getAllByRole('row');
+    expect(rows).toHaveLength(4);
+    const first = within(rows[1]!);
+    expect(first.getByText('21 Dec 2026, 00:30')).toBeInTheDocument();
+    expect(first.getAllByText('(Bangkok time)').length).toBe(1);
+    expect(first.getByText('WALLET_FREEZE')).toBeInTheDocument();
+    expect(first.getByText('Success')).toBeInTheDocument();
+    expect(first.getByText('Staff')).toBeInTheDocument();
+    expect(first.getByText(AUDIT_ACTOR_ID)).toBeInTheDocument();
+    expect(first.getByText(AUDIT_RESOURCE_ID)).toBeInTheDocument();
+    expect(first.getByText('corr-101')).toBeInTheDocument();
+    const second = within(rows[2]!);
+    expect(second.getByText('Denied')).toBeInTheDocument();
+    expect(second.getByText('Anonymous')).toBeInTheDocument();
+    // actorId, resourceId and correlationId are all null.
+    expect(second.getAllByText('—')).toHaveLength(3);
+    expect(within(rows[3]!).getByText('Failure')).toBeInTheDocument();
+    for (const name of [/edit/i, /delete/i, /export/i, /remove/i]) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name })).not.toBeInTheDocument();
+    }
+  });
+
+  it('offers the ADMIN list only to an administrator', async () => {
+    setup(ADMIN, { [`GET ${LIST}`]: () => jsonResponse(200, page([])) });
+    renderRoute(PATH);
+    await screen.findByText('No audit entries in this range.');
+
+    const options = within(screen.getByLabelText('Action'))
+      .getAllByRole('option')
+      .map((o) => o.textContent);
+    expect(options).toEqual(['All actions', ...ADMIN_AUDIT_ACTIONS]);
+    expect(options).not.toContain('TRANSFER');
+  });
+
+  it('offers the compliance list only to a compliance officer', async () => {
+    setup(COMPLIANCE, { [`GET ${LIST}`]: () => jsonResponse(200, page([])) });
+    renderRoute(PATH);
+    await screen.findByText('No audit entries in this range.');
+
+    const options = within(screen.getByLabelText('Action'))
+      .getAllByRole('option')
+      .map((o) => o.textContent);
+    expect(options).toEqual(['All actions', ...COMPLIANCE_AUDIT_ACTIONS]);
+    expect(options).not.toContain('LOGIN');
+  });
+
+  it('applies filters to the request, with a past To day ending at 00:00 after it', async () => {
+    const user = userEvent.setup();
+    const http = setup(COMPLIANCE, { [`GET ${LIST}`]: () => jsonResponse(200, page([])) });
+    renderRoute(PATH);
+    await screen.findByText('No audit entries in this range.');
+
+    setDay('From', '2026-12-10');
+    setDay('To', '2026-12-12');
+    await user.selectOptions(screen.getByLabelText('Action'), 'TRANSFER');
+    await user.type(screen.getByLabelText('Resource'), 'TRANSFER');
+    await user.type(screen.getByLabelText('Resource ID'), AUDIT_RESOURCE_ID);
+    await user.type(screen.getByLabelText('Actor ID'), AUDIT_ACTOR_ID);
+    await user.selectOptions(screen.getByLabelText('Outcome'), 'DENIED');
+    await user.click(screen.getByRole('button', { name: 'Apply' }));
+    await screen.findByText('No audit entries in this range.');
+
+    expect(http.callsTo('GET', LIST)).toHaveLength(2);
+    expect(Object.fromEntries(params(http, 1))).toEqual({
+      from: '2026-12-10T00:00:00+07:00',
+      to: '2026-12-13T00:00:00+07:00',
+      action: 'TRANSFER',
+      resource: 'TRANSFER',
+      resourceId: AUDIT_RESOURCE_ID,
+      actorId: AUDIT_ACTOR_ID,
+      result: 'DENIED',
+      page: '0',
+      size: '20',
+    });
+  });
+
+  it('refuses From after To, 32 days, and a missing day without calling the API; 31 days passes', async () => {
+    const user = userEvent.setup();
+    const http = setup(ADMIN, { [`GET ${LIST}`]: () => jsonResponse(200, page([])) });
+    renderRoute(PATH);
+    await screen.findByText('No audit entries in this range.');
+    const apply = () => user.click(screen.getByRole('button', { name: 'Apply' }));
+
+    setDay('From', '2026-12-22');
+    setDay('To', '2026-12-21');
+    await apply();
+    expect(screen.getByText('The To date must be on or after the From date.')).toBeInTheDocument();
+    expect(screen.getByLabelText('To')).toBeInvalid();
+
+    setDay('From', '2026-12-01');
+    setDay('To', '2027-01-01');
+    await apply();
+    expect(screen.getByText('The range can be at most 31 days.')).toBeInTheDocument();
+
+    setDay('From', '');
+    await apply();
+    expect(screen.getByText('Enter the From date.')).toBeInTheDocument();
+    expect(screen.getByLabelText('From')).toHaveFocus();
+    expect(http.callsTo('GET', LIST)).toHaveLength(1);
+
+    setDay('From', '2026-12-01');
+    setDay('To', '2026-12-31');
+    await apply();
+    await screen.findByText('No audit entries in this range.');
+    expect(screen.queryByText('The range can be at most 31 days.')).not.toBeInTheDocument();
+    expect(http.callsTo('GET', LIST)).toHaveLength(2);
+  });
+
+  it('checks the ids and resource in the browser', async () => {
+    const user = userEvent.setup();
+    const http = setup(ADMIN, { [`GET ${LIST}`]: () => jsonResponse(200, page([])) });
+    renderRoute(PATH);
+    await screen.findByText('No audit entries in this range.');
+
+    await user.type(screen.getByLabelText('Resource'), 'wallet');
+    await user.type(screen.getByLabelText('Resource ID'), 'abc');
+    await user.type(screen.getByLabelText('Actor ID'), 'xyz');
+    await user.click(screen.getByRole('button', { name: 'Apply' }));
+
+    expect(screen.getByText(/capital letters/)).toBeInTheDocument();
+    expect(screen.getByText('Enter a resource ID as a UUID.')).toBeInTheDocument();
+    expect(screen.getByText('Enter an actor ID as a UUID.')).toBeInTheDocument();
+    expect(http.callsTo('GET', LIST)).toHaveLength(1);
+  });
+
+  it('pages with a pager, sends the same from and to for every page, and Apply recomputes to', async () => {
+    const user = userEvent.setup();
+    const http = setup(ADMIN, {
+      [`GET ${LIST}`]: [
+        () => jsonResponse(200, page([WALLET_FREEZE_ENTRY], 0, 21, 2)),
+        () => jsonResponse(200, page([LOGIN_DENIED_ENTRY], 1, 21, 2)),
+        () => jsonResponse(200, page([WALLET_FREEZE_ENTRY], 0, 21, 2)),
+      ],
+    });
+    renderRoute(PATH);
+
+    const pager = within(await screen.findByRole('navigation', { name: 'Audit log pages' }));
+    expect(pager.getByText('Page 1 of 2')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Entries, page 1' })).toBeInTheDocument();
+
+    // Time passes while the officer reads; reading the log wrote audit rows meanwhile.
+    vi.setSystemTime(new Date('2026-12-21T05:10:00Z'));
+    await user.click(pager.getByRole('button', { name: 'Next page' }));
+    await findTable();
+
+    expect(screen.getByRole('heading', { name: 'Entries, page 2' })).toHaveFocus();
+    expect(params(http, 1).get('page')).toBe('1');
+    expect(params(http, 1).get('to')).toBe('2026-12-21T05:00:00.000Z');
+    expect(params(http, 1).get('to')).toBe(params(http, 0).get('to'));
+    expect(params(http, 1).get('from')).toBe(params(http, 0).get('from'));
+
+    await user.click(screen.getByRole('button', { name: 'Apply' }));
+    await findTable();
+    expect(params(http, 2).get('page')).toBe('0');
+    expect(params(http, 2).get('to')).toBe('2026-12-21T05:10:00.000Z');
+  });
+
+  it('Refresh starts a new search with a new to and keeps the filters', async () => {
+    const user = userEvent.setup();
+    const http = setup(ADMIN, {
+      [`GET ${LIST}`]: () => jsonResponse(200, page([WALLET_FREEZE_ENTRY])),
+    });
+    renderRoute(PATH);
+    await findTable();
+
+    vi.setSystemTime(new Date('2026-12-21T06:00:00Z'));
+    await user.click(screen.getByRole('button', { name: 'Refresh' }));
+    await findTable();
+    expect(http.callsTo('GET', LIST)).toHaveLength(2);
+    expect(params(http, 1).get('to')).toBe('2026-12-21T06:00:00.000Z');
+  });
+
+  it('shows the empty state, an error with Try again, and the 400 field message without it', async () => {
+    const user = userEvent.setup();
+    const http = setup(ADMIN, {
+      [`GET ${LIST}`]: [
+        () => errorResponse(500, 'SYSTEM_ERROR'),
+        () => errorResponse(400, 'VALIDATION_ERROR', 'action: is not available to your role'),
+        () => jsonResponse(200, page([])),
+      ],
+    });
+    renderRoute(PATH);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Something went wrong on our side');
+    expect(alert).toHaveTextContent('Reference: srv-1');
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Action is not available to your role.',
+    );
+    // The same filters would be refused again, so only a new search is offered.
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Apply' }));
+    expect(await screen.findByText('No audit entries in this range.')).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(http.callsTo('GET', LIST)).toHaveLength(3);
+  });
+
+  it('offers a way back from an empty page beyond the first', async () => {
+    const user = userEvent.setup();
+    const http = setup(ADMIN, {
+      [`GET ${LIST}`]: [
+        () => jsonResponse(200, page([WALLET_FREEZE_ENTRY], 0, 21, 2)),
+        () => jsonResponse(200, page([], 1, 21, 2)),
+        () => jsonResponse(200, page([WALLET_FREEZE_ENTRY], 0, 21, 2)),
+      ],
+    });
+    renderRoute(PATH);
+    await user.click(await screen.findByRole('button', { name: 'Next page' }));
+    await user.click(await screen.findByRole('button', { name: 'Go to the first page' }));
+    await findTable();
+    expect(params(http, 2).get('page')).toBe('0');
+  });
+
+  it('shows no refresh on window focus: reading the log is audited', async () => {
+    const http = setup(ADMIN, {
+      [`GET ${LIST}`]: () => jsonResponse(200, page([WALLET_FREEZE_ENTRY])),
+    });
+    renderRoute(PATH);
+    await findTable();
+
+    fireEvent.focus(window);
+    expect(http.callsTo('GET', LIST)).toHaveLength(1);
+  });
+
+  it('refuses a customer without calling the API', () => {
+    const http = setup(CUSTOMER, {});
+    renderRoute(PATH);
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Not available' })).toBeInTheDocument();
+    expect(http.callsTo('GET', LIST)).toHaveLength(0);
+  });
+});
