@@ -8,3 +8,9 @@
 643631be629a1b490fffcd27aac0e40a280a5e0d:frontend/src/api/client.test.ts:generic-api-key:106
 32c0c7e2a40713288907d35ea12b1ef7038a9ed9:frontend/src/api/wallet.test.ts:generic-api-key:8
 c99011e1f6311ea7bc1a6213f6136cac0766e64c:frontend/src/api/transfers.test.ts:generic-api-key:25
+#
+# PR 13 (2026-12-22): a made-up UUID v4 shown as an Idempotency-Key header value in the doc 02
+# request example, not a credential (rule generic-api-key, entropy 3.97). Replaced by the
+# low-entropy synthetic UUID 3f2c9a4e-0000-4000-8000-0000000000a1 in the follow-up commit; this
+# fingerprint covers the first commit of chore/docs-refresh that the full-history scan still reads.
+bea133258bcbb3740ba6809767725cca2c6fa57e:documentations/02. ApiDocumentation.md:generic-api-key:473

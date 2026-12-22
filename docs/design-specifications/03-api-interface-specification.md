@@ -3,16 +3,18 @@
 | Field | Value |
 | --- | --- |
 | Document | 03 — API Interface Specification |
-| Version | 0.1 |
-| Baseline commit | `27dca4b33c94e3d94926be08c066f3a4f1540789` (`main`) |
-| Date | 2026-11-27 |
+| Version | 0.2 |
+| Baseline commit | `d7d904a7f4f7cbd55342cbbb3def445dbd38a152` (`main`); working tree includes the PR 13 documentation edits |
+| Date | 2026-12-22 |
+| Previous version | 0.1 at `27dca4b`, archived in [revisions/2026-11-27-27dca4b](revisions/2026-11-27-27dca4b/03-api-interface-specification.md) |
+| Changes in 0.2 | PR 8 `413 PAYLOAD_TOO_LARGE` (MVP-ADR-26); PR 10 investigations (3 operations); PR 11 audit-log read (1); PR 12 customer search and status read (2); path-rule table; refreshed evidence lines; corrected paging error messages, example wallet numbers and the transfer-review risk example |
 | Status | Draft (as-built specification) |
 | Related documents | [README](README.md) · [01 Overview](01-overview-and-scope.md) · [02 Database](02-database-schema-design.md) · [04 Logic](04-algorithmic-logic-and-control-flow.md) · [05 Security](05-error-handling-and-security-constraints.md) · [06 UI/UX](06-ui-ux-and-form-design-specification.md) · [07 Traceability](07-traceability-and-open-questions.md) |
 
 **Sources, in order of evidence:**
 1. Controllers and DTO records under `backend/src/main/java/com/portfolio/wallet/**/web`, plus the services they call.
 2. `SecurityConfig` and `application.yaml`.
-3. `openapi/openapi.json`, then docs 06 and 02.
+3. `openapi/openapi.json`, then doc 06 and doc 02 (v1.2, PR 13 labels and corrections).
 
 Status labels are explained in the [README](README.md#status-labels). Error-code semantics are in [05 §5.4](05-error-handling-and-security-constraints.md#54-error-code-catalogue). Processing logic is in [04](04-algorithmic-logic-and-control-flow.md).
 
@@ -24,10 +26,11 @@ Status labels are explained in the [README](README.md#status-labels). Error-code
 | --- | --- | --- |
 | Base path | `/api/v1` | IMPLEMENTED (every `@RequestMapping`) |
 | Versioning | URI versioning; a breaking change would go under `/api/v2` | DOCUMENTED doc 02 §1.9 |
-| Content type | Request and response bodies are `application/json`. Anything else gets `415` | IMPLEMENTED |
-| Public non-API paths | `/actuator/health`, `/actuator/health/**`, `/actuator/info`, `/v3/api-docs/**` (only in the `local` profile), `/error` (hidden from OpenAPI). `/internal/**` returns `404` | IMPLEMENTED `SecurityConfig:69-71`; `application.yaml:74-88, 361-363` |
-| Operations | 40 operations on 37 paths, all in `openapi/openapi.json` | IMPLEMENTED |
-| Unknown path | Signed in: the generic `404`. Anonymous: `401` | IMPLEMENTED `RoutedAuthorization` |
+| Content type | Request and response bodies are `application/json`. A body in another media type gets `415 UNSUPPORTED_MEDIA_TYPE` (`Unsupported media type`) | IMPLEMENTED `GlobalExceptionHandler:119-122` |
+| Public non-API paths | `/actuator/health`, `/actuator/health/**`, `/actuator/info`, `/v3/api-docs/**` (only in the `local` profile), `/error` (hidden from OpenAPI). `/internal/**` returns `404` before security | IMPLEMENTED `SecurityConfig:69-71`; `application.yaml:70-79` (actuator exposure), `386-390` (springdoc off by default); `InternalPathBlockingFilter:23-50` |
+| Operations | 46 operations on 43 paths in 13 controllers, all in `openapi/openapi.json`; `/error` (`ApiErrorController`) is hidden | IMPLEMENTED (`openapi.json` operationIds at lines 1374–6069) |
+| Request body size | At most `app.http.max-request-body` (`1MB`, which Spring reads as 1 MiB). A larger body gets `413 PAYLOAD_TOO_LARGE` (`Request body too large`) on every path, before security, rate limiting and MVC. A declared `Content-Length` over the limit is refused unread; a body of unknown length is read up to the limit plus 1 byte. The refusal is logged with the declared size only and is not audited. Exception: `/internal/**` gets its `404` first, because `InternalPathBlockingFilter` (order +1) runs before `RequestBodyLimitFilter` (order +2) | IMPLEMENTED `RequestBodyLimitFilter:52-124`; `application.yaml:95-99`; MVP-ADR-26. The `/internal/**` precedence is INFERRED from the `@Order` values |
+| Unknown path or method | Unknown path: the generic `404` when signed in, `401` when anonymous. A path that exists only with another method gets `405 METHOD_NOT_ALLOWED` for a caller whose role passes the path rule, and `403` for any other signed-in role, so a wrong role never learns that the path exists | IMPLEMENTED `RoutedAuthorization:21-32, 48-80`; `GlobalExceptionHandler:141-149` |
 
 ### 1.2 Authentication and roles
 
@@ -36,11 +39,26 @@ Status labels are explained in the [README](README.md#status-labels). Error-code
 | Header | `Authorization: Bearer <access-token>` | IMPLEMENTED |
 | Token | JWT signed with RS256. The `kid` header must match. Claims: `sub` (user id), `roles` (bare names, mapped to `ROLE_*`), `sid` (session id), `iss` = `app.jwt.issuer` | IMPLEMENTED `JwtDecoderConfiguration:22-58` |
 | Session check | Every authenticated request checks that its `sid` session is still active | IMPLEMENTED `SessionValidator` |
-| Lifetimes | `app.auth.token.access-ttl` (15 m), `refresh-ttl` (7 d), `reset-ttl` (15 m); `app.auth.session.idle-timeout` (30 m) | IMPLEMENTED `application.yaml:344-350` |
-| Stale bearer token | Ignored on the 7 public auth POSTs | IMPLEMENTED `SecurityConfig:305-310` |
-| Roles | `CUSTOMER`, `ADMIN`, `COMPLIANCE_OFFICER`. Role table: [05 §5.6.3](05-error-handling-and-security-constraints.md#563-path-authorisation-rules) | IMPLEMENTED |
+| Lifetimes | `app.auth.token.access-ttl` (15 m), `refresh-ttl` (7 d), `reset-ttl` (15 m); `app.auth.session.idle-timeout` (30 m) | IMPLEMENTED `application.yaml:371-376` |
+| Stale bearer token | Ignored on the 7 public auth POSTs | IMPLEMENTED `SecurityConfig:318-323` |
+| Roles | `CUSTOMER`, `ADMIN`, `COMPLIANCE_OFFICER`, one per account (MVP-ADR-12). Path rules: the table below and [05 §5.6.3](05-error-handling-and-security-constraints.md#563-path-authorisation-rules) | IMPLEMENTED |
 | Wrong role | `403 FORBIDDEN`, audited (`ACCESS_DENIED`, capped) | IMPLEMENTED |
 | 401 body | Always `UNAUTHORIZED` / `Authentication required` | IMPLEMENTED |
+
+**Path rules.** The first rule that matches applies (`SecurityConfig:96-137, 243-268`). Rules 4–9 apply only to a request that maps to an endpoint (`RoutedAuthorization`). Every controller class repeats its rule with `@PreAuthorize`. Status: IMPLEMENTED.
+
+| # | Paths | Allowed |
+| --- | --- | --- |
+| 1 | `/actuator/health`, `/actuator/health/**`, `/actuator/info`, `/v3/api-docs/**`, `/error` | everyone |
+| 2 | `POST` to `register`, `login`, `refresh`, `verify-otp`, `resend-otp`, `forgot-password`, `reset-password` under `/api/v1/auth` | everyone |
+| 3 | `/api/v1/auth/logout`, `/api/v1/auth/change-password` | any signed-in role |
+| 4 | `/api/v1/admin/kyc/**`, `/api/v1/admin/transfer-reviews/**`, `/api/v1/admin/investigations/**` | `COMPLIANCE_OFFICER` |
+| 5 | `/api/v1/admin/customers/**` (freeze, unfreeze, search, status read) | `ADMIN` |
+| 6 | `/api/v1/admin/audit-logs/**` | `ADMIN` or `COMPLIANCE_OFFICER` |
+| 7 | any other `/api/v1/admin/**` | nobody |
+| 8 | `/api/v1/customers/**`, `/kyc/**`, `/wallet/**`, `/wallets/**`, `/transfers/**`, `/transactions/**` | `CUSTOMER` |
+| 9 | any other `/api/v1/**` | `CUSTOMER` |
+| 10 | anything else | any signed-in role |
 
 ### 1.3 Cookie endpoints
 
@@ -49,16 +67,16 @@ Status labels are explained in the [README](README.md#status-labels). Error-code
 | Cookie | `refresh_token`, with `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth` and `Max-Age` equal to the remaining session lifetime. Set by `login` and `refresh`; cleared by `logout` and `change-password` |
 | In a response body | Never. `TokenResponse` holds only `accessToken` and `expiresIn` |
 | CSRF guard | `POST /auth/refresh` and `POST /auth/logout` need a non-blank `X-Requested-With` **and** an `Origin` that is exactly in `app.cors.allowed-origins`. A missing `Origin` is refused. A refusal returns `403` and is audited `CSRF_REFUSED` |
-| CORS | Origins from `APP_CORS_ALLOWED_ORIGINS`. Methods: GET, POST, PUT, DELETE, OPTIONS. Allowed headers: `Authorization`, `Content-Type`, `Idempotency-Key`, `X-Correlation-Id`, `X-Requested-With`. Exposed headers: `X-Correlation-Id`, `Retry-After`. `allowCredentials=false` |
+| CORS | Registered for `/api/**` only. Origins from `APP_CORS_ALLOWED_ORIGINS`. Methods: GET, POST, PUT, DELETE, OPTIONS. Allowed headers: `Authorization`, `Content-Type`, `Idempotency-Key`, `X-Correlation-Id`, `X-Requested-With`. Exposed headers: `X-Correlation-Id`, `Retry-After`. `allowCredentials=false`; preflight `maxAge` 3600 s |
 
-Status: IMPLEMENTED (`AuthController:46-47, 234-250`; `CookieEndpointCsrfFilter:45-60`; `SecurityConfig:259-278`).
+Status: IMPLEMENTED (`AuthController:46-47, 234-250`; `CookieEndpointCsrfFilter:45-60`; `SecurityConfig:272-291`).
 
 ### 1.4 `Idempotency-Key`
 
 | Item | Value | Status / evidence |
 | --- | --- | --- |
-| Where | Required only on `POST /wallet/deposits`, `POST /wallet/withdrawals` and `POST /transfers`. Not used by cancel, review actions, freeze or KYC | IMPLEMENTED `WalletController:128, 159`; `TransferController:122` |
-| Format | Canonical UUID v4, RFC 4122 variant, either case | IMPLEMENTED `IdempotencyKeyHeader:21-27` |
+| Where | Required only on `POST /wallet/deposits`, `POST /wallet/withdrawals` and `POST /transfers`. Not used by cancel, KYC, freeze or unfreeze, the review decisions, the customer search or the investigation close | IMPLEMENTED `WalletController:128, 159`; `TransferController:122`; `CustomerSearchController:27-29`; `InvestigationController:39-41` |
+| Format | Canonical UUID v4, RFC 4122 variant, either case | IMPLEMENTED `IdempotencyKeyHeader:20-41` |
 | Missing or invalid | `400 VALIDATION_ERROR`, message `Idempotency-Key: header is required` or `…: must be a UUID v4` | IMPLEMENTED |
 | Validation order | A bad body is reported before a bad key | INFERRED (Spring argument resolution) |
 | Scope | `(customer, operation, key)`; wallet and transfer use separate tables | IMPLEMENTED |
@@ -80,14 +98,17 @@ The body is `{success:false, errorCode, message, correlationId, timestamp}` ([05
 
 | Error | Applies to |
 | --- | --- |
-| `429 RATE_LIMITED` and `500 SYSTEM_ERROR` | every operation |
-| `401 UNAUTHORIZED` | endpoints that need a bearer token |
+| `429 RATE_LIMITED` (with `Retry-After`) and `500 SYSTEM_ERROR` | every operation |
+| `413 PAYLOAD_TOO_LARGE` | every request whose body is over `app.http.max-request-body`, on any path (except `/internal/**`), before authentication. OpenAPI lists it only on operations that take a body |
+| `401 UNAUTHORIZED` (`Authentication required`, identical on every path) | endpoints that need a bearer token |
 | `403 FORBIDDEN` | endpoints guarded by a role |
-| `400 VALIDATION_ERROR` (malformed or invalid body) and `415` | endpoints that take a body |
-| `400` (id is not a UUID) | endpoints with a UUID path id |
-| identical `404 NOT_FOUND` | endpoints with a UUID path id, when the id is unknown or belongs to another user |
+| `400 VALIDATION_ERROR` (`Malformed request body`, or `field: message` for the first field error) and `415 UNSUPPORTED_MEDIA_TYPE` | endpoints that take a body |
+| `400 VALIDATION_ERROR` (`<param>: invalid value`, `<param>: parameter is required`) | endpoints with query parameters |
+| `400 VALIDATION_ERROR` (`<name>: invalid value`; the id is not a UUID) | endpoints with a UUID path id |
+| identical `404 NOT_FOUND` (`Resource not found`) | endpoints with a UUID path id, when the id is unknown or belongs to another user |
+| `405 METHOD_NOT_ALLOWED` | an existing path called with another method, for a caller whose role passes the path rule (§1.1) |
 
-Status: IMPLEMENTED (`OpenApiDocumentation#customize:86-127`).
+Status: IMPLEMENTED (`OpenApiDocumentation#customize:86-139`; `GlobalExceptionHandler:53-155`; `RequestBodyLimitFilter:116-124`).
 
 ### 1.7 Rate limits
 
@@ -98,14 +119,24 @@ Status: IMPLEMENTED (`OpenApiDocumentation#customize:86-127`).
 | Money POSTs (on top of the above) | `app.rate-limit.money-requests-per-minute-per-customer` (30/min) | in memory |
 | Wallet lookup and transfer recipient resolution | `app.wallet.lookup.per-user` (10) and `per-ip` (30) per `window` (1 m), sliding | PostgreSQL |
 | OTP resend | `app.auth.otp.resend-cooldown` (60 s), `max-resends-per-hour` (5); still returns `202` when limited | PostgreSQL |
+| `POST /api/v1/admin/customers/search` (on top of the per-user limit) | `app.admin.customer-search.limit` (10) per `app.admin.customer-search.window` (1 m), sliding, per ADMIN, under a per-admin advisory lock. Every request that reaches the service counts, a `400` included. A malformed or missing body (refused by the framework) and a `429` are not counted. `GET /admin/customers/{customerId}/wallet` is not counted | PostgreSQL (`admin.customer_search_attempts`, V15) |
 
-A `429` always carries `Retry-After` in seconds. Preflight `OPTIONS` requests are never limited. The in-memory limiters are correct only for a single instance (MVP-ADR-06). Status: IMPLEMENTED.
+A `429` always carries `Retry-After` in whole seconds: from the filter, or from `GlobalExceptionHandler:53-60` for the PostgreSQL windows. Preflight `OPTIONS` requests are never limited. Every staff endpoint counts toward the per-user limit; none counts toward the money limit. The in-memory limiters are correct only for a single instance (MVP-ADR-06). The PostgreSQL windows (MVP-ADR-20, -23, -29) hold across instances. Status: IMPLEMENTED (`SecurityConfig:205-242`).
 
 ### 1.8 Pagination
 
 - **Response shape:** `{ "items": [...], "page": { "page": int, "size": int, "totalElements": long, "totalPages": long } }`. `page` counts from 0 (`PageResponse:5-20`).
-- **Parameters:** `page` (default 0, `@Min(0)`) and `size` (default 20, between 1 and 100). Out of range gives `400`.
+- **Parameters:** `page` (default 0, `@Min(0)`) and `size` (default 20, `@Min(1) @Max(100)`). A value out of range or not an integer gives `400 VALIDATION_ERROR` with `page: invalid value` or `size: invalid value`. The controller's constraints refuse it before any service runs (`GlobalExceptionHandler:103-117`; `AuditLogControllerWebTest:182-193` checks that the service is not called). The services' own messages, such as `size: must be between 1 and 100` (`InvestigationService:56-57`, `AuditLogReadService:69-70`), therefore cannot be reached over HTTP (INFERRED).
 - **Sorting:** fixed for each endpoint. There is no sort parameter.
+
+  | List | Order | Evidence |
+  | --- | --- | --- |
+  | `GET /transfers` | `created_at DESC, id DESC` | `TransferRepository:469` |
+  | `GET /transactions` | entry `created_at DESC, id DESC` | `LedgerHistoryRepository:59` |
+  | `GET /admin/kyc/applications` | `submitted_at, id` | `KycApplicationRepository:188` |
+  | `GET /admin/transfer-reviews` | `review_expires_at, id` | `TransferRepository:392` |
+  | `GET /admin/investigations` | `opened_at DESC, id` (id ascending) | `InvestigationRepository:100` |
+  | `GET /admin/audit-logs` | `occurred_at DESC, id DESC` | `AuditLogRepository:88` |
 - **Stability:** offset paging, so decisions taken while paging can shift items between pages.
 
 Status: IMPLEMENTED.
@@ -125,9 +156,9 @@ Status: IMPLEMENTED.
 | Unknown JSON fields | Ignored, except `fundingSource` on a deposit | IMPLEMENTED |
 | Headers on every response | `Cache-Control: no-store`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` | IMPLEMENTED; `no-store` INFERRED from Spring defaults |
 
-All examples below are synthetic. `00000000001` fails the Luhn check, so a real lookup of it returns 404. The limit numbers are the `application.yaml` defaults and are given for illustration only; configuration is the source of truth (MVP-ADR-18).
+All examples below are synthetic. `12345678903` (the caller's wallet) and `98765432103` (a recipient) pass the Luhn check; their masks are `*******8903` and `*******2103`. The limit numbers and risk weights are the `application.yaml` defaults and are given for illustration only; configuration is the source of truth (MVP-ADR-18, -24).
 
-## API inventory
+## 2. API inventory
 
 Idempotent column legend:
 - **Key:** requires `Idempotency-Key`, with replay.
@@ -135,50 +166,58 @@ Idempotent column legend:
 - **Repeat-safe:** repeating the call has no further effect.
 - **No:** a repeat gets `409`, creates something new, or rotates state.
 
-| # | Method | Path | Controller#method | Module | Roles | Idempotent |
-| --- | --- | --- | --- | --- | --- | --- |
-| 1 | POST | `/api/v1/auth/register` | `AuthController#register` | auth | public | No (identical response) |
-| 2 | POST | `/api/v1/auth/verify-otp` | `AuthController#verifyOtp` | auth | public | No |
-| 3 | POST | `/api/v1/auth/resend-otp` | `AuthController#resendOtp` | auth | public | No (always 202) |
-| 4 | POST | `/api/v1/auth/forgot-password` | `AuthController#forgotPassword` | auth | public | No (always 202) |
-| 5 | POST | `/api/v1/auth/reset-password` | `AuthController#resetPassword` | auth | public | No (single-use token) |
-| 6 | POST | `/api/v1/auth/change-password` | `AuthController#changePassword` | auth | any signed-in | No |
-| 7 | POST | `/api/v1/auth/login` | `AuthController#login` | auth | public | No |
-| 8 | POST | `/api/v1/auth/refresh` | `AuthController#refresh` | auth | public (cookie + CSRF) | No (rotates) |
-| 9 | POST | `/api/v1/auth/logout` | `AuthController#logout` | auth | any signed-in (+ CSRF) | No |
-| 10 | GET | `/api/v1/customers/me` | `CustomerController#profile` | user | CUSTOMER | Safe (creates an empty row on first call) |
-| 11 | PUT | `/api/v1/customers/me` | `CustomerController#update` | user | CUSTOMER | Repeat-safe |
-| 12 | POST | `/api/v1/kyc/applications` | `KycController#create` | user | CUSTOMER | No (`409 KYC_ALREADY_ACTIVE`) |
-| 13 | PUT | `/api/v1/kyc/applications/{id}` | `KycController#edit` | user | CUSTOMER (owner) | Repeat-safe while DRAFT |
-| 14 | GET | `/api/v1/kyc/applications/{id}` | `KycController#get` | user | CUSTOMER (owner) | Safe |
-| 15 | POST | `/api/v1/kyc/applications/{id}/submit` | `KycController#submit` | user | CUSTOMER (owner) | No |
-| 16 | GET | `/api/v1/kyc/status` | `KycController#status` | user | CUSTOMER | Safe |
-| 17 | GET | `/api/v1/wallet` | `WalletController#wallet` | wallet | CUSTOMER | Safe |
-| 18 | GET | `/api/v1/wallet/balance` | `WalletController#balance` | wallet | CUSTOMER | Safe |
-| 19 | GET | `/api/v1/wallet/status` | `WalletController#status` | wallet | CUSTOMER | Safe |
-| 20 | GET | `/api/v1/wallet/limits` | `WalletController#limits` | wallet | CUSTOMER | Safe |
-| 21 | POST | `/api/v1/wallet/freeze` | `WalletController#freeze` | wallet | CUSTOMER | Repeat-safe |
-| 22 | POST | `/api/v1/wallet/deposits` | `WalletController#deposit` | wallet | CUSTOMER | Key |
-| 23 | POST | `/api/v1/wallet/withdrawals` | `WalletController#withdraw` | wallet | CUSTOMER | Key |
-| 24 | GET | `/api/v1/wallets/lookup` | `WalletLookupController#lookup` | wallet | CUSTOMER | Safe (counted and audited) |
-| 25 | POST | `/api/v1/transfers` | `TransferController#create` | transfer | CUSTOMER | Key |
-| 26 | GET | `/api/v1/transfers` | `TransferController#list` | transfer | CUSTOMER | Safe |
-| 27 | GET | `/api/v1/transfers/{id}` | `TransferController#get` | transfer | CUSTOMER (party) | Safe |
-| 28 | GET | `/api/v1/transfers/{id}/status` | `TransferController#status` | transfer | CUSTOMER (party) | Safe |
-| 29 | POST | `/api/v1/transfers/{id}/cancel` | `TransferController#cancel` | transfer | CUSTOMER (sender) | No |
-| 30 | GET | `/api/v1/transactions` | `TransactionController#list` | transaction | CUSTOMER | Safe |
-| 31 | POST | `/api/v1/admin/customers/{customerId}/freeze` | `CustomerWalletController#freeze` | admin | ADMIN | Repeat-safe |
-| 32 | POST | `/api/v1/admin/customers/{customerId}/unfreeze` | `CustomerWalletController#unfreeze` | admin | ADMIN | Repeat-safe |
-| 33 | GET | `/api/v1/admin/kyc/applications` | `KycReviewController#list` | admin | COMPLIANCE_OFFICER | Safe |
-| 34 | GET | `/api/v1/admin/kyc/applications/{id}` | `KycReviewController#get` | admin | COMPLIANCE_OFFICER | Safe |
-| 35 | POST | `/api/v1/admin/kyc/applications/{id}/approve` | `KycReviewController#approve` | admin | COMPLIANCE_OFFICER | No |
-| 36 | POST | `/api/v1/admin/kyc/applications/{id}/reject` | `KycReviewController#reject` | admin | COMPLIANCE_OFFICER | No |
-| 37 | GET | `/api/v1/admin/transfer-reviews` | `TransferReviewController#queue` | admin | COMPLIANCE_OFFICER | Safe |
-| 38 | GET | `/api/v1/admin/transfer-reviews/{transferId}` | `TransferReviewController#get` | admin | COMPLIANCE_OFFICER | Safe |
-| 39 | POST | `/api/v1/admin/transfer-reviews/{transferId}/approve` | `TransferReviewController#approve` | admin | COMPLIANCE_OFFICER | No |
-| 40 | POST | `/api/v1/admin/transfer-reviews/{transferId}/reject` | `TransferReviewController#reject` | admin | COMPLIANCE_OFFICER | No |
+The error-codes column lists codes specific to the endpoint. The shared codes of §1.6 (401, 403 for the role, 413, 415, 429, 500, path-id 400) are not repeated.
 
-Status: IMPLEMENTED. All 40 operationIds match `openapi/openapi.json`. Operations 18, 19 and 28 are never called by the SPA ([06 §8](06-ui-ux-and-form-design-specification.md#8-api-to-ui-mapping)).
+| # | Method | Path | Controller#method (operationId) | Module | Roles | Idempotent | Success | Endpoint error codes |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | POST | `/api/v1/auth/register` | `AuthController#register` (`registerAccount`) | auth | public | No (identical response) | 201 | `VALIDATION_ERROR` |
+| 2 | POST | `/api/v1/auth/verify-otp` | `AuthController#verifyOtp` (`verifyOtp`) | auth | public | No | 200 (empty, or `{resetToken}`) | `VALIDATION_ERROR`, `INVALID_OTP` |
+| 3 | POST | `/api/v1/auth/resend-otp` | `AuthController#resendOtp` (`resendOtp`) | auth | public | No (always 202) | 202 | `VALIDATION_ERROR` |
+| 4 | POST | `/api/v1/auth/forgot-password` | `AuthController#forgotPassword` (`requestPasswordReset`) | auth | public | No (always 202) | 202 | `VALIDATION_ERROR` |
+| 5 | POST | `/api/v1/auth/reset-password` | `AuthController#resetPassword` (`resetPassword`) | auth | public | No (single-use token) | 200 | `VALIDATION_ERROR`, `INVALID_RESET_TOKEN` |
+| 6 | POST | `/api/v1/auth/change-password` | `AuthController#changePassword` (`changePassword`) | auth | any signed-in | No | 200, cookie cleared | `VALIDATION_ERROR`, `UNAUTHORIZED` (also a wrong current password) |
+| 7 | POST | `/api/v1/auth/login` | `AuthController#login` (`loginUser`) | auth | public | No | 200, cookie set | `VALIDATION_ERROR`, `UNAUTHORIZED` |
+| 8 | POST | `/api/v1/auth/refresh` | `AuthController#refresh` (`refreshAccessToken`) | auth | public (cookie + CSRF) | No (rotates) | 200, cookie rotated | `UNAUTHORIZED`, `FORBIDDEN` (CSRF) |
+| 9 | POST | `/api/v1/auth/logout` | `AuthController#logout` (`logoutUser`) | auth | any signed-in (+ CSRF) | No | 204, cookie cleared | `FORBIDDEN` (CSRF) |
+| 10 | GET | `/api/v1/customers/me` | `CustomerController#profile` (`getCustomerProfile`) | user | CUSTOMER | Safe (creates an empty row on first call) | 200 | — |
+| 11 | PUT | `/api/v1/customers/me` | `CustomerController#update` (`updateCustomerProfile`) | user | CUSTOMER | Repeat-safe | 200 | `VALIDATION_ERROR`, `INVALID_KYC_STATE` |
+| 12 | POST | `/api/v1/kyc/applications` | `KycController#create` (`createKycApplication`) | user | CUSTOMER | No (`409 KYC_ALREADY_ACTIVE`) | 201 + `Location` | `VALIDATION_ERROR`, `KYC_ALREADY_ACTIVE` |
+| 13 | PUT | `/api/v1/kyc/applications/{id}` | `KycController#edit` (`updateKycApplication`) | user | CUSTOMER (owner) | Repeat-safe while DRAFT | 200 | `VALIDATION_ERROR`, `NOT_FOUND`, `INVALID_KYC_STATE` |
+| 14 | GET | `/api/v1/kyc/applications/{id}` | `KycController#get` (`getKycApplication`) | user | CUSTOMER (owner) | Safe | 200 | `NOT_FOUND` |
+| 15 | POST | `/api/v1/kyc/applications/{id}/submit` | `KycController#submit` (`submitKycApplication`) | user | CUSTOMER (owner) | No | 200 | `VALIDATION_ERROR`, `NOT_FOUND`, `INVALID_KYC_STATE` |
+| 16 | GET | `/api/v1/kyc/status` | `KycController#status` (`getKycStatus`) | user | CUSTOMER | Safe | 200 | — |
+| 17 | GET | `/api/v1/wallet` | `WalletController#wallet` (`getWallet`) | wallet | CUSTOMER | Safe | 200 | `WALLET_NOT_FOUND` |
+| 18 | GET | `/api/v1/wallet/balance` | `WalletController#balance` (`getWalletBalance`) | wallet | CUSTOMER | Safe | 200 | `WALLET_NOT_FOUND` |
+| 19 | GET | `/api/v1/wallet/status` | `WalletController#status` (`getWalletStatus`) | wallet | CUSTOMER | Safe | 200 | `WALLET_NOT_FOUND` |
+| 20 | GET | `/api/v1/wallet/limits` | `WalletController#limits` (`getWalletLimits`) | wallet | CUSTOMER | Safe | 200 | `WALLET_NOT_FOUND` |
+| 21 | POST | `/api/v1/wallet/freeze` | `WalletController#freeze` (`freezeWallet`) | wallet | CUSTOMER | Repeat-safe | 200 | `WALLET_NOT_FOUND` |
+| 22 | POST | `/api/v1/wallet/deposits` | `WalletController#deposit` (`createDeposit`) | wallet | CUSTOMER | Key | 201 | `VALIDATION_ERROR`, `INVALID_AMOUNT`, `CURRENCY_MISMATCH`, `KYC_REQUIRED`, `IDEMPOTENCY_KEY_REUSED`, `WALLET_FROZEN`, `SINGLE_LIMIT_EXCEEDED`, `DAILY_LIMIT_EXCEEDED` |
+| 23 | POST | `/api/v1/wallet/withdrawals` | `WalletController#withdraw` (`createWithdrawal`) | wallet | CUSTOMER | Key | 201 | as #22, plus `INSUFFICIENT_BALANCE` |
+| 24 | GET | `/api/v1/wallets/lookup` | `WalletLookupController#lookup` (`lookupWallet`) | wallet | CUSTOMER | Safe (counted and audited) | 200 | `VALIDATION_ERROR`, `KYC_REQUIRED`, `WALLET_FROZEN`, `NOT_FOUND`, `RATE_LIMITED` (PostgreSQL window) |
+| 25 | POST | `/api/v1/transfers` | `TransferController#create` (`createTransfer`) | transfer | CUSTOMER | Key | 201 | `VALIDATION_ERROR`, `INVALID_AMOUNT`, `CURRENCY_MISMATCH`, `KYC_REQUIRED`, `RATE_LIMITED` (lookup window), `NOT_FOUND`, `SELF_TRANSFER`, `IDEMPOTENCY_KEY_REUSED`, `WALLET_FROZEN`, `SINGLE_LIMIT_EXCEEDED`, `DAILY_LIMIT_EXCEEDED`, `INSUFFICIENT_BALANCE`, `RISK_BLOCKED`, `SYSTEM_ERROR` (risk evaluation) |
+| 26 | GET | `/api/v1/transfers` | `TransferController#list` (`listTransfers`) | transfer | CUSTOMER | Safe | 200 | `VALIDATION_ERROR` |
+| 27 | GET | `/api/v1/transfers/{id}` | `TransferController#get` (`getTransfer`) | transfer | CUSTOMER (party) | Safe | 200 | `NOT_FOUND` |
+| 28 | GET | `/api/v1/transfers/{id}/status` | `TransferController#status` (`getTransferStatus`) | transfer | CUSTOMER (party) | Safe | 200 | `NOT_FOUND` |
+| 29 | POST | `/api/v1/transfers/{id}/cancel` | `TransferController#cancel` (`cancelTransfer`) | transfer | CUSTOMER (sender) | No | 200 | `NOT_FOUND`, `INVALID_TRANSFER_STATE` |
+| 30 | GET | `/api/v1/transactions` | `TransactionController#list` (`listTransactions`) | transaction | CUSTOMER | Safe | 200 | `VALIDATION_ERROR` |
+| 31 | POST | `/api/v1/admin/customers/{customerId}/freeze` | `CustomerWalletController#freeze` (`freezeCustomerWallet`) | admin | ADMIN | Repeat-safe | 200 | `VALIDATION_ERROR`, `NOT_FOUND` |
+| 32 | POST | `/api/v1/admin/customers/{customerId}/unfreeze` | `CustomerWalletController#unfreeze` (`unfreezeCustomerWallet`) | admin | ADMIN | Repeat-safe | 200 | `VALIDATION_ERROR`, `NOT_FOUND` |
+| 33 | GET | `/api/v1/admin/kyc/applications` | `KycReviewController#list` (`listKycApplicationsForReview`) | admin | COMPLIANCE_OFFICER | Safe | 200 | `VALIDATION_ERROR` |
+| 34 | GET | `/api/v1/admin/kyc/applications/{id}` | `KycReviewController#get` (`getKycApplicationForReview`) | admin | COMPLIANCE_OFFICER | Safe | 200 | `NOT_FOUND` |
+| 35 | POST | `/api/v1/admin/kyc/applications/{id}/approve` | `KycReviewController#approve` (`approveKycApplication`) | admin | COMPLIANCE_OFFICER | No | 200 | `FORBIDDEN` (own application), `NOT_FOUND`, `INVALID_KYC_STATE` |
+| 36 | POST | `/api/v1/admin/kyc/applications/{id}/reject` | `KycReviewController#reject` (`rejectKycApplication`) | admin | COMPLIANCE_OFFICER | No | 200 | `VALIDATION_ERROR`, `FORBIDDEN`, `NOT_FOUND`, `INVALID_KYC_STATE` |
+| 37 | GET | `/api/v1/admin/transfer-reviews` | `TransferReviewController#queue` (`listTransferReviews`) | admin | COMPLIANCE_OFFICER | Safe | 200 | `VALIDATION_ERROR` |
+| 38 | GET | `/api/v1/admin/transfer-reviews/{transferId}` | `TransferReviewController#get` (`getTransferReview`) | admin | COMPLIANCE_OFFICER | Safe | 200 | `NOT_FOUND` |
+| 39 | POST | `/api/v1/admin/transfer-reviews/{transferId}/approve` | `TransferReviewController#approve` (`approveTransferReview`) | admin | COMPLIANCE_OFFICER | No | 200 | `FORBIDDEN` (party), `NOT_FOUND`, `INVALID_TRANSFER_STATE` |
+| 40 | POST | `/api/v1/admin/transfer-reviews/{transferId}/reject` | `TransferReviewController#reject` (`rejectTransferReview`) | admin | COMPLIANCE_OFFICER | No | 200 | `VALIDATION_ERROR`, `FORBIDDEN`, `NOT_FOUND`, `INVALID_TRANSFER_STATE` |
+| 41 | POST | `/api/v1/admin/customers/search` | `CustomerSearchController#searchCustomer` (`searchCustomer`) | admin | ADMIN | Read-only, but each call is counted and audited | 200 | `VALIDATION_ERROR` (counted), `NOT_FOUND`, `RATE_LIMITED` (PostgreSQL window) |
+| 42 | GET | `/api/v1/admin/customers/{customerId}/wallet` | `CustomerSearchController#getCustomerWalletSummary` (`getCustomerWalletSummary`) | admin | ADMIN | Safe (audited) | 200 | `NOT_FOUND` |
+| 43 | GET | `/api/v1/admin/investigations` | `InvestigationController#list` (`listInvestigations`) | admin | COMPLIANCE_OFFICER | Safe | 200 | `VALIDATION_ERROR` |
+| 44 | GET | `/api/v1/admin/investigations/{investigationId}` | `InvestigationController#get` (`getInvestigation`) | admin | COMPLIANCE_OFFICER | Safe | 200 | `NOT_FOUND` |
+| 45 | POST | `/api/v1/admin/investigations/{investigationId}/close` | `InvestigationController#close` (`closeInvestigation`) | admin | COMPLIANCE_OFFICER | No (a repeat is `409`, nothing changes) | 200 | `VALIDATION_ERROR`, `NOT_FOUND`, `INVALID_INVESTIGATION_STATE` |
+| 46 | GET | `/api/v1/admin/audit-logs` | `AuditLogController#list` (`listAuditLogs`) | admin | ADMIN, COMPLIANCE_OFFICER | Safe (audited) | 200 | `VALIDATION_ERROR`, `FORBIDDEN` (a token with both staff roles) |
+
+Status: IMPLEMENTED. All 46 operationIds match `openapi/openapi.json`. Operations 18, 19 and 28 are never called by the SPA: `frontend/src/api` names them only in the generated `schema.d.ts` ([06 §8](06-ui-ux-and-form-design-specification.md#8-api-to-ui-mapping)). Operations 41–46 are used by `frontend/src/api/admin.ts:210-241`, `investigations.ts` and `auditLogs.ts`.
 
 ## 3. Shared response schemas
 
@@ -279,6 +318,39 @@ Each `history` item:
 | reason | string, nullable | staff text |
 | systemReason | string, nullable | `SENDER_WALLET_FROZEN`, `SENDER_WALLET_CLOSED`, `RECIPIENT_WALLET_FROZEN`, `RECIPIENT_WALLET_CLOSED`, `REVIEW_DEADLINE_PASSED` |
 | recordedAt | date-time | |
+
+**`CustomerSummaryResponse`** (operations 41 and 42; ADMIN only). Masked: never a balance, phone number, date of birth, full name or full wallet number (`CustomerSummaryResponse:8-34`):
+
+| Field | Type | Nullable | Notes |
+| --- | --- | --- | --- |
+| customerId | uuid | no | |
+| maskedEmail | string | no | first character, `***`, `@` and the domain |
+| maskedLegalName | string | yes | `First L.`; `null` before KYC approval copies the legal name |
+| accountStatus | string | no | `ACTIVE`, `FROZEN` or `SUSPENDED` (the account, not the wallet; a `PENDING_VERIFICATION` account is never returned) |
+| kycStatus | string | no | `NONE`, `DRAFT`, `PENDING_REVIEW`, `APPROVED`, `REJECTED`: the active application, else the latest rejected one (`CustomerSummaries#find:40-53`; `KycApplicationRepository:113`) |
+| wallet | object | yes | `{maskedWalletNumber, status, tier, createdAt}`; `null` without a wallet |
+
+`wallet` fields: `maskedWalletNumber` string (`*******` plus the last 4 digits); `status` string (`ACTIVE`, `FROZEN`, `CLOSED`); `tier` string (`BASIC`, `VERIFIED`); `createdAt` date-time. None is nullable.
+
+**`InvestigationDetailResponse`** (operations 44 and 45; staff only). It has no recipient and no wallet numbers (`InvestigationDetailResponse:10-77`):
+
+| Object.field | Type | Nullable | Notes |
+| --- | --- | --- | --- |
+| investigation.id | uuid | no | |
+| investigation.status | string | no | `OPEN`, `CLOSED` |
+| investigation.openedAt | date-time | no | |
+| investigation.closedAt | date-time | yes | set by the database on close |
+| investigation.closedBy | uuid | yes | the closing officer |
+| investigation.outcome | string | yes | the officer's text, staff only, NFC and stripped |
+| assessment.assessmentId, assessment.transferId | uuid | no | `transferId` is set even when the transfer row is missing |
+| assessment.score | int | no | 0–100 |
+| assessment.decision | string | no | `BLOCK` |
+| assessment.assessedAt | date-time | no | |
+| assessment.amount | number | no | scale 2 (`InvestigationService:128`) |
+| assessment.currency | string | no | `THB` |
+| assessment.rules[] | array | no | `{code, weight}`, ordered `weight DESC, rule_code` (`RiskAssessmentRepository:159`); codes `TRANSFER_AMOUNT`, `TRANSFER_FREQUENCY`, `NEW_RECIPIENT`, `NEW_SENDER_WALLET` |
+| transfer | object | yes | `{transferId, reference, status}`; `null` for an orphan assessment (MVP-ADR-24 Q4) |
+| sender | object | no | `{customerId, firstName, lastName}`: the full legal name |
 
 ## 4. Endpoints by module
 
@@ -545,7 +617,7 @@ Status: IMPLEMENTED.
 | createdAt | date-time | no | |
 
 ```json
-{ "walletNumber": "00000000001", "status": "ACTIVE", "tier": "BASIC", "availableBalance": 1500.00, "reservedBalance": 0.00, "currency": "THB", "createdAt": "2026-11-27T03:30:00Z" }
+{ "walletNumber": "12345678903", "status": "ACTIVE", "tier": "BASIC", "availableBalance": 1500.00, "reservedBalance": 0.00, "currency": "THB", "createdAt": "2026-11-27T03:30:00Z" }
 ```
 
 #### 4.3.2 `GET /api/v1/wallet/balance` (`getWalletBalance`) and 4.3.3 `GET /api/v1/wallet/status` (`getWalletStatus`)
@@ -615,7 +687,7 @@ Headers: `Authorization` and `Idempotency-Key` (required). Counts toward the mon
 { "amount": 1500.00, "currency": "THB", "reference": "Top up 1" }
 ```
 ```json
-{ "id": "3f2c9a4e-0000-4000-8000-000000000020", "walletNumber": "00000000001", "amount": 1500.00, "status": "COMPLETED", "reference": "DEP-3F2C9A4E000040008000000000000001", "ledgerStatus": "POSTED" }
+{ "id": "3f2c9a4e-0000-4000-8000-000000000020", "walletNumber": "12345678903", "amount": 1500.00, "status": "COMPLETED", "reference": "DEP-3F2C9A4E000040008000000000000001", "ledgerStatus": "POSTED" }
 ```
 
 #### 4.3.7 `POST /api/v1/wallet/withdrawals` (`createWithdrawal`)
@@ -631,7 +703,7 @@ Headers: `Authorization` and `Idempotency-Key` (required). Counts toward the mon
 { "amount": 200.00, "currency": "THB" }
 ```
 ```json
-{ "id": "3f2c9a4e-0000-4000-8000-000000000021", "walletNumber": "00000000001", "amount": 200.00, "status": "COMPLETED", "reference": "WDR-3F2C9A4E000040008000000000000002", "ledgerStatus": "POSTED" }
+{ "id": "3f2c9a4e-0000-4000-8000-000000000021", "walletNumber": "12345678903", "amount": 200.00, "status": "COMPLETED", "reference": "WDR-3F2C9A4E000040008000000000000002", "ledgerStatus": "POSTED" }
 ```
 
 #### 4.3.8 `GET /api/v1/wallets/lookup?walletNumber=` (`lookupWallet`)
@@ -648,7 +720,7 @@ The wallet number travels in the query string only. Its format is checked in the
 | 200 | — | `{maskedName, maskedWalletNumber}` | yes (SUCCESS, internal id only) |
 
 ```json
-{ "maskedName": "Test C.", "maskedWalletNumber": "*******0001" }
+{ "maskedName": "Other C.", "maskedWalletNumber": "*******2103" }
 ```
 
 ### 4.4 Transfer module (`TransferController`)
@@ -692,10 +764,10 @@ Unknown fields such as `receiverCustomerId` or `beneficiaryId` are ignored.
 **Side effects:** emails `TRANSFER_SENT` and `TRANSFER_RECEIVED` for `COMPLETED`; `TRANSFER_HELD` to the sender for `PENDING_REVIEW`.
 
 ```json
-{ "receiverWalletNumber": "00000000001", "amount": 1500.00, "currency": "THB", "description": "Dinner" }
+{ "receiverWalletNumber": "98765432103", "amount": 1500.00, "currency": "THB", "description": "Dinner" }
 ```
 ```json
-{ "id": "3f2c9a4e-0000-4000-8000-000000000030", "reference": "TRF-3F2C9A4E000040008000000000000003", "status": "COMPLETED", "direction": "SENT", "amount": 1500.00, "currency": "THB", "counterparty": { "maskedName": "Test C.", "maskedWalletNumber": "*******0001" }, "rejectionReason": null, "reviewExpiresAt": null, "createdAt": "2026-11-27T04:00:00Z", "ledgerStatus": "POSTED" }
+{ "id": "3f2c9a4e-0000-4000-8000-000000000030", "reference": "TRF-3F2C9A4E000040008000000000000003", "status": "COMPLETED", "direction": "SENT", "amount": 1500.00, "currency": "THB", "counterparty": { "maskedName": "Other C.", "maskedWalletNumber": "*******2103" }, "rejectionReason": null, "reviewExpiresAt": null, "createdAt": "2026-11-27T04:00:00Z", "ledgerStatus": "POSTED" }
 ```
 
 #### 4.4.2 `GET /api/v1/transfers` (`listTransfers`)
@@ -706,10 +778,10 @@ Unknown fields such as `receiverCustomerId` or `beneficiaryId` are ignored.
 | Response | `200 PageResponse<TransferResponse>` |
 | Order | Newest first (`created_at DESC, id DESC`) |
 | Visibility | The sender sees every status; the receiver sees `COMPLETED` only |
-| Errors | `400` (`page: must be at least 0`, `size: must be between 1 and 100`) |
+| Errors | `400 VALIDATION_ERROR`: `page: invalid value` or `size: invalid value` (out of range or not an integer; `GlobalExceptionHandler:103-117`) |
 
 ```json
-{ "items": [ { "id": "3f2c9a4e-0000-4000-8000-000000000030", "reference": "TRF-3F2C9A4E000040008000000000000003", "status": "COMPLETED", "direction": "SENT", "amount": 1500.00, "currency": "THB", "counterparty": { "maskedName": "Test C.", "maskedWalletNumber": "*******0001" }, "rejectionReason": null, "reviewExpiresAt": null, "createdAt": "2026-11-27T04:00:00Z", "ledgerStatus": "POSTED" } ], "page": { "page": 0, "size": 20, "totalElements": 1, "totalPages": 1 } }
+{ "items": [ { "id": "3f2c9a4e-0000-4000-8000-000000000030", "reference": "TRF-3F2C9A4E000040008000000000000003", "status": "COMPLETED", "direction": "SENT", "amount": 1500.00, "currency": "THB", "counterparty": { "maskedName": "Other C.", "maskedWalletNumber": "*******2103" }, "rejectionReason": null, "reviewExpiresAt": null, "createdAt": "2026-11-27T04:00:00Z", "ledgerStatus": "POSTED" } ], "page": { "page": 0, "size": 20, "totalElements": 1, "totalPages": 1 } }
 ```
 
 #### 4.4.3 `GET /api/v1/transfers/{id}` (`getTransfer`) and 4.4.4 `GET /api/v1/transfers/{id}/status` (`getTransferStatus`)
@@ -735,7 +807,7 @@ Unknown fields such as `receiverCustomerId` or `beneficiaryId` are ignored.
 | 409 | `INVALID_TRANSFER_STATE` | The transfer is not `PENDING_REVIEW`, or the deadline has passed. In the second case the expiry is committed first |
 
 ```json
-{ "id": "3f2c9a4e-0000-4000-8000-000000000031", "reference": "TRF-3F2C9A4E000040008000000000000004", "status": "CANCELLED", "direction": "SENT", "amount": 45000.00, "currency": "THB", "counterparty": { "maskedName": "Test C.", "maskedWalletNumber": "*******0001" }, "rejectionReason": null, "reviewExpiresAt": null, "createdAt": "2026-11-27T04:10:00Z", "ledgerStatus": null }
+{ "id": "3f2c9a4e-0000-4000-8000-000000000031", "reference": "TRF-3F2C9A4E000040008000000000000004", "status": "CANCELLED", "direction": "SENT", "amount": 45000.00, "currency": "THB", "counterparty": { "maskedName": "Other C.", "maskedWalletNumber": "*******2103" }, "rejectionReason": null, "reviewExpiresAt": null, "createdAt": "2026-11-27T04:10:00Z", "ledgerStatus": null }
 ```
 
 ### 4.5 Transaction module (`TransactionController`)
@@ -764,13 +836,13 @@ Unknown fields such as `receiverCustomerId` or `beneficiaryId` are ignored.
 
 ### 4.6 Admin module (`admin/web/*`)
 
-The staff identity is the JWT `sub`. A wrong role is refused before the body is read, and `@PreAuthorize` checks again. No staff action uses an `Idempotency-Key`. Status: IMPLEMENTED.
+The staff identity is the JWT `sub`. A wrong role is refused before the body is read (path rules in §1.2), and `@PreAuthorize` checks again. Roles by group: `ADMIN` for `/admin/customers/**` (§4.6.1–4.6.2, §4.6.11–4.6.12); `COMPLIANCE_OFFICER` for KYC, transfer reviews and investigations (§4.6.3–4.6.10, §4.6.13–4.6.15); both roles for the audit log (§4.6.16). No staff action uses an `Idempotency-Key`, and none counts toward the money rate limit; all count toward the per-user limit. Status: IMPLEMENTED.
 
 #### 4.6.1 `POST /api/v1/admin/customers/{customerId}/freeze` and 4.6.2 `…/unfreeze`
 
 | Item | Value |
 | --- | --- |
-| Role | `ADMIN` |
+| Role | `ADMIN`. Since PR 12 the SPA finds the `customerId` with §4.6.11 and reads the status again with §4.6.12; these two endpoints themselves did not change (`CustomerSearchController:29-30`) |
 | Path | `customerId` (UUID) |
 | Request | `reason`: `@NotBlank @Size(max=500)`, no Cc/Cs/Cf, must contain a letter or digit. Audited; never shown to the customer |
 | Response | `200 {status}`. A repeat changes nothing and writes no audit or outbox row |
@@ -866,7 +938,7 @@ Returns `200 KycReviewDetailResponse`. A `DRAFT` gets the same `404` as a missin
 Returns `200 TransferReviewDetailResponse`. A transfer that is missing, or that was never held, gets the same `404`.
 
 ```json
-{ "transferId": "3f2c9a4e-0000-4000-8000-000000000031", "reference": "TRF-3F2C9A4E000040008000000000000004", "status": "PENDING_REVIEW", "amount": 45000.00, "currency": "THB", "createdAt": "2026-11-27T04:10:00Z", "heldAt": "2026-11-27T04:10:00Z", "reviewExpiresAt": "2026-11-28T04:10:00Z", "decidedAt": null, "rejectionReasonCategory": null, "ledgerStatus": null, "risk": { "score": 75, "decision": "MANUAL_REVIEW", "assessedAt": "2026-11-27T04:10:00Z", "rules": [ { "code": "TRANSFER_AMOUNT", "weight": 30 }, { "code": "NEW_RECIPIENT", "weight": 15 } ] }, "sender": { "customerId": "3f2c9a4e-0000-4000-8000-000000000001", "firstName": "Test", "lastName": "Customer", "maskedWalletNumber": "*******0001" }, "recipient": { "customerId": "3f2c9a4e-0000-4000-8000-000000000002", "firstName": "Other", "lastName": "Customer", "maskedWalletNumber": "*******0002" }, "history": [] }
+{ "transferId": "3f2c9a4e-0000-4000-8000-000000000031", "reference": "TRF-3F2C9A4E000040008000000000000004", "status": "PENDING_REVIEW", "amount": 45000.00, "currency": "THB", "createdAt": "2026-11-27T04:10:00Z", "heldAt": "2026-11-27T04:10:00Z", "reviewExpiresAt": "2026-11-28T04:10:00Z", "decidedAt": null, "rejectionReasonCategory": null, "ledgerStatus": null, "risk": { "score": 75, "decision": "MANUAL_REVIEW", "assessedAt": "2026-11-27T04:10:00Z", "rules": [ { "code": "TRANSFER_AMOUNT", "weight": 30 }, { "code": "TRANSFER_FREQUENCY", "weight": 25 }, { "code": "NEW_SENDER_WALLET", "weight": 20 } ] }, "sender": { "customerId": "3f2c9a4e-0000-4000-8000-000000000001", "firstName": "Test", "lastName": "Customer", "maskedWalletNumber": "*******8903" }, "recipient": { "customerId": "3f2c9a4e-0000-4000-8000-000000000002", "firstName": "Other", "lastName": "Customer", "maskedWalletNumber": "*******2103" }, "history": [] }
 ```
 
 #### 4.6.9 `POST /api/v1/admin/transfer-reviews/{transferId}/approve` (`approveTransferReview`)
@@ -902,30 +974,216 @@ Returns `200 TransferReviewDetailResponse`. A transfer that is missing, or that 
 { "reason": "Recipient pattern matches a known scam" }
 ```
 
+#### 4.6.11 `POST /api/v1/admin/customers/search` (`searchCustomer`)
+
+Finds one customer by an exact email or wallet number (MVP-ADR-29). Status: IMPLEMENTED (`CustomerSearchController:45-72`; `CustomerSearchService:116-178`).
+
+| Item | Value |
+| --- | --- |
+| Role | `ADMIN`. `COMPLIANCE_OFFICER` and `CUSTOMER` get `403`; anonymous callers get the identical `401` |
+| Headers | `Authorization`, `Content-Type: application/json`. No `Idempotency-Key`. The search term travels only in the body, never in a URL or access log |
+| Body handling | `@RequestBody`, required, **without** Bean Validation: the service validates after counting. A malformed or missing body gets `400` `Malformed request body` from the framework and is not counted |
+| Transaction | One `TransactionTemplate`: D14 timeouts, then a per-admin advisory lock, then the window count, the attempt insert, validation, the lookup and the audit row. The outcome becomes a response or an exception only after commit, so the attempt and the audit row are kept whatever the answer |
+| Rate limit | `app.admin.customer-search.limit` (10) per `window` (1 m), sliding, PostgreSQL (§1.7). Over the limit: `429` with `Retry-After` = seconds until the oldest attempt leaves the window; neither counted nor audited |
+
+| Request field | Type | Required | Validation (service) | Notes |
+| --- | --- | --- | --- | --- |
+| email | string or null | exactly one of the two | well-formed (`@Email`), at most 254 characters, no `Cc`/`Cs`, checked after `strip()` (`CustomerSearchService.EmailField:308`, `Query.of:281-294`) | matched in canonical form, case-insensitively |
+| walletNumber | string or null | exactly one of the two | 11 ASCII digits, taken as sent (`WalletDirectory.hasValidNumberFormat`) | a wrong check digit is a `404` without a wallet query; a wallet in any status is found |
+
+A `null` or blank field counts as absent.
+
+| Status | Code | When | Counted / audited |
+| --- | --- | --- | --- |
+| 200 | — | `CustomerSummaryResponse` (§3) | yes / `CUSTOMER_SEARCH`, `SUCCESS`, `{by, outcome: FOUND}`, resource id = customer id |
+| 400 | `VALIDATION_ERROR` | `email, walletNumber: exactly one of them is required`; `email: must be a well-formed email address`; `walletNumber: must be 11 digits` (`CustomerSearchService:79-81`) | yes / `FAILURE`, `{by: NONE\|BOTH\|EMAIL\|WALLET_NUMBER, outcome: INVALID}` |
+| 400 | `VALIDATION_ERROR` | `Malformed request body` | no / no |
+| 404 | `NOT_FOUND` | unknown email or number, wrong check digit, a staff account, a `PENDING_VERIFICATION` account, or no profile contact; identical in every case | yes / `FAILURE`, `{by, outcome: NOT_FOUND}` |
+| 429 | `RATE_LIMITED` | over the search window, or the 300/min per-user limit | no / no |
+
+The audit row never holds the email or the wallet number, and neither is logged (`CustomerSearchService:55-71, 237-260`; the request `toString` is `CustomerSearchRequest[]`).
+
+```json
+{ "email": "customer@example.test" }
+```
+```json
+{ "walletNumber": "12345678903" }
+```
+```json
+{ "customerId": "3f2c9a4e-0000-4000-8000-000000000001", "maskedEmail": "c***@example.test", "maskedLegalName": "Test C.", "accountStatus": "ACTIVE", "kycStatus": "APPROVED", "wallet": { "maskedWalletNumber": "*******8903", "status": "ACTIVE", "tier": "BASIC", "createdAt": "2026-11-27T03:30:00Z" } }
+```
+Before KYC approval: `"maskedLegalName": null`, `"kycStatus": "PENDING_REVIEW"` (for example), `"wallet": null`.
+```json
+{ "success": false, "errorCode": "VALIDATION_ERROR", "message": "email, walletNumber: exactly one of them is required", "correlationId": "3f2c9a4e-0000-4000-8000-0000000000c1", "timestamp": "2026-12-22T03:00:00Z" }
+```
+
+#### 4.6.12 `GET /api/v1/admin/customers/{customerId}/wallet` (`getCustomerWalletSummary`)
+
+Returns the summary of §4.6.11 by id, for reading the wallet status again after a freeze or unfreeze. Status: IMPLEMENTED (`CustomerSearchController:74-89`; `CustomerSearchService#walletRead:139-152`).
+
+| Item | Value |
+| --- | --- |
+| Role | `ADMIN` |
+| Path | `customerId` (UUID; anything else is `400` `customerId: invalid value`) |
+| Response | `200 CustomerSummaryResponse`. `wallet.status` shows the wallet; `accountStatus` shows the account, which a wallet freeze does not change (INFERRED from `CustomerSearchService#summary:214-235`) |
+| Errors | The identical `404` for an unknown id, a staff account or a `PENDING_VERIFICATION` account |
+| Rate limit | Not counted by the search window; per-user limit only |
+| Audit | `CUSTOMER_WALLET_READ`, `{by: CUSTOMER_ID, outcome: FOUND\|NOT_FOUND}`, `SUCCESS` or `FAILURE`, in one transaction with the read |
+
+```json
+{ "customerId": "3f2c9a4e-0000-4000-8000-000000000001", "maskedEmail": "c***@example.test", "maskedLegalName": "Test C.", "accountStatus": "ACTIVE", "kycStatus": "APPROVED", "wallet": { "maskedWalletNumber": "*******8903", "status": "FROZEN", "tier": "BASIC", "createdAt": "2026-11-27T03:30:00Z" } }
+```
+
+#### 4.6.13 `GET /api/v1/admin/investigations` (`listInvestigations`)
+
+| Item | Value |
+| --- | --- |
+| Role | `COMPLIANCE_OFFICER` |
+| Query | `status`: optional. Absent lists every investigation; otherwise exactly `OPEN` or `CLOSED`, case-sensitive. Anything else is `400` `status: must be OPEN or CLOSED`. Also `page` and `size` (§1.8) |
+| Order | `opened_at DESC, id` (`InvestigationRepository:100`) |
+| Consistency | The count and the page are read in one read-only `REPEATABLE READ` transaction, so `totalElements` matches the items (`InvestigationService:82-101`) |
+
+| Item field | Type | Nullable | Notes |
+| --- | --- | --- | --- |
+| investigationId | uuid | no | |
+| status | string | no | `OPEN`, `CLOSED` |
+| openedAt | date-time | no | |
+| closedAt | date-time | yes | `null` while `OPEN` |
+| score | int | no | 0–100 |
+| amount | number | no | scale 2 |
+| currency | string | no | |
+
+```json
+{ "items": [ { "investigationId": "3f2c9a4e-0000-4000-8000-000000000050", "status": "OPEN", "openedAt": "2026-12-21T02:00:00Z", "closedAt": null, "score": 90, "amount": 45000.00, "currency": "THB" } ], "page": { "page": 0, "size": 20, "totalElements": 1, "totalPages": 1 } }
+```
+
+#### 4.6.14 `GET /api/v1/admin/investigations/{investigationId}` (`getInvestigation`)
+
+Returns `200 InvestigationDetailResponse` (§3); an unknown id gets the generic `404`. The risk data is read in one read-only `REPEATABLE READ` transaction. The transfer (`TransferReferences#find`) and the sender's legal name (`CustomerLegalNames#of`) are read afterwards, outside that transaction, so a detail can be slightly behind a close that commits in between (`InvestigationReviewService:22-27, 89-122`). Status: IMPLEMENTED.
+
+```json
+{ "investigation": { "id": "3f2c9a4e-0000-4000-8000-000000000050", "status": "OPEN", "openedAt": "2026-12-21T02:00:00Z", "closedAt": null, "closedBy": null, "outcome": null }, "assessment": { "assessmentId": "3f2c9a4e-0000-4000-8000-000000000051", "transferId": "3f2c9a4e-0000-4000-8000-000000000032", "score": 90, "decision": "BLOCK", "assessedAt": "2026-12-21T02:00:00Z", "amount": 45000.00, "currency": "THB", "rules": [ { "code": "TRANSFER_FREQUENCY", "weight": 35 }, { "code": "TRANSFER_AMOUNT", "weight": 30 }, { "code": "NEW_RECIPIENT", "weight": 15 }, { "code": "NEW_SENDER_WALLET", "weight": 10 } ] }, "transfer": { "transferId": "3f2c9a4e-0000-4000-8000-000000000032", "reference": "TRF-3F2C9A4E000040008000000000000005", "status": "BLOCKED" }, "sender": { "customerId": "3f2c9a4e-0000-4000-8000-000000000001", "firstName": "Test", "lastName": "Customer" } }
+```
+The weights follow the defaults (8 or more transfers in 10 minutes +35, above 40,000.00 +30, new recipient +15, wallet younger than 7 days +10), totalling 90, which is the `BLOCK` threshold (`application.yaml:257-299`).
+
+#### 4.6.15 `POST /api/v1/admin/investigations/{investigationId}/close` (`closeInvestigation`)
+
+| Item | Value |
+| --- | --- |
+| Role | `COMPLIANCE_OFFICER`; any officer may close |
+| Request | `{outcome}`. The body is required (a missing or malformed body is `400` `Malformed request body`). There is no Bean Validation: the service checks `outcome` with `TextRules.requireReason("outcome", …, 500)`: NFC-normalised and stripped, not blank, no control or format characters, at most 500 code points, and at least one letter or digit |
+| Check order | The outcome first, so an invalid outcome is `400` even for an unknown id or a closed investigation. Then a conditional `UPDATE … WHERE status = 'OPEN'` (the database sets `closed_at`). If no row changed, a re-read gives `409` if the investigation exists, else `404` (`InvestigationService:133-164`) |
+| Response | `200 InvestigationDetailResponse` read after the commit, with `status: CLOSED`, `closedAt`, `closedBy` = the officer, and `outcome` |
+| Audit | One `INVESTIGATION_CLOSE` row (actor = the officer) in the same transaction, without the outcome text. A refused close writes none |
+| Concurrency | Of two concurrent closes, the second waits for the row lock, finds `CLOSED` and gets `409` |
+| Idempotency | No key. A repeat is `409` and changes nothing |
+
+| Status | Code | When |
+| --- | --- | --- |
+| 400 | `VALIDATION_ERROR` | `outcome: must not be blank`, `…: must not contain control or format characters`, `…: must have at most 500 characters`, `…: must contain a letter or a digit` (`TextRules:54-76`) |
+| 404 | `NOT_FOUND` | unknown id |
+| 409 | `INVALID_INVESTIGATION_STATE` (`The investigation is no longer OPEN`) | already `CLOSED` |
+
+```json
+{ "outcome": "Reviewed the transfer pattern; no further action" }
+```
+```json
+{ "investigation": { "id": "3f2c9a4e-0000-4000-8000-000000000050", "status": "CLOSED", "openedAt": "2026-12-21T02:00:00Z", "closedAt": "2026-12-22T03:00:00Z", "closedBy": "3f2c9a4e-0000-4000-8000-000000000091", "outcome": "Reviewed the transfer pattern; no further action" }, "assessment": { "assessmentId": "3f2c9a4e-0000-4000-8000-000000000051", "transferId": "3f2c9a4e-0000-4000-8000-000000000032", "score": 90, "decision": "BLOCK", "assessedAt": "2026-12-21T02:00:00Z", "amount": 45000.00, "currency": "THB", "rules": [ { "code": "TRANSFER_FREQUENCY", "weight": 35 }, { "code": "TRANSFER_AMOUNT", "weight": 30 }, { "code": "NEW_RECIPIENT", "weight": 15 }, { "code": "NEW_SENDER_WALLET", "weight": 10 } ] }, "transfer": { "transferId": "3f2c9a4e-0000-4000-8000-000000000032", "reference": "TRF-3F2C9A4E000040008000000000000005", "status": "BLOCKED" }, "sender": { "customerId": "3f2c9a4e-0000-4000-8000-000000000001", "firstName": "Test", "lastName": "Customer" } }
+```
+```json
+{ "success": false, "errorCode": "INVALID_INVESTIGATION_STATE", "message": "The investigation is no longer OPEN", "correlationId": "3f2c9a4e-0000-4000-8000-0000000000c3", "timestamp": "2026-12-22T03:01:00Z" }
+```
+
+#### 4.6.16 `GET /api/v1/admin/audit-logs` (`listAuditLogs`)
+
+Read-only access to the audit log of the caller's category (MVP-ADR-28). Status: IMPLEMENTED (`AuditLogController:56-131`; `AuditLogReadService:98-198`; `AuditCategory:10-52`).
+
+| Item | Value |
+| --- | --- |
+| Roles | `ADMIN` or `COMPLIANCE_OFFICER`. The category comes from the token: `ADMIN` reads the account, session, access, wallet-status, email-failure, search and audit-read actions; `COMPLIANCE_OFFICER` reads the KYC, profile, wallet-opening, risk, money, lookup and investigation actions (the full lists are in `AuditCategory`). A token with both roles is refused with `403` (`AuditLogController:117-131`); MVP-ADR-12 makes that unreachable (INFERRED) |
+| Methods | `GET` only. `POST`/`PUT`/`DELETE` are `405` for staff and `403` for a customer (§1.1) |
+| Transaction | One `REPEATABLE READ` transaction: count, page, then one `AUDIT_LOG_READ` row (resource `AUDIT_LOG`, `STAFF`, `SUCCESS`, the filters applied, plus `page` and `size`, as `newValue`). The row is written after the query, so a read never lists itself. A `400` writes none; a `403` writes the throttled `ACCESS_DENIED` row |
+| Page past the end | Empty `items` and no page query; the read is still audited (`AuditLogReadService:128-138`) |
+
+| Query parameter | Required | Rule | Message on failure |
+| --- | --- | --- | --- |
+| from | yes | ISO-8601 with an offset (`Z` or `±hh:mm`, sent as `%2B` in a URL), year 1–9999; inclusive | `from: parameter is required`; `from: must be an ISO-8601 timestamp with an offset` |
+| to | no | same format; exclusive; defaults to the server's current time | `to: must be an ISO-8601 timestamp with an offset` |
+| (range) | — | `from` ≤ `to`; `to − from` at most 31 × 24 h exactly | `from: must not be after to`; `from: must be at most 31 days before to` |
+| action | no | must be in the caller's category | `action: must be an action of the caller's category` |
+| resource | no | `[A-Z_]{1,60}` | `resource: must be 1 to 60 characters A-Z or _` |
+| resourceId, actorId | no | canonical 8-4-4-4-12 UUID | `resourceId: must be a UUID`, `actorId: must be a UUID` |
+| result | no | `SUCCESS`, `FAILURE` or `DENIED` | `result: must be SUCCESS, FAILURE or DENIED` |
+| page, size | no | §1.8 | `page: invalid value`, `size: invalid value` |
+
+Validation order: `from` is checked by the framework, then `page`/`size` by the controller constraints, then the service checks in the order of the table (`AuditLogReadService:142-174`). All filters are exact matches inside the category.
+
+| Item field | Type | Nullable | Notes |
+| --- | --- | --- | --- |
+| id | int64 | no | |
+| occurredAt | date-time | no | |
+| actorType | string | no | `CUSTOMER`, `STAFF`, `SYSTEM`, `ANONYMOUS` |
+| actorId | uuid | yes | `null` for anonymous and system rows |
+| action | string | no | |
+| resource | string | no | |
+| resourceId | string | yes | only a UUID, or the email kind on `EMAIL` rows; other identifiers (such as the keyed email hashes) are withheld as `null` |
+| result | string | no | `SUCCESS`, `FAILURE`, `DENIED` |
+| correlationId | string | yes | |
+
+Never returned: client IP, device, old or new values (`AuditLogResponse:8-11`).
+
+`GET /api/v1/admin/audit-logs?from=2026-12-21T00:00:00%2B07:00&action=WALLET_FREEZE`
+```json
+{ "items": [ { "id": 1042, "occurredAt": "2026-12-21T03:05:00Z", "actorType": "STAFF", "actorId": "3f2c9a4e-0000-4000-8000-000000000090", "action": "WALLET_FREEZE", "resource": "WALLET", "resourceId": "3f2c9a4e-0000-4000-8000-000000000040", "result": "SUCCESS", "correlationId": "3f2c9a4e-0000-4000-8000-0000000000c2" } ], "page": { "page": 0, "size": 20, "totalElements": 1, "totalPages": 1 } }
+```
+(Resource `WALLET` for `WALLET_FREEZE`: `WalletAudit:18-20`.)
+
 ## 5. Cross-check against `openapi/openapi.json` and doc 02
 
-**Matches.** Status: IMPLEMENTED.
-- All 40 operations agree with the controllers: paths, methods, operationIds, tags and security.
-- `Idempotency-Key` is required, with format uuid, on the 3 money POSTs.
-- Response properties are listed as `required`, and nullable fields use type unions.
-- Error responses come from `@ApiError` plus shared rules.
-- Paging parameters carry their default, minimum and maximum.
+### 5.1 Code compared with `openapi/openapi.json`
 
-**Gaps in the OpenAPI document** (what follows is an observation of the committed file):
-1. Fields with two `@Pattern` annotations show **no pattern at all**: `DepositRequest.reference`, `CreateTransferRequest.description` (so its 140-character limit is invisible), `RejectKycRequest.reason`, `WalletStatusReasonRequest.reason`. The cause is INFERRED: springdoc does not render repeated patterns.
+**Matches.** Status: IMPLEMENTED.
+- All 46 operations agree with the controllers: paths, methods, operationIds, tags (`Admin`, `Auth`, `Customer`/`KYC`, `Transaction`, `Transfer`, `Wallet`) and security.
+- `Idempotency-Key` is a required uuid header on the 3 money POSTs only.
+- Every response property is `required`; nullable fields use type unions, and nullable objects use `anyOf [$ref, null]` (`CustomerSummaryResponse.wallet`, `InvestigationDetailResponse.transfer`).
+- Error responses come from `@ApiError` plus the shared rules, including `413 PAYLOAD_TOO_LARGE` and `415 UNSUPPORTED_MEDIA_TYPE` on every operation with a body (`OpenApiDocumentation:112-118`).
+- Paging parameters carry their default, minimum and maximum.
+- New in 0.2: the investigations `status` and audit-log `result` parameters have `enum`; `from`/`to` are `date-time`; `resourceId`/`actorId` are `uuid`. `CloseInvestigationRequest` has `required: [outcome]` and `maxLength 500`. `CustomerSearchRequest` has nullable `email` (`maxLength 254`) and `walletNumber` (`pattern ^[0-9]{11}$`), with no `required` list.
+
+**Gaps in the OpenAPI document** (observations of the committed file):
+1. Fields with two `@Pattern` annotations still show **no pattern**: `DepositRequest.reference` (`openapi.json:248-252`), `CreateTransferRequest.description` (115-117, so the 140-character limit is invisible), `RejectKycRequest.reason` (900-906), `WalletStatusReasonRequest.reason` (1322-1328). INFERRED cause: springdoc does not render repeated patterns.
 2. `@LegalNamePart` on the name fields is not represented.
-3. `@NotBlank` together with `@Size(max)` renders as `minLength: 0`.
-4. Missing constraints: no `pattern` on the `walletNumber` query parameter, no `enum` on the KYC `status` filter, and no enums on response status fields.
-5. Undeclared headers: `X-Correlation-Id`, `Set-Cookie`, `X-Requested-With`, `Origin`. There is no `servers` block either.
-6. The `RejectTransferRequest` body is declared required, but the server treats it as optional. This is deliberate.
-7. The `lookupWallet` 429 description repeats `RATE_LIMITED`.
+3. `@NotBlank` together with `@Size(max)` renders as `minLength: 0` (for example 250, 1326).
+4. Enums are inconsistent: the newer investigations `status` and audit `result` parameters have them, but the KYC review `status` filter does not (2368-2374). Response status fields carry enums only in descriptions. The lookup `walletNumber` query parameter has no `pattern`.
+5. Undeclared headers: `X-Correlation-Id` (response), `Set-Cookie`, `Location` (KYC create), and `X-Requested-With`/`Origin` (only in descriptions). There is no `servers` block.
+6. The `RejectTransferRequest` body is declared required, but the server treats it as optional. The owner accepted this (doc 02 §7 item 10, 2026-11-23).
+7. Duplicated `RATE_LIMITED` lines in the 429 description of `lookupWallet` (6147), `searchCustomer` (1625) and `createTransfer`.
+8. **New:** configuration values appear as literals in the contract text: "(1 MiB)" in every 413 description (`OpenApiDocumentation:117`) and "the limit of 10 per minute per ADMIN" (`CustomerSearchController:50`). A configuration change would not reach the contract.
+9. **New:** `413` is listed only for operations with a body, but the filter applies to every request (`RequestBodyLimitFilter:36-38`).
+10. **New:** `CustomerSearchRequest.email` has no `format: email`, although the service enforces `@Email`. The `walletNumber` pattern is enforced only in the service, after counting, so a violating request gets a counted `400`.
+11. `verifyOtp` documents one `200` body although `REGISTRATION` answers an empty `200`. The owner accepted this (doc 02 §7 item 10).
+
+### 5.2 Code compared with doc 02 v1.2 (PR 13, working tree)
+
+**Resolved since 0.1** (doc 02 now labels target text and states the MVP behaviour): the deposit and withdrawal emails (§2.3); the roles (§1.2); the correlation id (§1.3 "MVP"); `verify-otp` accepting `LOGIN` (§2.1); ownership as an identical `404`, never `403` (§1.7); `fundingSource` and `PENDING` deposits marked as target (§2.3); `SERVICE_DEGRADED` marked as not used (§1.7).
+
+**Matches for the new endpoints:** §1.7 lists `413 PAYLOAD_TOO_LARGE`, and the code list includes `PAYLOAD_TOO_LARGE` and `INVALID_INVESTIGATION_STATE`. §1.8 has the customer-search row. The §2.7 rows "Customer search", "Investigations" and "Audit log" agree with §4.6.11–4.6.16 (paths, roles, fields, order, validation, audit rows, limit).
+
+**Remaining mismatches:**
+1. Resolved in PR 13: §2.7 "Wallet freeze" now writes `{customerId}`, as the code and OpenAPI do.
+2. §1.3 header table omits `X-Requested-With`/`Origin` (only in §2.1), `Set-Cookie` and `Location`.
+3. §1.7 and MVP-ADR-26 say `413` applies "on every path". `/internal/**` gets `404` first (filter order +1 before +2; INFERRED).
+4. §2.7 "Audit log" says `POST`, `PUT` and `DELETE` are `405`. That holds for staff callers only; a customer gets `403` (`RoutedAuthorization:28-32`). Doc 02 does state that `CUSTOMER` gets `403`, so this is only imprecise.
+5. Doc 02 does not mention that a token with both staff roles gets `403` on the audit log (unreachable under MVP-ADR-12).
 
 ## Recommendations
 
 All items are PROPOSED.
-- Add `@Schema` annotations, or a springdoc customiser, so that combined patterns, `@LegalNamePart`, enums and `minLength: 1` reach `openapi.json`. Run the `api-documentation` skill afterwards.
-- Declare `X-Correlation-Id`, `Set-Cookie` and the cookie-endpoint headers in the contract.
-- Correct doc 02 where doc 06 supersedes it (see [07](07-traceability-and-open-questions.md#documentation-gaps-and-discrepancies)).
+- Add `@Schema` annotations or a springdoc customiser, so that combined patterns, `@LegalNamePart`, response enums, the KYC review `status` enum, `format: email` on `CustomerSearchRequest.email` and `minLength: 1` reach `openapi.json`. Run the `api-documentation` skill afterwards.
+- Declare `X-Correlation-Id`, `Set-Cookie`, `Location` and the cookie-endpoint headers in the contract.
+- Name the configuration keys (`app.http.max-request-body`, `app.admin.customer-search.*`) in OpenAPI descriptions instead of literal values, or render them from the bound properties.
+- Doc 02 §1.7: state the `/internal/**` precedence over `413` in §1.7, or change the filter order if MVP-ADR-26 means every path literally.
+- Remove the duplicated `RATE_LIMITED` lines (the `@ApiError` text and the shared rule both add one).
 
 ## Discrepancies, gaps and open questions
 
@@ -933,6 +1191,6 @@ These are consolidated in [07](07-traceability-and-open-questions.md):
 
 | Type | Items |
 | --- | --- |
-| Discrepancies | Doc 02 says "no email for deposits"; doc 02 roles; correlation id said to come from a gateway; verify-otp accepts `LOGIN`; doc 02 contradicts itself on 403 vs 404 for ownership; doc 02 deposit table describes `fundingSource` and `PENDING`; `minLength: 0`; reject body declared required |
-| Gaps | OpenAPI patterns, enums and headers; `SERVICE_DEGRADED` never thrown; limiter works for a single instance only |
-| Open questions | Enums in OpenAPI; correcting doc 02; `documentReference` minimum length and character set; whether a string amount binds to `BigDecimal`; timestamp precision; reset-token format |
+| Discrepancies | `413` "every path" vs `/internal/**` (§5.2 item 3); literal config values in OpenAPI text (§5.1 item 8); OpenAPI `413` only on body operations; `minLength: 0`; reject body declared required (accepted); `verifyOtp` single `200` body (accepted) |
+| Gaps | OpenAPI patterns, enums and headers (§5.1 items 1–5, 10); limiter works for a single instance only (accepted, MVP-ADR-06) |
+| Open questions | Enums in OpenAPI; config keys vs literals in the contract; `/internal/**` vs `413`; `documentReference` minimum length and character set; whether a string amount binds to `BigDecimal`; timestamp precision; reset-token format |
