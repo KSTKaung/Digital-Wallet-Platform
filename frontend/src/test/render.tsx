@@ -1,5 +1,5 @@
 // Renders the real route table (layout, AuthProvider, pages) in a memory router.
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { routes } from '../routes/router';
 
@@ -9,5 +9,15 @@ export function renderRoute(path: string, state?: unknown) {
   const search = query === undefined ? '' : `?${query}`;
   const router = createMemoryRouter(routes, { initialEntries: [{ pathname, search, state }] });
   render(<RouterProvider router={router} />);
+  return router;
+}
+
+/**
+ * renderRoute, then waits until the session restore has finished and a page heading is shown.
+ * The signed-out pages render nothing but "Checking your session…" while the restore runs.
+ */
+export async function renderRouteReady(path: string, state?: unknown) {
+  const router = renderRoute(path, state);
+  await screen.findByRole('heading', { level: 1 });
   return router;
 }

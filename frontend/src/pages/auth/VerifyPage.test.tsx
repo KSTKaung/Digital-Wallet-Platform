@@ -4,7 +4,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { emptyResponse, errorResponse, jsonResponse, stubFetch } from '../../test/http';
-import { renderRoute } from '../../test/render';
+import { renderRoute, renderRouteReady } from '../../test/render';
 import { routes } from '../../routes/router';
 import { putRegistration, takeRegistration } from './registrationHandoff';
 
@@ -42,9 +42,9 @@ async function fillManual(user: ReturnType<typeof userEvent.setup>, otp = '12345
 }
 
 describe('VerifyPage opened directly', () => {
-  it('asks for email, password and the code, with the right input hints', () => {
+  it('asks for email, password and the code, with the right input hints', async () => {
     stubs();
-    renderRoute('/verify');
+    await renderRouteReady('/verify');
 
     expect(
       screen.getByRole('heading', { level: 1, name: 'Verify your account' }),
@@ -62,7 +62,7 @@ describe('VerifyPage opened directly', () => {
   it('verifies with the entered password and clears the form', async () => {
     const user = userEvent.setup();
     const http = stubs();
-    renderRoute('/verify');
+    await renderRouteReady('/verify');
 
     await fillManual(user);
     await user.click(screen.getByRole('button', { name: 'Verify' }));
@@ -80,7 +80,7 @@ describe('VerifyPage opened directly', () => {
   it('checks the code format before sending', async () => {
     const user = userEvent.setup();
     const http = stubs();
-    renderRoute('/verify');
+    await renderRouteReady('/verify');
 
     await fillManual(user, '12a45');
     await user.click(screen.getByRole('button', { name: 'Verify' }));
@@ -99,7 +99,7 @@ describe('VerifyPage opened directly', () => {
   ])('shows %s with its reference and focuses the message', async (code, text) => {
     const user = userEvent.setup();
     stubs(() => errorResponse(400, code, 'Invalid or expired code'));
-    renderRoute('/verify');
+    await renderRouteReady('/verify');
 
     await fillManual(user);
     await user.click(screen.getByRole('button', { name: 'Verify' }));
@@ -113,7 +113,7 @@ describe('VerifyPage opened directly', () => {
   it('shows the wait on 429', async () => {
     const user = userEvent.setup();
     stubs(() => rateLimited('17'));
-    renderRoute('/verify');
+    await renderRouteReady('/verify');
 
     await fillManual(user);
     await user.click(screen.getByRole('button', { name: 'Verify' }));
@@ -126,7 +126,7 @@ describe('VerifyPage opened directly', () => {
   it('resends a code with a neutral confirmation and restarts the countdown', async () => {
     const user = userEvent.setup();
     const http = stubs();
-    renderRoute('/verify');
+    await renderRouteReady('/verify');
 
     await user.type(screen.getByLabelText('Email'), 'a@example.com');
     await user.click(screen.getByRole('button', { name: 'Send a new code' }));
@@ -146,7 +146,7 @@ describe('VerifyPage opened directly', () => {
   it('asks for the email before resending', async () => {
     const user = userEvent.setup();
     const http = stubs();
-    renderRoute('/verify');
+    await renderRouteReady('/verify');
 
     await user.click(screen.getByRole('button', { name: 'Send a new code' }));
 
@@ -158,7 +158,7 @@ describe('VerifyPage opened directly', () => {
   it('shows the Retry-After wait when resend is rate limited and waits that long', async () => {
     const user = userEvent.setup();
     stubs(undefined, () => rateLimited('30'));
-    renderRoute('/verify');
+    await renderRouteReady('/verify');
 
     await user.type(screen.getByLabelText('Email'), 'a@example.com');
     await user.click(screen.getByRole('button', { name: 'Send a new code' }));
@@ -177,7 +177,11 @@ describe('VerifyPage after registration', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     stubs();
     putRegistration({ email: 'a@example.com', password: PASSWORD });
+    // Fake timers: findBy* would wait on the faked setTimeout, so flush the session restore by hand.
     const router = renderRoute('/verify');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
 
     expect(
       screen.getByText('Enter the 6-digit code we sent to a@example.com.'),
@@ -208,9 +212,9 @@ describe('VerifyPage after registration', () => {
     expect(button).not.toHaveAccessibleDescription();
   });
 
-  it('never prefills from router state, so a crafted history entry cannot supply a password', () => {
+  it('never prefills from router state, so a crafted history entry cannot supply a password', async () => {
     stubs();
-    renderRoute('/verify', { email: 'a@example.com', password: PASSWORD });
+    await renderRouteReady('/verify', { email: 'a@example.com', password: PASSWORD });
 
     expect(screen.getByLabelText('Email')).toHaveValue('');
     expect(screen.getByLabelText('Password')).toHaveValue('');
@@ -220,7 +224,7 @@ describe('VerifyPage after registration', () => {
     const user = userEvent.setup();
     stubs();
     putRegistration({ email: 'a@example.com', password: PASSWORD });
-    const router = renderRoute('/verify');
+    const router = await renderRouteReady('/verify');
     expect(screen.queryByLabelText('Password')).not.toBeInTheDocument();
     expect(takeRegistration()).toBeNull();
 
@@ -245,6 +249,7 @@ describe('VerifyPage after registration', () => {
       </StrictMode>,
     );
 
+    await screen.findByRole('heading', { level: 1, name: 'Verify your account' });
     expect(
       screen.getByText('Enter the 6-digit code we sent to a@example.com.'),
     ).toBeInTheDocument();

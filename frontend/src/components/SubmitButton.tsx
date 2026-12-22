@@ -18,13 +18,15 @@ export function SubmitButton({
   busy,
   busyText,
   children,
+  className,
 }: {
   busy: boolean;
   busyText: string;
   children: ReactNode;
+  className?: string;
 }) {
   return (
-    <Button type="submit" variant="primary" busy={busy} busyText={busyText}>
+    <Button type="submit" variant="primary" busy={busy} busyText={busyText} className={className}>
       {children}
     </Button>
   );

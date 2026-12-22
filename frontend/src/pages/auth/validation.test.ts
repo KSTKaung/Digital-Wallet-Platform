@@ -5,6 +5,7 @@ import {
   emailError,
   newPasswordError,
   otpError,
+  phoneNumberError,
   requiredError,
 } from './validation';
 
@@ -44,5 +45,32 @@ describe('auth form checks', () => {
   it('collects only failed checks', () => {
     expect(collectErrors({ a: undefined, b: undefined })).toBeUndefined();
     expect(collectErrors({ a: 'bad', b: undefined })).toEqual({ a: 'bad' });
+  });
+});
+
+describe('phoneNumberError', () => {
+  it('asks for a number when blank', () => {
+    expect(phoneNumberError('')).toBe('Enter your mobile number.');
+    expect(phoneNumberError('   ')).toBe('Enter your mobile number.');
+  });
+
+  it('accepts the server pattern after trimming', () => {
+    expect(phoneNumberError('+66812345678')).toBeUndefined();
+    expect(phoneNumberError(' +66812345678 ')).toBeUndefined();
+    expect(phoneNumberError('+12345678')).toBeUndefined(); // 8 digits
+    expect(phoneNumberError('+123456789012345')).toBeUndefined(); // 15 digits
+  });
+
+  it.each([
+    '0812345678',
+    '+66 812345678',
+    '+1234567',
+    '+1234567890123456',
+    '66812345678',
+    '+66-81',
+  ])('refuses %s with the international-format hint', (value) => {
+    expect(phoneNumberError(value)).toBe(
+      'Enter the number in international format, for example +66812345678.',
+    );
   });
 });

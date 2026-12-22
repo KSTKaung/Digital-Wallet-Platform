@@ -1,9 +1,9 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { createBrowserRouter, RouterProvider } from 'react-router';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { deferred, emptyResponse, errorResponse, jsonResponse, stubFetch } from '../../test/http';
-import { renderRoute } from '../../test/render';
+import { renderRouteReady } from '../../test/render';
 import { routes } from '../../routes/router';
 import { takeRegistration } from './registrationHandoff';
 
@@ -35,9 +35,9 @@ describe('RegisterPage', () => {
     setItem = vi.spyOn(Storage.prototype, 'setItem');
   });
 
-  it('labels every field with the right autocomplete', () => {
+  it('labels every field with the right autocomplete', async () => {
     stubs();
-    renderRoute('/register');
+    await renderRouteReady('/register');
 
     expect(
       screen.getByRole('heading', { level: 1, name: 'Create an account' }),
@@ -55,7 +55,7 @@ describe('RegisterPage', () => {
   it('registers, then verifies with the password carried only in memory', async () => {
     const user = userEvent.setup();
     const http = stubs();
-    const router = renderRoute('/register');
+    const router = await renderRouteReady('/register');
     const seenLocations: string[] = [];
     router.subscribe((state) => seenLocations.push(JSON.stringify(state.location)));
 
@@ -111,6 +111,7 @@ describe('RegisterPage', () => {
     render(<RouterProvider router={router} />);
 
     try {
+      await screen.findByRole('heading', { level: 1, name: 'Create an account' });
       await fillRegistration(user);
       await user.click(screen.getByRole('button', { name: 'Create account' }));
       expect(
@@ -134,7 +135,7 @@ describe('RegisterPage', () => {
   it('checks password length and match before sending anything', async () => {
     const user = userEvent.setup();
     const http = stubs();
-    renderRoute('/register');
+    await renderRouteReady('/register');
 
     await user.type(screen.getByLabelText('Email'), 'a@example.com');
     await user.type(screen.getByLabelText('Mobile number'), '+66812345678');
@@ -155,7 +156,7 @@ describe('RegisterPage', () => {
   it('asks for every missing field', async () => {
     const user = userEvent.setup();
     stubs();
-    renderRoute('/register');
+    await renderRouteReady('/register');
 
     await user.click(screen.getByRole('button', { name: 'Create account' }));
 
@@ -169,15 +170,17 @@ describe('RegisterPage', () => {
   it('shows a server validation error with its reference and focuses it', async () => {
     const user = userEvent.setup();
     stubs(() => errorResponse(400, 'VALIDATION_ERROR', 'phoneNumber: must match "\\+[0-9]{8,15}"'));
-    const router = renderRoute('/register');
+    const router = await renderRouteReady('/register');
 
     await fillRegistration(user);
     await user.click(screen.getByRole('button', { name: 'Create account' }));
 
-    const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Mobile number is not in the expected format.');
-    expect(alert).toHaveTextContent('Reference: srv-1');
-    expect(alert).toHaveFocus();
+    // B3-Q3: a refusal naming a form field is shown on that field, not in the top notice.
+    const phone = screen.getByLabelText('Mobile number');
+    await waitFor(() => expect(phone).toHaveFocus());
+    expect(phone).toHaveAttribute('aria-invalid', 'true');
+    expect(phone).toHaveAccessibleDescription(/Mobile number is not in the expected format\./);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/register');
   });
 
@@ -190,7 +193,7 @@ describe('RegisterPage', () => {
         { 'Retry-After': '42' },
       ),
     );
-    renderRoute('/register');
+    await renderRouteReady('/register');
 
     await fillRegistration(user);
     await user.click(screen.getByRole('button', { name: 'Create account' }));
@@ -204,7 +207,7 @@ describe('RegisterPage', () => {
     const user = userEvent.setup();
     const pending = deferred<Response>();
     const http = stubs(() => pending.promise);
-    renderRoute('/register');
+    await renderRouteReady('/register');
 
     await fillRegistration(user);
     const button = screen.getByRole('button', { name: 'Create account' });
@@ -222,7 +225,7 @@ describe('RegisterPage', () => {
     stubs(() => {
       throw new TypeError('Failed to fetch');
     });
-    renderRoute('/register');
+    await renderRouteReady('/register');
 
     await fillRegistration(user);
     await user.click(screen.getByRole('button', { name: 'Create account' }));
@@ -233,7 +236,7 @@ describe('RegisterPage', () => {
   it('toggles password visibility', async () => {
     const user = userEvent.setup();
     stubs();
-    renderRoute('/register');
+    await renderRouteReady('/register');
     const input = screen.getByLabelText('Password');
 
     expect(input).toHaveAttribute('type', 'password');

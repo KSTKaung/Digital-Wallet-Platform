@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { describeError, LOGIN_FAILED_MESSAGE, type DescribedError } from '../../api/errorMessages';
 import {
@@ -13,12 +13,17 @@ import { afterLoginPath } from '../../auth/redirect';
 import { ErrorNotice, InfoNotice } from '../../components/ErrorNotice';
 import { useFocusFirstInvalid, useSubmitGuard } from '../../components/formHooks';
 import { PasswordField } from '../../components/PasswordField';
+import { RequiredLegend } from '../../components/RequiredLegend';
 import { LINK_CLASSES, SubmitButton } from '../../components/SubmitButton';
 import { TextField } from '../../components/TextField';
 import { AuthPage, FORM_CLASSES } from './AuthPage';
+import { serverFieldError } from './serverFieldError';
 import { collectErrors, EMAIL_MAX_LENGTH, emailError, requiredError } from './validation';
 
 type Field = 'email' | 'password';
+
+/** Request fields a server VALIDATION_ERROR may name that this form shows on the field. */
+const SERVER_FIELDS = { email: 'email', password: 'password' } as const;
 
 /** Stable, so ErrorNotice focuses it once when /login opens, not on every render. */
 const LOGOUT_UNCONFIRMED: DescribedError = { message: LOGOUT_UNCONFIRMED_MESSAGE };
@@ -39,6 +44,7 @@ export function LoginPage() {
   const navigate = useNavigate();
   const routerState = readLoginState(location.state);
   const formRef = useRef<HTMLFormElement>(null);
+  const legendId = useId();
   const focusFirstInvalid = useFocusFirstInvalid(formRef);
   const { busy, run } = useSubmitGuard();
   const [email, setEmail] = useState('');
@@ -71,7 +77,14 @@ export function LoginPage() {
         navigate(afterLoginPath(routerState.from, user.roles), { replace: true });
       } catch (caught) {
         setPassword('');
-        setError(describeError(caught, { UNAUTHORIZED: LOGIN_FAILED_MESSAGE }));
+        const onField = serverFieldError<Field>(caught, SERVER_FIELDS);
+        if (onField) {
+          setFieldErrors({ [onField.field]: onField.message });
+          setError(null);
+          focusFirstInvalid();
+        } else {
+          setError(describeError(caught, { UNAUTHORIZED: LOGIN_FAILED_MESSAGE }));
+        }
       }
     });
   };
@@ -91,7 +104,25 @@ export function LoginPage() {
   }
 
   return (
-    <AuthPage id="login" title="Sign in">
+    <AuthPage
+      id="login"
+      title="Sign in"
+      footer={
+        <ul className="space-y-1">
+          <li>
+            <Link to="/forgot-password" className={LINK_CLASSES}>
+              Forgot your password?
+            </Link>
+          </li>
+          <li>
+            New here?{' '}
+            <Link to="/register" className={LINK_CLASSES}>
+              Create an account
+            </Link>
+          </li>
+        </ul>
+      }
+    >
       {routerState.logoutUnconfirmed && (
         <ErrorNotice error={LOGOUT_UNCONFIRMED}>
           <p className="text-sm">{LOGOUT_UNCONFIRMED_GUIDANCE}</p>
@@ -99,7 +130,15 @@ export function LoginPage() {
       )}
       {notice && <InfoNotice>{notice}</InfoNotice>}
       {error && <ErrorNotice error={error} />}
-      <form ref={formRef} noValidate onSubmit={onSubmit} className={FORM_CLASSES}>
+      <form
+        ref={formRef}
+        noValidate
+        onSubmit={onSubmit}
+        aria-labelledby="login-heading"
+        aria-describedby={legendId}
+        className={FORM_CLASSES}
+      >
+        <RequiredLegend id={legendId} />
         <TextField
           label="Email"
           name="email"
@@ -120,23 +159,10 @@ export function LoginPage() {
           error={fieldErrors.password}
           required
         />
-        <SubmitButton busy={busy} busyText="Signing in…">
+        <SubmitButton busy={busy} busyText="Signing in…" className="w-full sm:w-auto">
           Sign in
         </SubmitButton>
       </form>
-      <ul className="space-y-1 text-sm">
-        <li>
-          <Link to="/forgot-password" className={LINK_CLASSES}>
-            Forgot your password?
-          </Link>
-        </li>
-        <li>
-          New here?{' '}
-          <Link to="/register" className={LINK_CLASSES}>
-            Create an account
-          </Link>
-        </li>
-      </ul>
     </AuthPage>
   );
 }

@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { SESSION_ENDED_MESSAGE } from '../../auth/authContext';
@@ -93,9 +93,13 @@ describe('ChangePasswordPage', () => {
     await fill(user);
     await user.click(screen.getByRole('button', { name: 'Change password' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'New password must not repeat a recent password.',
-    );
+    // B3-Q3: shown on the field, focus moves to it, nothing in the top notice.
+    const field = screen.getByLabelText('New password');
+    await waitFor(() => expect(field).toHaveFocus());
+    expect(field).toHaveAccessibleDescription(/New password must not repeat a recent password\./);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    // B3-Q1: only a 401 clears the current password.
+    expect(screen.getByLabelText('Current password')).toHaveValue(CURRENT);
     expect(getAccessToken()).toBe(CUSTOMER);
   });
 

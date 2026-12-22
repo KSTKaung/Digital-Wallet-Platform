@@ -4,7 +4,7 @@
 | --- | --- |
 | Document | 06 — UI/UX and Form Design Specification |
 | Version | 0.2 |
-| Baseline commit | `d7d904a7f4f7cbd55342cbbb3def445dbd38a152` (`main`); working tree includes the PR 13 documentation edits |
+| Baseline commit | `d7d904a7f4f7cbd55342cbbb3def445dbd38a152` (`main`); updated for UI-B3 (auth screens, doc 08 §4H.5), 2026-12-22 |
 | Date | 2026-12-22 |
 | Status | Draft (as-built specification) |
 | Previous version | 0.1 at `27dca4b`, archived in [revisions/2026-11-27-27dca4b](revisions/2026-11-27-27dca4b/06-ui-ux-and-form-design-specification.md) |
@@ -47,16 +47,18 @@ Roles are decoded from the JWT `roles` claim for display only; only the three kn
 - A signed-out user goes to `/login`, keeping `from` or a session-end notice.
 - `RequireRole` shows **"Not available / This page is not available for your account."** for a wrong role. It does not redirect.
 
-Evidence: `auth/RequireAuth.tsx:21-38`, `auth/RequireRole.tsx:11-32`. Status: IMPLEMENTED.
+- `RedirectSignedIn` (UI-B3) wraps `/register`, `/verify`, `/forgot-password` and `/reset-password`: it shows "Checking your session…" while restoring and sends a signed-in user (replace) to `afterLoginPath(undefined, roles)`, i.e. `/` for a customer and `/admin` for staff. `/login` is not wrapped and keeps its "You are signed in" view.
+
+Evidence: `auth/RequireAuth.tsx:21-38`, `auth/RequireRole.tsx:11-32`, `auth/RedirectSignedIn.tsx`. Status: IMPLEMENTED.
 
 | Route | Element | Tab title (`handle.title`) | Guard |
 | --- | --- | --- | --- |
 | `/` | `HomePage` (content depends on role) | Home | none |
-| `/register` | `RegisterPage` | Create account | none |
-| `/verify` | `VerifyPage` | Verify your email | none |
+| `/register` | `RegisterPage` | Create account | `RedirectSignedIn` |
+| `/verify` | `VerifyPage` | Verify your account | `RedirectSignedIn` |
 | `/login` | `LoginPage` (says "You are signed in" when already signed in) | Sign in | none |
-| `/forgot-password` | `PasswordResetPage start="request"` | Forgot password | none |
-| `/reset-password` | `PasswordResetPage start="code"` | Reset password | none |
+| `/forgot-password` | `PasswordResetPage start="request"` | Forgot password | `RedirectSignedIn` |
+| `/reset-password` | `PasswordResetPage start="code"` | Reset password | `RedirectSignedIn` |
 | `/settings/password` | `ChangePasswordPage` | Change password | `RequireAuth` (any role) |
 | `/profile` | `ProfilePage` | Profile | `RequireRole [CUSTOMER]` |
 | `/kyc` | `KycPage` | Verification | `RequireRole [CUSTOMER]` |
@@ -404,7 +406,7 @@ General text stays on Tailwind's slate scale (`slate-900` primary, `slate-600` s
 | `Button`, `ButtonLink`, `buttonClasses` | variants primary, secondary, ghost, danger; sizes `sm`, `md`; `fullWidth`; `busy`, `busyText` | focus-visible ring; disabled and `aria-busy` while busy | `components/Button.tsx` |
 | Primary, secondary and link styles | Legacy class constants, now built from `buttonClasses` | focus-visible ring | `components/SubmitButton.tsx` |
 | `SubmitButton` | `busy`, `busyText`; built on `Button` | disabled and `aria-busy` while busy | `SubmitButton.tsx` |
-| `Field` | label, required marker, hint, control, error with icon | the `*` marker sits beside the `<label>` and is `aria-hidden`, so the accessible name is exactly the label; the control carries `required`. Known gap until each form is redesigned (B3–B8): no form yet shows a "* Required field" legend for sighted users (WCAG 3.3.2) | `components/Field.tsx`, `fieldIds.ts` |
+| `Field` | label, required marker, hint, control, error with icon | the `*` marker sits beside the `<label>` and is `aria-hidden`, so the accessible name is exactly the label; the control carries `required`. `RequiredLegend` (UI-B3, `components/RequiredLegend.tsx`) shows "Fields marked * are required." and is linked by the form's `aria-describedby`; used on the five auth forms so far, the other forms get it in B4–B8 (WCAG 3.3.2) | `components/Field.tsx`, `fieldIds.ts` |
 | `TextField` | `type` text, email, tel, password or date; `hint`, `error`, `maxLength`, `max`, `readOnly`, `inputMode`; built on `Field` | label, hint and error linked via `aria-describedby`; `aria-invalid` | `components/TextField.tsx` |
 | `PasswordField` | Show/Hide toggle | toggle has `aria-label` and `aria-controls` | `components/PasswordField.tsx` |
 | `SelectField`, `TextAreaField` | native `<select>`; `<textarea>` with `rows` defaulting to 3; built on `Field` | same as TextField | `SelectField.tsx`, `TextAreaField.tsx` |
@@ -442,7 +444,7 @@ General text stays on Tailwind's slate scale (`slate-900` primary, `slate-600` s
 **Not present** (re-verified 2026-12-22):
 - date picker (the native `type="date"` is used: profile date of birth, audit-log From/To), checkbox, shared radio component, tabs, breadcrumbs, tooltip, search-as-you-type, copy-to-clipboard (a `CopyIcon` exists but nothing uses it), theme toggle;
 - spinner (loading is text everywhere except the Audit log skeleton);
-- a "* Required field" legend (the `*` marker exists in `Field`; see the Field row);
+- a "* Required field" legend outside the auth forms (B4–B8; see the Field row);
 - placeholders.
 
 Now present, and wrongly listed as missing in v0.1: modal `Dialog`/`ConfirmDialog`, toasts (mounted, unused), icons, skeleton, the mobile menu (drawer) and the danger button variant (used only for the ADMIN freeze).
@@ -456,9 +458,9 @@ All pages share the shell from §1.1.
 | S01 Home (anonymous) | h1 "Home", then Platform status | `status` from health: "Gateway is up", "Gateway returned {code} ({errorCode})" or "Gateway is unreachable" | `GET /actuator/health` | checking / ok / bad |
 | S02 Wallet dashboard | h1 "Home". **Wallet** panel (with Refresh), **Limits** panel, Platform status | Available balance (`availableBalance`, `currency`), Reserved (`reservedBalance`), Wallet number (`walletNumber`), Status chip (`status`), Tier (`tier`), Created (`createdAt`). Limits table: Minimum, Per transaction and Per day for Deposit, Withdrawal and Transfer (`min*`, `single*`, `daily*`) | `GET /wallet`, then `GET /wallet/limits`; `POST /wallet/freeze` | Loading "Loading your wallet…". No wallet: KycRequiredNotice. Error: "Try again". Limits error: wallet still shown. Not active: amber explanation replaces the actions. Freeze done: "Your wallet is now frozen." |
 | S03 Staff home | h1 "Home", "Staff area" list (`AdminHome.tsx:17-36`), Platform status | Links per role: KYC reviews, Transfer reviews, Investigations, Wallet management, Audit log | health | — |
-| S04 Register | `AuthPage` (`max-w-md`) | — | `POST /auth/register` | "Creating account…"; errors in the top notice |
-| S05 Verify | `AuthPage`; resend block; "Register again" | email in the intro, if handed over | `POST /auth/verify-otp`, `POST /auth/resend-otp` | done: "Account verified" with a Sign in link |
-| S06 Sign in | `AuthPage`; router-state notices above the form | — | `POST /auth/login` | every 401: `LOGIN_FAILED_MESSAGE` |
+| S04 Register | `AuthPage`: centred B1 `Card` (`max-w-md`) with the `h1`, an intro line, the form with the required legend, and the secondary links in a card footer (UI-B3) | — | `POST /auth/register` | "Creating account…"; a field `VALIDATION_ERROR` on its field, other errors in the top notice |
+| S05 Verify | `AuthPage` card; one code input (`font-mono tabular-nums tracking-widest`); resend block (ghost button, countdown beside it); "Register again" in the footer | email in the intro, if handed over | `POST /auth/verify-otp`, `POST /auth/resend-otp` | done: "Account verified" with a Sign in link |
+| S06 Sign in | `AuthPage` card; router-state notices above the form; links in the footer | — | `POST /auth/login` | every 401: `LOGIN_FAILED_MESSAGE` |
 | S07/S08 Reset | `AuthPage`; title changes per step | — | forgot-password, verify-otp, reset-password, resend-otp | expired: "Start again" |
 | S09 Change password | `AuthPage`; text "signs you out everywhere" | — | `POST /auth/change-password` | success: back to /login with a notice |
 | S10 Profile | `AuthPage`; detail card, then the form | Email and Mobile number (masked), Legal name (`firstName lastName`, or "Not set yet…"), Date of birth, Country ("Thailand (TH)") | `GET`/`PUT /customers/me` | "Loading your profile…"; "Profile saved."; 409 lock text. **No Refresh button and no refetch on focus** |
@@ -595,11 +597,11 @@ Evidence: the page files named in §3, together with 3a (`WalletDashboard.tsx:29
 | Native validation | Every `<form>` has `noValidate`; `required` is set for assistive technology only | e.g. `pages/auth/RegisterPage.tsx:74` |
 | When checks run | On submit only. There is no validation on blur or while typing. A field error stays until the next submit | Grep for `onBlur` finds no matches |
 | Focus | Moves to the first `[aria-invalid="true"]` field | `components/formHooks.ts:33-43` |
-| Required marker | Every field passed `required` shows a red `*` after the label. The `*` is `aria-hidden`, so the accessible name is exactly the label, and the control carries `required`. Optional fields say "(optional)" in the label. No form shows a "* Required field" legend (WCAG 3.3.2 gap, see §4.2). There are no placeholders anywhere; examples are given in hint text | `components/Field.tsx:29-38`; grep for `placeholder=` finds no matches |
+| Required marker | Every field passed `required` shows a red `*` after the label. The `*` is `aria-hidden`, so the accessible name is exactly the label, and the control carries `required`. Optional fields say "(optional)" in the label. The auth forms (§6.1–6.5) show the `RequiredLegend` "Fields marked * are required.", linked by `aria-describedby` on the `<form>`, and each auth form is labelled by the page heading (`aria-labelledby`); on the reset flow the "Step N of 3" text describes the `h1`. The other forms do not yet have the legend (B4–B8, see §4.2). There are no placeholders anywhere; examples are given in hint text | `components/Field.tsx:29-38`; grep for `placeholder=` finds no matches |
 | Field layout | Label (with `*`), then the hint **above** the control, then the control, then the error line with an alert icon. Hint and error are linked by `aria-describedby`; an error sets `aria-invalid` and a red border | `components/Field.tsx:39-53`, `TextField.tsx:64-82` |
 | Request error | `ErrorNotice` (`role="alert"`, receives focus) shows the message plus "Reference: {correlationId}" | `ErrorNotice.tsx:12-32` |
 | Error text | `describeError` uses a fixed text per error code. The server's own text is shown only for `VALIDATION_ERROR`, rewritten as "{Label} {detail}." Network failure: "The service cannot be reached. Check your connection and try again." 429 or 503 adds "Please wait N seconds and try again." | `api/errorMessages.ts:32-75, 145-152, 195-226` |
-| Server error placed on a field | `validationErrorField` reads the `field:` prefix. **Only Profile, the KYC form and the staff forms** put the error on the field; the auth and money forms show it only in the top notice | `errorMessages.ts:170-175` |
+| Server error placed on a field | `validationErrorField` reads the `field:` prefix. Profile, the KYC form, the staff forms and (since UI-B3) the auth forms put the error on the field and focus it; the money forms show it only in the top notice. On the auth forms only a `VALIDATION_ERROR` naming one of the form's request fields moves to the field (`pages/auth/serverFieldError.ts`); 401, OTP and reset-token errors, 429 and network errors stay in the top notice | `errorMessages.ts:170-175`; `pages/auth/serverFieldError.ts` |
 | Server error shape | The server returns only the **first** field error, as `"field: message"` | `backend/.../GlobalExceptionHandler.java:70-78` |
 | Duplicate submit | `useSubmitGuard` (a ref guard) plus a disabled, `aria-busy` submit button | `formHooks.ts:7-26` |
 | Reset button / unsaved-changes warning | Neither exists. Leaving a page drops its state, including any held Idempotency-Key | Grep finds no matches |
@@ -632,7 +634,7 @@ Evidence: the page files named in §3, together with 3a (`WalletDashboard.tsx:29
 | Field Name | Display Label | Input Component | Data Type | Required | Placeholder | Default Value | Editable | Read Only | Validation | Min/Max | Conditional Visibility | Helper Text | Error Message | API Mapping | Sensitive |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | email | Email | TextField email, `maxLength=254` | string | Yes | none | "" | Yes | No | Client: not blank and contains `@`. Server: `@NotBlank @Email @Size(254)`, no Cc/Cs | 254 | Always | — | "Enter your email address." / "Enter an email address like name@example.com." | `email` (trimmed) | PII |
-| phoneNumber | Mobile number | TextField tel | string | Yes | none | "" | Yes | No | Client: **not blank only**. Server: `\+[0-9]{8,15}` | 8–15 digits | Always | "International format with country code, for example +66812345678." | "Enter your mobile number." / server: "Mobile number is not in the expected format." | `phoneNumber` (trimmed) | PII |
+| phoneNumber | Mobile number | TextField tel | string | Yes | none | "" | Yes | No | Client (UI-B3): trimmed value matches `^\+[0-9]{8,15}$`, the server pattern. Server: `\+[0-9]{8,15}` | 8–15 digits | Always | "International format with country code, for example +66812345678." | "Enter your mobile number." / "Enter the number in international format, for example +66812345678." / server: "Mobile number is not in the expected format." | `phoneNumber` (trimmed) | PII |
 | password | Password | PasswordField new-password | string | Yes | none | "" | Yes | No | Both client and server: 12–128 code points after NFC. Server also rejects Cs | 12/128 | Always | "12 to 128 characters." | "Enter a password." / "Password must be 12 to 128 characters." | `password` | Secret |
 | confirmPassword | Confirm password | PasswordField | string | Yes | none | "" | Yes | No | Client only: must equal the password | — | Always | — | "Enter the password again." / "The passwords do not match." | not sent | Secret |
 
@@ -640,7 +642,7 @@ Evidence: the page files named in §3, together with 3a (`WalletDashboard.tsx:29
 - Primary: "Create account" ("Creating account…").
 - Links: Sign in; "enter a verification code".
 
-**Errors:** every server error is shown in the top notice. Values are kept.
+**Errors:** a `VALIDATION_ERROR` naming `email`, `phoneNumber` or `password` is shown on that field, which takes focus; every other server error is shown in the top notice. Values are kept.
 
 ### 6.2 Verify account (`/verify` → `POST /api/v1/auth/verify-otp`, purpose `REGISTRATION`)
 
@@ -658,7 +660,7 @@ Evidence: the page files named in §3, together with 3a (`WalletDashboard.tsx:29
 - A link "Register again" is shown below the form, under "Forgot the password you registered with?".
 
 **Resend code** (`POST /auth/resend-otp`; always 202):
-- Button "Send a new code" ("Sending…"), secondary, `type="button"`. It is disabled while sending or during the countdown, and the text "You can request a new code in N seconds." is linked to it by `aria-describedby`.
+- Button "Send a new code" ("Sending…"), ghost with a border, small, `type="button"`, with the countdown text beside it (UI-B3). It is disabled while sending or during the countdown, and the text "You can request a new code in N seconds." is linked to it by `aria-describedby`.
 - The countdown starts at 60 s on arrival from /register (or after "Send code" on the reset flow), and at 0 on a direct visit. Each successful send restarts it at 60 s. A 429 restarts it from `Retry-After` (60 s if the header is missing).
 - Success notice: "If this email is waiting for a code, we have sent a new one. A new code replaces the old one and expires after 5 minutes."
 - A blank email triggers the email field's own error.
@@ -695,11 +697,11 @@ The same component is used on the reset-password code step.
 
 **Headings:** "Reset your password" (request), "Enter your code" (code), "Choose a new password" (password).
 
-**Buttons:** "Send code" → "Continue" → "Set new password" ("Please wait…" / "Saving…"). The step heading takes focus after each step change, not on first load. The code step after "Send code" shows the info notice "If an account exists for this email, we have sent it a 6-digit code. The code expires after 5 minutes." The code step also has the resend control (§6.2). A "Back to sign in" link is always shown.
+**Buttons:** "Send code" → "Continue" → "Set new password" ("Please wait…" / "Saving…"). A text "Step N of 3" (request 1, code 2, password 3; a plain paragraph, not a progress bar) sits above the heading. The step heading takes focus after each step change, not on first load. The code step after "Send code" shows the info notice "If an account exists for this email, we have sent it a 6-digit code. The code expires after 5 minutes." The code step also has the resend control (§6.2). A "Back to sign in" link is always shown.
 
 **Expired token:** `INVALID_RESET_TOKEN` or a 401 shows "This password reset has expired or was already used. Start again to get a new code." The submit button is hidden and a [Start again] button appears.
 
-**Password refused:** a policy refusal stays on the `password` step and the token is kept. It remains usable on the server (03 §4.1.5).
+**Password refused:** a policy refusal is shown on the New password field (focused), stays on the `password` step and the token is kept. It remains usable on the server (03 §4.1.5).
 
 **Success:** the user goes to `/login` with the "Password reset" notice.
 
@@ -707,13 +709,13 @@ The same component is used on the reset-password code step.
 
 | Field Name | Display Label | Input Component | Data Type | Required | Placeholder | Default Value | Editable | Read Only | Validation | Min/Max | Conditional Visibility | Helper Text | Error Message | API Mapping | Sensitive |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| currentPassword | Current password | PasswordField current-password | string | Yes | none | "" (**cleared after any server error**) | Yes | No | Client: not blank. Server: a wrong value gives 401 | — | Always | — | "Enter your current password." / 401: "Current password is incorrect." | `currentPassword` | Secret |
-| newPassword | New password | PasswordField new-password | string | Yes | none | "" | Yes | No | As in §6.4 | 12/128 | Always | As in §6.4 | As in §6.4 (server errors appear in the top notice) | `newPassword` | Secret |
+| currentPassword | Current password | PasswordField current-password | string | Yes | none | "" (cleared only after a 401, UI-B3) | Yes | No | Client: not blank. Server: a wrong value gives 401 | — | Always | — | "Enter your current password." / 401: "Current password is incorrect." | `currentPassword` | Secret |
+| newPassword | New password | PasswordField new-password | string | Yes | none | "" | Yes | No | As in §6.4 | 12/128 | Always | As in §6.4 | As in §6.4 (a server refusal appears on this field) | `newPassword` | Secret |
 | confirmPassword | Confirm new password | PasswordField | string | Yes | none | "" | Yes | No | Client match | — | Always | — | As in §6.1 | not sent | Secret |
 
 **Before submit:** a stale access token is refreshed first, and a 401 triggers no automatic retry.
 
-**Actions:** "Change password" ("Changing password…"). The page also says "Changing your password signs you out everywhere, including this browser."
+**Actions:** "Change password" ("Changing password…"). A warning `Notice` (not an alert) above the form says "Changing your password signs you out everywhere, including this browser."
 
 **Success:** the session ends and the user goes to `/login` with "Password changed. Sign in again." Staff use the same form.
 
@@ -1404,11 +1406,11 @@ Every item here is PROPOSED. None replaces an as-built decision without the owne
 
 | # | Observation (location) | Recommendation | Benefit | Needs backend? |
 | --- | --- | --- | --- | --- |
-| R1 | Phone checked for presence only (`RegisterPage.tsx:47`) | Client check `^\+[0-9]{8,15}$`, with the error on the field | Saves a round trip | No |
+| R1 | **Done in UI-B3:** client check `^\+[0-9]{8,15}$` with the error on the field (`validation.ts` `phoneNumberError`) | — | Saves a round trip | No |
 | R2 | Country is free text (`ProfilePage.tsx:196-206`) | Native `<select>` of ISO countries; `format/country.ts` already exists | No invalid codes | No |
 | R3 | Profile stays editable when locked | Disable it when the KYC status is PENDING_REVIEW or APPROVED, or a legal name is set; a server lock flag later | No wasted edits | Optional |
-| R4 | Auth and money forms show server field errors only at the top | Use `validationErrorField` everywhere. For a refused note or description, return to the form step with the field marked and keep the key | Error appears next to its cause | No |
-| R5 | Change password clears the current password on every error (`ChangePasswordPage.tsx:60`) | Clear it only on 401 | Less retyping | No |
+| R4 | Money forms show server field errors only at the top (auth forms done in UI-B3) | Use `validationErrorField` everywhere. For a refused note or description, return to the form step with the field marked and keep the key | Error appears next to its cause | No |
+| R5 | **Done in UI-B3:** change password clears the current password only on a 401 | — | Less retyping | No |
 | R6 | Every staff text (KYC and transfer reasons, freeze reason, investigation outcome) uses a 3-row textarea (`TextAreaField.tsx:15`), but line breaks are refused | Single-line input, or convert newlines, plus a live "N / 500" counter | Input type matches the rule | No |
 | R7 | Only the customer search has a 429 countdown (`CustomerWalletPage.tsx:100-151`). KYC and transfer decisions, freeze/unfreeze, investigation close and the audit log stay enabled during a 429 | Reuse `useCountdown` or the search's countdown on those confirm buttons | No hammering; consistent staff feedback | No |
 | R8 | KYC 403 text names the staff role only, and the panel stays open (`KycDecision.tsx:123`) | Close the panel and use text that covers both causes; a distinct error code needs a doc 06 entry | Accurate wording | Optional |
