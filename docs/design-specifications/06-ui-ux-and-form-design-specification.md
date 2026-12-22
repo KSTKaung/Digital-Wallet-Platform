@@ -3,10 +3,11 @@
 | Field | Value |
 | --- | --- |
 | Document | 06 — UI/UX and Form Design Specification |
-| Version | 0.1 |
-| Baseline commit | `27dca4b33c94e3d94926be08c066f3a4f1540789` (`main`) |
-| Date | 2026-11-27 |
+| Version | 0.2 |
+| Baseline commit | `d7d904a7f4f7cbd55342cbbb3def445dbd38a152` (`main`); working tree includes the PR 13 documentation edits |
+| Date | 2026-12-22 |
 | Status | Draft (as-built specification) |
+| Previous version | 0.1 at `27dca4b`, archived in [revisions/2026-11-27-27dca4b](revisions/2026-11-27-27dca4b/06-ui-ux-and-form-design-specification.md) |
 | Related documents | [README](README.md) · [01 Overview](01-overview-and-scope.md) · [02 Database](02-database-schema-design.md) · [03 API](03-api-interface-specification.md) · [04 Logic](04-algorithmic-logic-and-control-flow.md) · [05 Security](05-error-handling-and-security-constraints.md) · [07 Traceability](07-traceability-and-open-questions.md) |
 
 This document describes the as-built React SPA in `frontend/`. Paths are relative to `frontend/src/` unless they start with `backend/` or `openapi/`. Endpoint contracts are in [03](03-api-interface-specification.md). Example values are synthetic. Status labels are explained in the [README](README.md#status-labels).
@@ -17,12 +18,12 @@ This document describes the as-built React SPA in `frontend/`. Paths are relativ
 
 | Aspect | As built | Status / evidence |
 | --- | --- | --- |
-| Stack | React 19.3.1, react-router 7.18.5, Vite 8.3.5, Tailwind CSS 4.3.3, TypeScript 6.0.3. No state or query library | IMPLEMENTED `frontend/package.json`; doc 08 §4D D2 |
-| Router | `createBrowserRouter(routes)`; one route table | IMPLEMENTED `App.tsx:4`, `routes/router.tsx:34` |
+| Stack | React 19.3.1, react-router 7.18.5, Vite 8.3.7, Tailwind CSS 4.3.3, TypeScript 6.0.3. No state or query library | IMPLEMENTED `frontend/package.json`; doc 08 §4D D2 |
+| Router | `createBrowserRouter(routes)`; one route table | IMPLEMENTED `App.tsx:4`, `routes/router.tsx:38-156` |
 | Hosting | nginx serves the SPA and proxies `/api/` and `/actuator/health` from the same origin | IMPLEMENTED `frontend/nginx.conf:37,73,78-79` |
 | CSP | `style-src 'self'`; no inline `style=` anywhere in `src` | IMPLEMENTED `nginx.conf:33` |
-| Page title | "{route title} · Digital Wallet" per route, from `handle.title` in the route table; the title follows the page heading ("Home", "Change password") until a later batch renames the page | IMPLEMENTED `routes/RouteFocus.tsx`, `routes/router.tsx` (B2; closes U1) |
-| Shell | Skip link → a frame chosen by the session (B2, 2026-12-14): public header (brand, "Demo — simulated money" badge, Sign in and Register when signed out); customer shell or admin shell (navy sidebar from `lg`, sticky top bar with the menu button below `lg`, demo badge and profile menu) → `<main id="main-content" tabIndex=-1>`. No footer, no breadcrumbs | IMPLEMENTED `routes/RootLayout.tsx`, `shell/` |
+| Page title | "{route title} · Digital Wallet" per route, from `handle.title` in the route table (titles listed in §1.3). Some titles differ from the page h1 (for example `/kyc` "Verification", `/withdraw` "Withdrawal", `/register` "Create account") | IMPLEMENTED `routes/RouteFocus.tsx`, `routes/router.tsx` (B2; closes U1) |
+| Shell | Skip link → a frame chosen by the session (B2, 2026-12-14): public header (brand, "Demo — simulated money" badge, Sign in and Register when signed out); customer shell or admin shell (navy sidebar from `lg`, sticky top bar with the menu button below `lg`, demo badge and profile menu) → `<main id="main-content" tabIndex=-1>`. In the shells `<main>` is `flex-1 px-4 py-6 lg:px-8` with no max width (each page sets its own); in the public frame it is `mx-auto max-w-5xl px-4 py-6`. Sidebar `w-64` (navy-900), drawer `w-72 max-w-[85vw]`. The staff shell shows "Staff console" under the brand. No footer, no breadcrumbs | IMPLEMENTED `routes/RootLayout.tsx:20-46`, `shell/AppShell.tsx:26-99`, `shell/parts.tsx:25-31`, `shell/PublicLayout.tsx:16-44` |
 | Render error | `RouteErrorPage` replaces the whole layout: "Something went wrong" with a full-reload link | IMPLEMENTED `pages/RouteErrorPage.tsx:5-23` |
 
 ### 1.2 Roles in the UI
@@ -30,8 +31,10 @@ This document describes the as-built React SPA in `frontend/`. Paths are relativ
 | Role | UI test | Evidence |
 | --- | --- | --- |
 | `CUSTOMER` | `hasRole('CUSTOMER')` | `auth/roles.ts:10` |
-| `COMPLIANCE_OFFICER` | `COMPLIANCE_ROLES` | `pages/admin/staffNav.ts:15` |
-| `ADMIN` | `ADMIN_ROLES` | `staffNav.ts:18` |
+| `COMPLIANCE_OFFICER` | `COMPLIANCE_ROLES` (KYC reviews, Transfer reviews, Investigations) | `pages/admin/staffNav.ts:27` |
+| `ADMIN` | `ADMIN_ROLES` (Wallet management) | `staffNav.ts:30` |
+| `ADMIN` or `COMPLIANCE_OFFICER` | `AUDIT_LOG_ROLES` (Audit log; MVP-ADR-28) | `staffNav.ts:33` |
+| Staff guard | `STAFF_ROLES` = both staff roles, used on `/admin` | `auth/roles.ts:8` |
 | Staff (derived) | Has a staff role **and no** `CUSTOMER` role | `auth/roles.ts:13-15` |
 | Anonymous | `status === 'signedOut'` | `auth/authContext.ts:6` |
 
@@ -46,19 +49,33 @@ Roles are decoded from the JWT `roles` claim for display only; only the three kn
 
 Evidence: `auth/RequireAuth.tsx:21-38`, `auth/RequireRole.tsx:11-32`. Status: IMPLEMENTED.
 
-| Route | Element | Guard |
-| --- | --- | --- |
-| `/` | `HomePage` (content depends on role) | none |
-| `/register`, `/verify`, `/login` | auth pages | none (the Login page says "You are signed in" when already signed in) |
-| `/forgot-password`, `/reset-password` | `PasswordResetPage start="request"` / `start="code"` | none |
-| `/settings/password` | `ChangePasswordPage` | `RequireAuth` (any role) |
-| `/profile`, `/kyc`, `/deposit`, `/withdraw`, `/transfer`, `/transfers`, `/transfers/:id`, `/transactions` | customer pages | `RequireRole [CUSTOMER]` |
-| `/admin` | `AdminHome`: redirects to the role's first staff screen | `RequireRole [COMPLIANCE_OFFICER, ADMIN]` |
-| `/admin/kyc`, `/admin/kyc/:id`, `/admin/transfer-reviews`, `/admin/transfer-reviews/:transferId` | compliance pages | staff guard plus `[COMPLIANCE_OFFICER]` |
-| `/admin/customers` | `CustomerWalletPage` ("Wallet freeze") | staff guard plus `[ADMIN]` |
-| `/admin/*`, `*` | `NotFoundPage` | staff guard / none |
+| Route | Element | Tab title (`handle.title`) | Guard |
+| --- | --- | --- | --- |
+| `/` | `HomePage` (content depends on role) | Home | none |
+| `/register` | `RegisterPage` | Create account | none |
+| `/verify` | `VerifyPage` | Verify your email | none |
+| `/login` | `LoginPage` (says "You are signed in" when already signed in) | Sign in | none |
+| `/forgot-password` | `PasswordResetPage start="request"` | Forgot password | none |
+| `/reset-password` | `PasswordResetPage start="code"` | Reset password | none |
+| `/settings/password` | `ChangePasswordPage` | Change password | `RequireAuth` (any role) |
+| `/profile` | `ProfilePage` | Profile | `RequireRole [CUSTOMER]` |
+| `/kyc` | `KycPage` | Verification | `RequireRole [CUSTOMER]` |
+| `/deposit`, `/withdraw` | `MoneyMovementPage kind="deposit"` / `"withdrawal"` | Deposit / Withdrawal | `RequireRole [CUSTOMER]` |
+| `/transfer` | `TransferPage` | Transfer | `RequireRole [CUSTOMER]` |
+| `/transfers`, `/transfers/:id` | `TransfersPage`, `TransferDetailPage` | Transfers / Transfer details | `RequireRole [CUSTOMER]` |
+| `/transactions` | `TransactionsPage` | Transactions | `RequireRole [CUSTOMER]` |
+| `/admin` | `AdminHome`: `<Navigate replace>` to the role's first staff item (COMPLIANCE_OFFICER → `/admin/kyc`, ADMIN → `/admin/customers`), else `/` | Staff console | `RequireRole STAFF_ROLES` |
+| `/admin/kyc`, `/admin/kyc/:id` | `KycQueuePage`, `KycReviewPage` | KYC reviews / KYC review | staff guard plus `COMPLIANCE_ROLES` |
+| `/admin/transfer-reviews`, `/admin/transfer-reviews/:transferId` | `TransferReviewQueuePage`, `TransferReviewPage` | Transfer reviews / Transfer review | staff guard plus `COMPLIANCE_ROLES` |
+| `/admin/investigations`, `/admin/investigations/:investigationId` | `InvestigationsPage`, `InvestigationPage` (PR 10) | Investigations / Investigation | staff guard plus `COMPLIANCE_ROLES` |
+| `/admin/customers` | `CustomerWalletPage` ("Wallet management", PR 12) | Wallet management | staff guard plus `ADMIN_ROLES` |
+| `/admin/audit-log` | `AuditLogPage` (PR 11) | Audit log | staff guard plus `AUDIT_LOG_ROLES` (ADMIN, COMPLIANCE_OFFICER) |
+| `/admin/*` | `NotFoundPage` | Page not found | staff guard: a signed-out user goes to `/login` and a customer gets "Not available", so only staff see "Page not found" |
+| `*` | `NotFoundPage` | Page not found | none |
 
-Evidence: `routes/router.tsx:34-91`. Status: IMPLEMENTED.
+The root route's `errorElement` is `RouteErrorPage`.
+
+Evidence: `routes/router.tsx:38-156`, `pages/admin/AdminHome.tsx:10-14`, `pages/admin/staffNav.ts:35-79`. Status: IMPLEMENTED.
 
 **Where the user lands after sign-in** (`auth/redirect.ts:16-54`):
 - The `from` path is used only if `safeRedirectPath` accepts it: one leading `/`, no backslash, no control or space characters, not an auth page, at most 2048 characters.
@@ -67,21 +84,22 @@ Evidence: `routes/router.tsx:34-91`. Status: IMPLEMENTED.
 
 ### 1.4 Main navigation per role
 
-Updated 2026-12-14 (UI-B2, doc 08 §4H.4). The frame is chosen by the session in `RootLayout`, not by the URL: a customer gets the customer shell, a staff user the admin shell ("Staff console"), anyone else the public header. In the shells, `<nav aria-label="Main">` is the sidebar (from `lg`, 1024 px), grouped in sections with icons; below `lg` the same items open from the top bar's "Open menu" button in a drawer (a `Dialog` titled "Menu" with a nav labelled "Mobile"), which closes on Escape, on Close and on choosing an item. The active item has `aria-current="page"`. Items are listed only for screens that exist (`shell/navModel.ts`, `pages/admin/staffNav.ts`). Status: IMPLEMENTED.
+Updated 2026-12-14 (UI-B2, doc 08 §4H.4). The frame is chosen by the session in `RootLayout`, not by the URL: a customer gets the customer shell, a staff user the admin shell ("Staff console"), anyone else the public header. In the shells, `<nav aria-label="Main">` is the sidebar (from `lg`, 1024 px), grouped in sections with icons; below `lg` the same items open from the top bar's "Open menu" button in a drawer (a `Dialog` titled "Menu" with a nav labelled "Mobile"), which closes on Escape, on Close and on choosing an item. The active item has `aria-current="page"`. Items are listed only for screens that exist (`shell/navModel.ts:35-79`, `pages/admin/staffNav.ts:35-74`). Staff sections are built from each item's `section` in list order, then *Account* (`navModel.ts:63-79`). Icons: Investigations `SearchIcon`, Audit log `ListIcon`, Wallet management `LockIcon`. Status: IMPLEMENTED.
 
 | State / role | Items |
 | --- | --- |
 | Restoring | Brand and demo badge only (avoids flicker) |
 | Signed out | Sign in · Register |
 | `CUSTOMER` | Overview · Deposit · Withdrawal · Transfer; *Activity:* Transactions · Transfers; *Account:* Profile · Verification · Security |
-| `COMPLIANCE_OFFICER` | *Reviews:* KYC reviews · Transfer reviews; *Account:* Account settings |
-| `ADMIN` | *Wallets:* Wallet management; *Account:* Account settings |
+| `COMPLIANCE_OFFICER` | *Reviews:* KYC reviews · Transfer reviews · Investigations; *Oversight:* Audit log; *Account:* Account settings |
+| `ADMIN` | *Wallets:* Wallet management; *Oversight:* Audit log; *Account:* Account settings |
 
 - The profile menu (top bar) is a disclosure button showing the role label (Customer, Compliance officer, Administrator), with Security or Account settings and Sign out. It closes on Escape, an outside click, Tab out and navigation. No email or name is shown (B2-2).
 - Sign out is a `<button>`. It shows "Signing out…" and is disabled while it runs, and a ref guard blocks a double click.
 - Deposit, Withdrawal and Transfer stay in the nav even when the customer has no wallet or a frozen one; the target page explains what is wrong.
-- The ADMIN item is "Wallet management" (doc 08 §4H U7). Since PR 12 the page has that heading and finds the customer by email or wallet number before a freeze or unfreeze (MVP-ADR-29).
+- The ADMIN item is "Wallet management" (doc 08 §4H U7). Since PR 12 the page has the same heading and h1: it finds one customer by exact email or wallet number, shows a masked summary and the wallet, and offers freeze or unfreeze according to the wallet status (MVP-ADR-29; `CustomerWalletPage.tsx:86-492`). MVP-ADR-29 calls it the "Customers screen"; the UI never uses that name.
 - A user holding CUSTOMER and a staff role gets the customer shell (`isStaff` is false when CUSTOMER is present).
+- The staff home (`/` for staff) lists the same items as links under "Staff area" (`AdminHome.tsx:17-36`). A user holding both staff roles sees every staff item. On the Audit log, the ADMIN category wins (`AuditLogPage.tsx:80`).
 - Every route has a title (`handle.title`): the tab shows "{title} · Digital Wallet". After a path change (not a query-only change) focus moves to the page's `h1`, or `<main>` when no heading has rendered yet, unless the page already moved focus inside `<main>` (`routes/RouteFocus.tsx`). The first load does not move focus, but a redirect during it does (for example `/admin` → the first staff screen, or a guarded page → `/login`): the user lands on the heading of the page they are sent to.
 - Signing in or out changes only the chrome: one `Frame` component keeps `<main>` and the routed page in place, so the page is not remounted.
 - A signed-in user with no role the UI knows gets the public header with Sign out.
@@ -194,19 +212,31 @@ flowchart TD
 
 Break point: the customer gets no in-app notice when a held transfer is decided.
 
-### J6 Customer self-freeze, and the ADMIN freeze dead end
+### J6 Customer self-freeze and ADMIN wallet management
 
 ```mermaid
 flowchart TD
   A["Dashboard: Freeze wallet"] --> B["Inline confirm: Freeze your wallet?"]
   B -->|"Yes, freeze my wallet"| C["POST /wallet/freeze, 200 FROZEN"]
   C --> D["Money actions replaced by frozen explanation: contact support"]
-  D --> E["ADMIN /admin/customers: types the customer UUID and a reason"]
-  E -->|"Freeze or Unfreeze, then confirm"| F["Result: status FROZEN or ACTIVE"]
-  E -->|"404"| G["Could not find a wallet for this customer ID"]
+  D --> E["ADMIN /admin/customers: Search by Email or Wallet number"]
+  E -->|"client check fails"| E0["Error on the field, no request"]
+  E -->|"POST /admin/customers/search 404"| E1["No customer found."]
+  E -->|"429 with Retry-After"| E2["Too many searches countdown, Search disabled"]
+  E -->|"200"| F["Customer card: masked name and email, account status, KYC status, wallet"]
+  F -->|"wallet ACTIVE"| G["Reason, then Freeze wallet (danger)"]
+  F -->|"wallet FROZEN"| G2["Reason, then Unfreeze wallet"]
+  F -->|"no wallet or CLOSED"| H["No action offered"]
+  G --> I["ConfirmDialog: Freeze this wallet?"]
+  G2 --> I2["ConfirmDialog: Unfreeze this wallet?"]
+  I -->|"200"| J["GET /admin/customers/customerId/wallet, success notice with the status"]
+  I2 -->|"200"| J
+  I -->|"404"| K["We could not find a wallet for this customer. Search again."]
+  J -->|"re-read fails"| L["Details may be out of date: Reload details, no action offered"]
+  J -->|"re-read 404"| M["This customer is no longer available."]
 ```
 
-Dead end: the ADMIN has no screen that shows a customer's ID or the wallet's current status (GAP, needs backend).
+The PR 12 search ends the old dead end, where the ADMIN typed a customer UUID and could not see the wallet status (MVP-ADR-29, superseding doc 08 §4D D5). Status: IMPLEMENTED (`pages/admin/CustomerWalletPage.tsx:170-312`, `customerWalletText.ts`). The customer still cannot unfreeze; only an ADMIN can (`customerWalletText.ts:162`).
 
 ### J7 Compliance KYC review
 
@@ -234,13 +264,46 @@ flowchart TD
   D -->|"409"| I["No longer held: reload"]
 ```
 
+### J9 Compliance investigation (PR 10)
+
+```mermaid
+flowchart TD
+  A["/admin/investigations: Status filter, default Open"] --> B["Row link: Review (OPEN) or Details (CLOSED)"]
+  B --> C["/admin/investigations/:investigationId: details, risk assessment, transfer, sender"]
+  C -->|"OPEN only"| D["Close this investigation: Outcome"]
+  D -->|"Close investigation, client check fails"| D1["Error on Outcome, focus"]
+  D -->|"Close investigation, valid"| E["ConfirmDialog: Close this investigation?"]
+  E -->|"Yes, close it: 200"| F["The investigation is closed notice, outcome shown"]
+  E -->|"409 INVALID_INVESTIGATION_STATE"| G["This investigation is no longer open, details reloaded"]
+  E -->|"400 naming outcome"| H["Dialog closes, error on Outcome, focus"]
+  E -->|"404"| I["We could not find this investigation."]
+```
+
+The system opens an investigation when the risk rules block a transfer. The customer never sees it (`investigationText.ts:56-59`). Status: IMPLEMENTED.
+
+### J10 Staff audit-log read (PR 11)
+
+```mermaid
+flowchart TD
+  A["/admin/audit-log opens: From and To today (Bangkok)"] -->|"GET /admin/audit-logs"| B["Entries, page 1, newest first"]
+  A --> C["Change filters, Apply"]
+  C -->|"client check fails"| D["Field errors, focus first invalid"]
+  C -->|"valid"| B
+  B -->|"Refresh, or Next or Previous"| B
+  B -->|"empty"| E["No audit entries in this range."]
+  B -->|"400 VALIDATION_ERROR"| F["Error notice without Try again"]
+  B -->|"other failure"| G["Error notice with Try again"]
+```
+
+Reading the log is itself audited, so the page never refetches on window focus (`AuditLogPage.tsx:71-77`). Status: IMPLEMENTED.
+
 ## 3. Screen inventory
 
 | # | Screen | Route | Role | Guard | Purpose | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | S01 | Home (anonymous) | `/` | anonymous | none | Landing page and platform status | IMPLEMENTED |
 | S02 | Wallet dashboard | `/` | CUSTOMER | none (content by role) | Balance, status, limits, entry points, self-freeze | IMPLEMENTED |
-| S03 | Staff home | `/` | staff | none | Links to the role's staff screens | IMPLEMENTED |
+| S03 | Staff home | `/` | staff | none | "Staff area" links to the role's staff screens (from `staffItemsFor`) | IMPLEMENTED |
 | S04 | Create an account | `/register` | anonymous | none | Registration | IMPLEMENTED |
 | S05 | Verify your account | `/verify` | anonymous | none | OTP verification and resend | IMPLEMENTED |
 | S06 | Sign in | `/login` | anonymous | none | Sign in, session notices | IMPLEMENTED |
@@ -255,22 +318,25 @@ flowchart TD
 | S15 | Transfers | `/transfers` | CUSTOMER | RequireRole | Paged list of transfers | IMPLEMENTED |
 | S16 | Transfer details | `/transfers/:id` | CUSTOMER | RequireRole | One transfer; cancel while held | IMPLEMENTED |
 | S17 | History | `/transactions` | CUSTOMER | RequireRole | Paged ledger history | IMPLEMENTED |
-| S18 | Admin landing | `/admin` | staff | staff guard | Redirect to the first allowed screen | IMPLEMENTED |
+| S18 | Admin landing | `/admin` | staff | staff guard | Redirect: COMPLIANCE_OFFICER → `/admin/kyc`, ADMIN → `/admin/customers` | IMPLEMENTED |
 | S19 | KYC reviews | `/admin/kyc` | COMPLIANCE_OFFICER | staff + compliance | Review queue by status | IMPLEMENTED |
 | S20 | KYC application | `/admin/kyc/:id` | COMPLIANCE_OFFICER | staff + compliance | Detail, approve, reject | IMPLEMENTED |
 | S21 | Transfer reviews | `/admin/transfer-reviews` | COMPLIANCE_OFFICER | staff + compliance | Queue of held transfers | IMPLEMENTED |
 | S22 | Transfer review | `/admin/transfer-reviews/:transferId` | COMPLIANCE_OFFICER | staff + compliance | Detail, risk, parties, history, approve, reject | IMPLEMENTED |
-| S23 | Wallet freeze | `/admin/customers` | ADMIN | staff + admin | Freeze or unfreeze a wallet by customer ID | IMPLEMENTED |
-| S24 | Page not found | `*`, `/admin/*` | any | none / staff | Unknown path | IMPLEMENTED |
+| S23 | Wallet management | `/admin/customers` | ADMIN | staff + admin | Find a customer by exact email or wallet number, read the masked summary and wallet, freeze or unfreeze with a reason | IMPLEMENTED (PR 12) |
+| S24 | Page not found | `*` (none); `/admin/*` (staff guard, so customers see S25 and signed-out users go to `/login`) | any / staff | none / staff | Unknown path | IMPLEMENTED |
 | S25 | Not available | any role-guarded route | wrong role | RequireRole | Role refusal | IMPLEMENTED |
 | S26 | Checking your session | any guarded route | any | RequireAuth | Shown while the session is restored | IMPLEMENTED |
 | S27 | Something went wrong | any (`errorElement`) | any | none | Render failure | IMPLEMENTED |
+| S28 | Investigations | `/admin/investigations` | COMPLIANCE_OFFICER | staff + compliance | Paged list filtered by status (Open, All, Closed) | IMPLEMENTED (PR 10) |
+| S29 | Investigation | `/admin/investigations/:investigationId` | COMPLIANCE_OFFICER | staff + compliance | Details, risk assessment, transfer, sender; close with a staff-only outcome | IMPLEMENTED (PR 10) |
+| S30 | Audit log | `/admin/audit-log` | ADMIN, COMPLIANCE_OFFICER | staff + audit-log roles | Read-only audit entries of the role's category in a Bangkok day range | IMPLEMENTED (PR 11) |
 
 ## 4. Design system (as built)
 
 ### 4.1 Tokens
 
-**Updated 2026-12-14 (UI modernization B1, doc 08 §4H):**
+**Updated 2026-12-14 (UI modernization B1, doc 08 §4H); re-verified 2026-12-22 at `d7d904a`:**
 - `frontend/src/index.css` defines the design tokens in Tailwind 4's `@theme`. The theme is **light only** (U1): `color-scheme: light`, and the `dark:` variant is redefined to apply only under a `.dark` class that no element gets. The `dark:` classes still in page files are dead and are removed screen by screen (B3–B8).
 - The font is **Inter**, self-hosted from `frontend/public/fonts/InterVariable.woff2` under the SIL OFL (U2), with the system stack as a fallback.
 - `src/styles/tokens.test.ts` checks the WCAG contrast of the text pairs (at least 4.5:1) and of the input border (at least 3:1).
@@ -278,7 +344,7 @@ flowchart TD
 
 | Token | Value | Use |
 | --- | --- | --- |
-| `navy-900` (`-950`, `-800`, `-700`) | `#101c36` | Shell, dark surfaces, dialog backdrop |
+| `navy-900` / `-950` / `-800` / `-700` | `#101c36` / `#0b1326` / `#1b2a4a` / `#2a3c63` | `-900` sidebar, drawer and dialog backdrop (`/50`); `-800` nav hover; `-700` active nav item |
 | `primary-600` / `-700` / `-800`; `-50`, `-100` | `#2563eb` / `#1d4ed8` / `#1e40af`; `#eff6ff`, `#dbeafe` | Primary action (hover `-700`), links (`-700`), focus ring (`-600`), info tint |
 | `success-600` / `-700` / `-50` | `#16a36a` / `#0f7a4f` / `#ecfdf3` | `-600` for fills, icons and borders only; `-700` for text |
 | `warning-500` / `-800` / `-50` | `#f59e0b` / `#92400e` / `#fffbeb` | `-500` for fills, icons and borders only; `-800` for text |
@@ -295,36 +361,41 @@ General text stays on Tailwind's slate scale (`slate-900` primary, `slate-600` s
 
 | Element | Classes |
 | --- | --- |
-| Brand | `text-2xl font-semibold` |
+| Brand ("Digital Wallet" link) | `text-lg font-semibold`; white on the sidebar, slate-900 in the top bar |
 | h1 | `text-xl font-semibold` |
-| h2 | `text-lg font-medium` (pages not yet redesigned); `text-lg font-semibold` in `Dialog` and `CardHeader` |
+| h2 | `text-lg font-medium` (pages not yet redesigned); `text-lg font-semibold` in `Dialog` and `CardHeader`; `text-base font-semibold` for the customer name and the "Wallet" h3 on Wallet management (`CustomerWalletPage.tsx:504-526`) |
 | Body | `text-base` |
 | Labels, hints, tables, buttons | `text-sm` |
 | Inputs | `text-base` (prevents iOS zoom) |
 | Available balance | `text-lg font-semibold` |
-| Codes and IDs | `font-mono`, staff screens only |
+| Codes and IDs | `font-mono`, staff screens only (`text-xs` in the audit-log table) |
+| Nav section headings | `text-xs font-semibold tracking-wider uppercase text-slate-300` (`shell/NavList.tsx:28`) |
 
 **Spacing:**
 - Forms use `space-y-4`; step pages use `space-y-5`.
-- Padding: panels `p-4`, notices `p-3`, buttons `px-4 py-2`, inputs `px-3 py-2`.
+- Padding: `Card` `p-5 sm:p-6`, panels not yet redesigned `p-4`, notices `p-3`, buttons `px-4 py-2` (`md`) or `px-3 py-1.5` (`sm`), inputs `px-3 py-2`, dialog `p-6`, sidebar and drawer `p-4`.
 - Gap between buttons: `gap-2`.
 
 **Widths:**
 
 | Width | Used by |
 | --- | --- |
-| `max-w-5xl` | Shell and list pages |
-| `max-w-3xl` | Transfer review detail |
-| `max-w-2xl` | KYC (customer), KYC review detail, Wallet freeze |
+| `max-w-5xl` | Public frame `<main>` and header; `RouteErrorPage`. The shells' `<main>` has no max width, so list pages use the whole content area |
+| `max-w-3xl` | Transfer review detail, Investigation detail |
+| `max-w-2xl` | KYC (customer), KYC review detail, Wallet management |
 | `max-w-xl` | Deposit, Withdraw, Transfer, Transfer details |
-| `max-w-md` | Auth pages and Profile |
-| `max-w-xs` | KYC queue filter |
+| `max-w-md` | Auth pages and Profile (`AuthPage`); centred `Dialog` |
+| `max-w-sm` | `EmptyState` text |
+| `max-w-xs` | KYC queue and Investigations status filter |
+| `w-64` / `w-72 max-w-[85vw]` / `w-56` | Sidebar / mobile drawer / profile-menu panel |
 
-**Breakpoints:** only `sm` (640 px). There are no `md:`, `lg:` or `xl:` classes.
+**Breakpoints:** `sm` (640 px): label/value grids, card padding, the role label in the profile button. `lg` (1024 px): the sidebar and the menu button (`shell/AppShell.tsx:46-86`), and the three-column audit-log filter grid (`AuditLogPage.tsx:132`). There are no `md:` or `xl:` layout classes (`md` exists only as a `Button` size name).
 
-**Radius:** `rounded` on nav links and links, `rounded-md` on buttons, inputs and notices, `rounded-lg` on panels not yet redesigned, `rounded-card` on `Card` and `Dialog`, `rounded-full` on chips.
+**Radius:** `rounded` on links and the brand, `rounded-md` on buttons, inputs, notices and nav items, `rounded-lg` on panels not yet redesigned (for example Investigation detail and the close panel), `rounded-card` on `Card`, the centred `Dialog` and the profile-menu panel, `rounded-r-card` on the drawer, `rounded-full` on chips.
 
-**Shadows:** `shadow-xs` on inputs, `shadow-card` on `Card` and toasts, `shadow-xl` on dialogs. Panels not yet redesigned have no shadow.
+**Shadows:** `shadow-xs` on inputs, `shadow-card` on `Card`, toasts and the profile-menu panel, `shadow-xl` on dialogs and the drawer. Panels not yet redesigned have no shadow.
+
+**Design-system debt (INFERRED):** the PR 10 screens still use raw Tailwind colours and dead `dark:` classes instead of tokens: the "closed" notice in `blue-*` (`InvestigationPage.tsx:140`) and the close panel in `amber-*` (`InvestigationClose.tsx:107`). The PR 12 screen uses only the B1 components (`Card`, `Notice`, `StatusChip`, `Button`, `ConfirmDialog`).
 
 ### 4.2 Shared components
 
@@ -340,11 +411,11 @@ General text stays on Tailwind's slate scale (`slate-900` primary, `slate-600` s
 | `StatusChip` | tones success, warning, danger, info, neutral | meaning carried by text; border as a non-colour cue | `StatusChip.tsx` |
 | `Notice` | tones info, success, warning, danger; optional title and icon | `role="alert"` for danger, `role="status"` otherwise | `components/Notice.tsx` |
 | `Card`, `CardHeader` | `as` section, div or article; `padding="none"`; header with title, description, actions and heading level | real heading element | `components/Card.tsx` |
-| `Skeleton`, `LoadingSkeleton` | grey blocks; a labelled loading region | blocks `aria-hidden`; `role="status"` with a visually hidden "Loading…" | `components/Skeleton.tsx` |
-| `EmptyState` | icon, title, description, action | — | `components/EmptyState.tsx` |
+| `Skeleton`, `LoadingSkeleton` | grey blocks; a labelled loading region. Used only by the Audit log ("Loading audit entries…") | blocks `aria-hidden`; `role="status"` with a visually hidden "Loading…" | `components/Skeleton.tsx` |
+| `EmptyState` | icon, title, description, action; text `max-w-sm`. Used only by the Audit log | — | `components/EmptyState.tsx` |
 | Icons | 25 original line icons | `aria-hidden` unless titled (then `role="img"`) | `components/icons.tsx` |
-| `Dialog`, `ConfirmDialog` | native `<dialog>`; title, description, footer; `dismissible`; confirm tone primary or danger, `busy`, `error` | modal, focus moves in and returns to the opener; Escape closes unless busy; errors inside as `role="alert"` | `components/Dialog.tsx`, `ConfirmDialog.tsx` |
-| `ToastProvider`, `useToast` | tones info, success, warning, danger; at most 3; auto-dismiss after 5 s | polite `role="status"` region; "Dismiss notification" button. Never used for a money result or as the only error feedback (U8) | `components/Toast.tsx`, mounted in `App.tsx` |
+| `Dialog`, `ConfirmDialog` | native `<dialog>`; title, description, footer; `dismissible`; `variant` `center` (`max-w-md`) or `drawer` (left, navy, full height); ConfirmDialog tone primary or danger, `busy` (Cancel disabled, not dismissible), `error` shown inside. Used by the mobile nav (drawer), Wallet management freeze/unfreeze and Investigation close (center) | modal, focus moves in and returns to the opener; Escape closes unless busy; errors inside as `role="alert"` | `components/Dialog.tsx`, `ConfirmDialog.tsx` |
+| `ToastProvider`, `useToast` | tones info, success, warning, danger; at most 3; auto-dismiss after 5 s. Mounted in `App.tsx`, but **no page uses it yet** | polite `aria-live="polite"` region (deliberately not `role="status"`); "Dismiss notification" button. Never used for a money result or as the only error feedback (U8) | `components/Toast.tsx`, mounted in `App.tsx` |
 | Domain chips | `WalletStatusChip`, `LedgerStatusChip`, `TransferStatusChip`, `TransferLedger`. An unknown value is shown as sent | sr-only "Not posted" | `pages/wallet/WalletChips.tsx`, `pages/transfer/TransferParts.tsx:14-46` |
 | `ErrorNotice` / `LoadErrorNotice` | message plus "Reference: {correlationId}"; optional actions | `role="alert"`, receives focus | `components/ErrorNotice.tsx` (built on `Notice`) |
 | `InfoNotice`, `RefreshFailed`, `KycRequiredNotice` | status text; inline refresh error; "Complete KYC to continue." with "Go to KYC" | `role="status"` (RefreshFailed has none) | `ErrorNotice.tsx`, `RefreshFailed.tsx`, `KycRequiredNotice.tsx` |
@@ -352,25 +423,29 @@ General text stays on Tailwind's slate scale (`slate-900` primary, `slate-600` s
 | `BangkokTime`, `formatMoney` | "19 Nov 2026, 17:30 (Bangkok time)"; "1,500.00 THB", formatted from the decimal text and never rounded | `<time dateTime>`; signs written as text | `BangkokTime.tsx`, `format/money.ts:45-72` |
 | `HealthStatus` | "Platform status" panel | `aria-live="polite"` | `HealthStatus.tsx:10-68` |
 | Hooks | `useSubmitGuard`, `useFocusFirstInvalid`, `useFocusOn`, `useCountdown`; `useLoad`, `useRefetchOnFocus`, `usePageParam` | — | `components/formHooks.ts`, `dataHooks.ts` |
+| Shell: `Frame`, `NavList`, `MobileNavDrawer`, `ProfileMenu`, `SignOutButton`, `PublicHeader`, `Brand`, `DemoBadge`, `MainContent` | frame modes restoring, signedOut, noRole, customer, staff; nav sections with icons; active item `border-l-4 border-primary-600 bg-navy-700` | sidebar `<aside aria-label="Sidebar">` with `<nav aria-label="Main">`; drawer nav "Mobile"; profile button `aria-expanded`/`aria-controls`, role label `sr-only` below `sm`; DemoBadge is an info `StatusChip` "Demo — simulated money" | `shell/*.tsx` |
+| Radio group | native `<input type="radio">` in a `<fieldset>`/`<legend>`, `accent-primary-600`; no shared component | native semantics | `CustomerWalletPage.tsx:332-350` (only use) |
 
 **Patterns** (all IMPLEMENTED):
 
 | Pattern | As built |
 | --- | --- |
 | Load state | `loading`, then `error` (with "Try again") or `loaded`. If a refresh fails, the old data stays on screen with a red line |
-| Refresh | A Refresh button plus refetch when the window regains focus. Nothing polls (D7) |
-| Page number | `?page=N` in the URL: 1-based in the UI, 0-based in the API, size 20 |
-| Inline confirm panel | An amber section. Its heading takes focus; it has a "Yes, …" primary and a Cancel. Escape closes most of them (not KYC submit or the money confirms) |
+| Refresh | A Refresh button plus refetch when the window regains focus (`useLoad`). Nothing polls (D7). Exception: the Audit log refreshes only on Apply or Refresh, never on focus, because each read is audited |
+| Page number and filter | `?page=N` in the URL: 1-based in the UI, 0-based in the API, size 20. List filters live in `?status=` (KYC queue, Investigations; the default has no parameter). Exception: the Audit log keeps its filters and page in component state, not the URL (ids are not kept in links) |
+| Inline confirm panel | An amber section. Its heading takes focus; it has a "Yes, …" primary and a Cancel. Escape closes most of them (not KYC submit or the money confirms). Still used by customer self-freeze, cancel transfer, KYC submit, money confirms, and the KYC and transfer review decisions |
+| Modal confirm (`ConfirmDialog`) | Used by the screens built after B1: Wallet management freeze/unfreeze (danger tone for freeze) and Investigation close. Shows the typed reason/outcome quoted; errors inside the dialog; a server field error closes it and focuses the field |
 | Step flow on one route | form → confirm → result, held in component state |
-| Retry-After countdown | The button shows "Wait N s" on money confirm, recipient lookup and resend code |
+| Retry-After countdown | The button shows "Wait N s" on money confirm, recipient lookup and resend code (`useCountdown`). Wallet management search has its own countdown: a warning Notice "Too many searches. Try again in N seconds.", Search disabled, then "You can search again now." (`CustomerWalletPage.tsx:134-151,375-389`) |
 | Unknown values | Every label map falls back to the raw code |
 
-**Not present:**
-- modal dialog (`role="dialog"`) and a shared `ConfirmDialog` component (Discrepancy X1);
-- toast, date picker (the native `type="date"` is used), checkbox or radio, tabs, breadcrumbs, tooltip;
-- spinner or skeleton (loading is text), icons, search input, copy-to-clipboard;
-- mobile menu, theme toggle, danger button variant;
-- a visible required-field marker. Only optional fields are marked "(optional)", and there are no placeholders.
+**Not present** (re-verified 2026-12-22):
+- date picker (the native `type="date"` is used: profile date of birth, audit-log From/To), checkbox, shared radio component, tabs, breadcrumbs, tooltip, search-as-you-type, copy-to-clipboard (a `CopyIcon` exists but nothing uses it), theme toggle;
+- spinner (loading is text everywhere except the Audit log skeleton);
+- a "* Required field" legend (the `*` marker exists in `Field`; see the Field row);
+- placeholders.
+
+Now present, and wrongly listed as missing in v0.1: modal `Dialog`/`ConfirmDialog`, toasts (mounted, unused), icons, skeleton, the mobile menu (drawer) and the danger button variant (used only for the ADMIN freeze).
 
 ## 5. Page specifications
 
@@ -380,7 +455,7 @@ All pages share the shell from §1.1.
 | --- | --- | --- | --- | --- |
 | S01 Home (anonymous) | h1 "Home", then Platform status | `status` from health: "Gateway is up", "Gateway returned {code} ({errorCode})" or "Gateway is unreachable" | `GET /actuator/health` | checking / ok / bad |
 | S02 Wallet dashboard | h1 "Home". **Wallet** panel (with Refresh), **Limits** panel, Platform status | Available balance (`availableBalance`, `currency`), Reserved (`reservedBalance`), Wallet number (`walletNumber`), Status chip (`status`), Tier (`tier`), Created (`createdAt`). Limits table: Minimum, Per transaction and Per day for Deposit, Withdrawal and Transfer (`min*`, `single*`, `daily*`) | `GET /wallet`, then `GET /wallet/limits`; `POST /wallet/freeze` | Loading "Loading your wallet…". No wallet: KycRequiredNotice. Error: "Try again". Limits error: wallet still shown. Not active: amber explanation replaces the actions. Freeze done: "Your wallet is now frozen." |
-| S03 Staff home | h1, "Staff area" list, Platform status | links | health | — |
+| S03 Staff home | h1 "Home", "Staff area" list (`AdminHome.tsx:17-36`), Platform status | Links per role: KYC reviews, Transfer reviews, Investigations, Wallet management, Audit log | health | — |
 | S04 Register | `AuthPage` (`max-w-md`) | — | `POST /auth/register` | "Creating account…"; errors in the top notice |
 | S05 Verify | `AuthPage`; resend block; "Register again" | email in the intro, if handed over | `POST /auth/verify-otp`, `POST /auth/resend-otp` | done: "Account verified" with a Sign in link |
 | S06 Sign in | `AuthPage`; router-state notices above the form | — | `POST /auth/login` | every 401: `LOGIN_FAILED_MESSAGE` |
@@ -393,15 +468,123 @@ All pages share the shell from §1.1.
 | S15 Transfers | full width; table and Pager | Created, Direction, Other party (masked), Amount (signed), Status chip with category, Ledger, Details link | `GET /transfers?page&size` | empty: "No transfers yet." |
 | S16 Transfer details | `max-w-xl` | `TransferSummary` and held note | `GET /transfers/{id}`, cancel | 404/400: "We could not find this transfer." |
 | S17 History | full width | Posted (`postedAt`), Type, In or out, Amount (signed), Reference, Ledger | `GET /transactions?page&size` | empty: "No transactions yet." |
-| S18 Admin landing | `<Navigate replace>` | — | — | — |
+| S18 Admin landing | `<Navigate replace>` to the first `staffItemsFor` item, else `/` | — | — | — |
 | S19 KYC reviews | full width; Status select (`max-w-xs`), table, Pager | Submitted, Name (`maskedName`, Customer ID), Level, Document (type plus masked reference, mono), Status chip, Decided, Review/Details | `GET /admin/kyc/applications` | per-status empty messages |
 | S20 KYC application | `max-w-2xl`; status chip, detail rows, decision block | Legal name, DOB and Country (at submission), level, type, masked reference, Submitted, Decided, Rejection reason, Reviewer ID, Customer ID, Application ID, Created, Last updated | detail, approve, reject | 409 stale: reload |
 | S21 Transfer reviews | full width; two notes, table, Pager | Reference (mono), Amount (right-aligned), Held, Review deadline with "Overdue" chip (client clock), Score | `GET /admin/transfer-reviews` | empty: "No transfers are waiting for review." |
 | S22 Transfer review | `max-w-3xl`. Order: Transfer, **decision buttons**, Risk, Sender/Recipient, History | Transfer fields; `risk.score`, `decision`, `assessedAt`, rules (code, weight); parties (full name, masked number, customer ID); history entries | detail, approve, reject | success message depends on the returned status |
-| S23 Wallet freeze | `max-w-2xl`; intro, "cannot show the current status" note, form or confirm panel | only the `status` returned by the action | freeze / unfreeze | 404 back on the form |
+| S28 Investigations | full width; intro, Status select (`max-w-xs`), list heading "{filter}, page N" with Refresh, table, Pager (§5.2) | Opened (`openedAt`), Status chip (`status`), Amount (`amount`, `currency`, right-aligned), Score (`score`), Closed (`closedAt` or "Not closed"), Review/Details link | `GET /admin/investigations?page&size[&status]` | per-filter empty messages |
+| S29 Investigation | `max-w-3xl`; status chip and Refresh, notices, Investigation details, close panel (OPEN only), Risk assessment, Transfer, Sender (§5.3) | `investigation.*`, `assessment.*` with `rules[].{code,weight}`, `transfer.{reference,status,transferId}`, `sender.{firstName,lastName,customerId}` | `GET /admin/investigations/{id}`, `POST …/close` | 404/400: "We could not find this investigation." |
+| S30 Audit log | full width; intro, filter form (grid 1/2/3 columns), results heading "Entries, page N" with Refresh, table, Pager (§5.4) | `occurredAt`, `action`, `result`, `actorType`, `actorId`, `resource`, `resourceId`, `correlationId` | `GET /admin/audit-logs` | skeleton; EmptyState; 400 without Try again |
+| S23 Wallet management | `max-w-2xl`; h1, intro, search Card, status/notice area, Customer Card with an action form, ConfirmDialog (detail in §5.1) | `maskedLegalName`, `maskedEmail`, `accountStatus`, `kycStatus`, `wallet.{maskedWalletNumber,status,tier,createdAt}` | `POST /admin/customers/search`, `GET /admin/customers/{customerId}/wallet`, `POST …/freeze`, `POST …/unfreeze` | §5.1 |
 | S24–S27 | system texts | — | — | — |
 
-Evidence: the page files named in §3, together with 3a (`WalletDashboard.tsx:29-277`, `KycPage.tsx:27-654`, `MoneyMovementPage.tsx:39-485`, `TransferPage.tsx:79-685`, `KycReviewPage.tsx:32-203`, `TransferReviewPage.tsx:42-400`, `CustomerWalletPage.tsx:74-292`). Status: IMPLEMENTED.
+Evidence: the page files named in §3, together with 3a (`WalletDashboard.tsx:29-277`, `KycPage.tsx:27-654`, `MoneyMovementPage.tsx:39-485`, `TransferPage.tsx:79-685`, `KycReviewPage.tsx:32-203`, `TransferReviewPage.tsx:42-400`, `CustomerWalletPage.tsx:86-550`, `InvestigationsPage.tsx:47-261`, `InvestigationPage.tsx:32-312`, `InvestigationClose.tsx:24-147`, `AuditLogPage.tsx:78-390`). Status: IMPLEMENTED.
+
+### 5.1 S23 Wallet management (`/admin/customers`, ADMIN) — IMPLEMENTED (PR 12)
+
+- **Purpose:** find one customer by an exact email or wallet number, read a masked summary, and freeze or unfreeze the wallet with a staff-only reason (MVP-ADR-29; `CustomerWalletPage.tsx:74-85`).
+- **Navigation:** staff sidebar *Wallets* → "Wallet management". It is ADMIN's landing screen from `/admin`.
+- **Layout (top to bottom), `max-w-2xl space-y-4`:**
+  1. h1 "Wallet management", then the intro: "Find a customer by exact email or wallet number, check the wallet, then freeze or unfreeze it. Every search and every change is audited with your staff ID. A search never records what you typed; a change records your reason." (`customerWalletText.ts:70-71`)
+  2. Search `Card` holding a form labelled "Find a customer": a "Search by" radio group (Email | Wallet number; switching clears the term, its error and the outcome), then a TextField "Customer email" or "Customer wallet number" with a hint, then a Search button ("Searching…" while busy).
+  3. A `role="status"` area: the warning Notice for the rate-limit countdown, or "You can search again now."
+  4. An outcome Notice: info "No customer found." / "This customer is no longer available." / "We could not find a wallet for this customer. Search again.", or an `ErrorNotice`.
+  5. A success Notice that receives focus: `resultMessage`, for example "Freeze completed. The wallet is frozen (status FROZEN). If it was already frozen, nothing changed and no email was sent."
+  6. A stale warning: "The details below may be out of date, so no action is offered until they are reloaded.", with a "Reload details" button.
+  7. Customer `Card` with CardHeader "Customer":
+     - h2 = `maskedLegalName` or "Name not on file" (receives focus after a search).
+     - dl: Email (`maskedEmail`), Account status chip (Active green, Frozen amber, Suspended red), KYC status (Not started, Draft, Pending review, Approved, Rejected).
+     - h3 "Wallet" with dl: Wallet number (`maskedWalletNumber`, mono), Wallet status chip, Tier (Basic or Verified), Created (BangkokTime). Or "No wallet".
+     - An action form "Change wallet status" with TextAreaField "Reason" and hints "Staff only: the reason is kept in the audit log. The email to the customer never includes it." and "Write it on one line, at most 500 characters.".
+     - The button is "Freeze wallet" (danger) when ACTIVE, "Unfreeze wallet" (primary) when FROZEN, and absent for CLOSED, no wallet, an unknown status, or stale data (`customerWalletText.ts:144-148`; `CustomerWalletPage.tsx:315`).
+  8. `ConfirmDialog`:
+     - Title "Freeze this wallet?" or "Unfreeze this wallet?".
+     - Body: a warning and the repeat note "If the wallet is already frozen, nothing changes and no email is sent.", then Wallet (masked number) and "Your reason (staff only)" quoted.
+     - Buttons "Yes, freeze the wallet" (danger) or "Yes, unfreeze the wallet"; busy text "Freezing…" or "Unfreezing…".
+- **Data never shown (by design, MVP-ADR-29 B-Q2):** balance, phone, date of birth, full name, full wallet number. The customer id is used only in request paths (`CustomerWalletPage.tsx:80-82`).
+- **States:**
+  - Idle: no summary.
+  - Searching: Search busy, radios disabled.
+  - Found: summary focused.
+  - Not found.
+  - Rate-limited: countdown; a 429 without Retry-After gives the error "Too many searches. Try again later.".
+  - Confirming.
+  - Changing: dialog not dismissible.
+  - Success: re-read and success notice focused.
+  - Re-read failed: stale, no action.
+  - Customer gone.
+  - Error.
+- Older responses are dropped through a sequence counter (`CustomerWalletPage.tsx:110,182-196,256-276`).
+- **No Idempotency-Key, no refetch on focus, no Refresh button.** The term and reason stay in component state, never in the URL or storage.
+- **Responsive:** label/value grid `grid-cols-1`, and `sm:grid-cols-[10rem_1fr]` from `sm`.
+
+### 5.2 S28 Investigations (`/admin/investigations`, COMPLIANCE_OFFICER) — IMPLEMENTED (PR 10)
+
+- **Layout:**
+  - h1 "Investigations", then the intro "The system opens an investigation when a transfer is blocked by the risk rules. The list opens on the open ones.".
+  - Status `SelectField` (Open | All | Closed, default Open). The filter is kept in `?status=`, the default has no parameter, and a change resets to page 1 (`InvestigationsPage.tsx:30-40`; `investigationText.ts:16-22`).
+  - h2 "{Open|All|Closed}, page N" (focused after a page change), with Refresh ("Refreshing…").
+  - Table (caption "Investigations, newest first"): Opened, Status chip (Open amber, Closed neutral), Amount (right, nowrap), Score (right, "—" if null), Closed ("Not closed"), and a link "Review" (OPEN) or "Details" with sr-only "of the investigation for {amount}".
+  - Pager "Investigation pages".
+- **States:**
+  - Loading: "Loading investigations…".
+  - Error: LoadErrorNotice with "Try again".
+  - Refresh failure: RefreshFailed, old data kept.
+  - Empty: "There are no open investigations." / "There are no closed investigations." / "There are no investigations.".
+  - Empty page > 1: "There are no investigations on this page." with "Go to the first page".
+- Refetches on window focus (`useLoad`).
+- **API:** `GET /api/v1/admin/investigations?page&size[&status=OPEN|CLOSED]` (`api/investigations.ts:46-54`; `InvestigationController.java:64`).
+
+### 5.3 S29 Investigation (`/admin/investigations/:investigationId`, COMPLIANCE_OFFICER) — IMPLEMENTED (PR 10)
+
+- **Layout, `max-w-3xl`:**
+  - h1 "Investigation", then a panel (`rounded-lg border bg-white p-4`).
+  - Status chip and Refresh.
+  - RefreshFailed.
+  - "Closed" notice (role status, focused): "The investigation is closed. The outcome is recorded as shown below."
+  - Stale ErrorNotice.
+  - **Investigation details:** Opened, Closed ("Not closed"), Closed by (`closedBy`), Outcome (staff only), Investigation ID.
+  - **Close this investigation** (amber panel, OPEN only):
+    - TextAreaField "Outcome" with the hint "Staff only. Record the result of the investigation in your own words, at most 500 characters. The customer never sees it."
+    - Button "Close investigation".
+    - ConfirmDialog "Close this investigation?": "Closing is final: … cannot be reopened or changed. Customers never see it.", the outcome quoted, "Yes, close it" / "Closing…".
+  - **Risk assessment:** Score, Decision (label plus mono code), Amount, Assessed; a "Triggered rules" table (Rule label plus code, Weight), or "No rules were triggered.".
+  - **Transfer:** Reference (mono), Status (`TransferStatusChip`), Transfer ID; or "No transfer recorded".
+  - **Sender:** Legal name (`firstName lastName`, full), Customer ID.
+  - Link "Back to investigations".
+- **States:**
+  - Loading: "Loading the investigation…".
+  - 404 or 400 on load: "We could not find this investigation.".
+  - Other error: Try again.
+  - 404 on close: the same not-found message replaces the page.
+  - 409: the "This investigation is no longer open." ErrorNotice, then reload.
+- Refetches on focus.
+- No recipient and no wallet numbers are shown (`api/investigations.ts:16-19`).
+- **API:** `GET /api/v1/admin/investigations/{investigationId}`, `POST …/close` `{outcome}` (`InvestigationController.java:85,96`).
+
+### 5.4 S30 Audit log (`/admin/audit-log`, ADMIN and COMPLIANCE_OFFICER) — IMPLEMENTED (PR 11)
+
+- **Layout:**
+  - h1 "Audit log", then the intro "A read-only record of the actions in your area, newest first. Days are Bangkok calendar days. Reading the log is itself recorded.".
+  - Form "Audit log filters" in a grid (`grid gap-4 sm:grid-cols-2 lg:grid-cols-3`):
+    - From and To (`type="date"`, default today in Bangkok; To hint "Up to 31 days, From and To included.").
+    - Action select: "All actions", plus the role's category list, shown as raw codes.
+    - Resource (hint "Optional, for example WALLET.", maxLength 60).
+    - Resource ID and Actor ID (hint "Optional, a UUID.").
+    - Outcome select (All outcomes, Success, Failure, Denied).
+    - Apply.
+  - h2 "Entries, page N" (focused after a page change) with Refresh.
+  - Table (caption "Audit entries, newest first"): Time (BangkokTime), Action (mono), Outcome chip (Success green, Failure red, Denied amber), Actor (type label, then mono id or "—"), Resource (mono resource, then mono resourceId or "—"), Correlation ID (mono or "—").
+  - Pager "Audit log pages" (`AuditLogPage.tsx:116-390`).
+- **Role category:** ADMIN if the user has ADMIN, else COMPLIANCE_OFFICER (`AuditLogPage.tsx:80`; `api/auditLogs.ts:26-70`). The list only fills the select; the server enforces the category.
+- **Request:** From/To become `[00:00+07:00 of From, 00:00+07:00 of the day after To)`. `to` is capped at "now" once per search, so paging stays stable (`auditLogText.ts:58-68,170-177`).
+- **States:**
+  - Loading: `LoadingSkeleton` "Loading audit entries…".
+  - Error: LoadErrorNotice; "Try again" is hidden for `400 VALIDATION_ERROR`.
+  - Empty: `EmptyState` "No audit entries in this range." with "Try another range or other filters.", or on page > 1 "There are no entries on this page." and "Go to the first page".
+- **No refetch on focus.** Filters and page are not in the URL.
+- **API:** `GET /api/v1/admin/audit-logs?from&to&action&resource&resourceId&actorId&result&page&size` (`AuditLogController.java:42,71`).
 
 ## 6. Form specifications
 
@@ -412,10 +595,11 @@ Evidence: the page files named in §3, together with 3a (`WalletDashboard.tsx:29
 | Native validation | Every `<form>` has `noValidate`; `required` is set for assistive technology only | e.g. `pages/auth/RegisterPage.tsx:74` |
 | When checks run | On submit only. There is no validation on blur or while typing. A field error stays until the next submit | Grep for `onBlur` finds no matches |
 | Focus | Moves to the first `[aria-invalid="true"]` field | `components/formHooks.ts:33-43` |
-| Required marker | None is shown. Optional fields say "(optional)". There are no placeholders anywhere; examples are given in hint text | Grep for `placeholder=` finds no matches |
-| Request error | `ErrorNotice` (`role="alert"`, receives focus) shows the message plus "Reference: {correlationId}" | `ErrorNotice.tsx:11-30` |
-| Error text | `describeError` uses a fixed text per error code. The server's own text is shown only for `VALIDATION_ERROR`, rewritten as "{Label} {detail}." Network failure: "The service cannot be reached. Check your connection and try again." 429 or 503 adds "Please wait N seconds and try again." | `api/errorMessages.ts:32-71, 133-140, 200-209` |
-| Server error placed on a field | `validationErrorField` reads the `field:` prefix. **Only Profile, the KYC form and the staff forms** put the error on the field; the auth and money forms show it only in the top notice | `errorMessages.ts:158-163` |
+| Required marker | Every field passed `required` shows a red `*` after the label. The `*` is `aria-hidden`, so the accessible name is exactly the label, and the control carries `required`. Optional fields say "(optional)" in the label. No form shows a "* Required field" legend (WCAG 3.3.2 gap, see §4.2). There are no placeholders anywhere; examples are given in hint text | `components/Field.tsx:29-38`; grep for `placeholder=` finds no matches |
+| Field layout | Label (with `*`), then the hint **above** the control, then the control, then the error line with an alert icon. Hint and error are linked by `aria-describedby`; an error sets `aria-invalid` and a red border | `components/Field.tsx:39-53`, `TextField.tsx:64-82` |
+| Request error | `ErrorNotice` (`role="alert"`, receives focus) shows the message plus "Reference: {correlationId}" | `ErrorNotice.tsx:12-32` |
+| Error text | `describeError` uses a fixed text per error code. The server's own text is shown only for `VALIDATION_ERROR`, rewritten as "{Label} {detail}." Network failure: "The service cannot be reached. Check your connection and try again." 429 or 503 adds "Please wait N seconds and try again." | `api/errorMessages.ts:32-75, 145-152, 195-226` |
+| Server error placed on a field | `validationErrorField` reads the `field:` prefix. **Only Profile, the KYC form and the staff forms** put the error on the field; the auth and money forms show it only in the top notice | `errorMessages.ts:170-175` |
 | Server error shape | The server returns only the **first** field error, as `"field: message"` | `backend/.../GlobalExceptionHandler.java:70-78` |
 | Duplicate submit | `useSubmitGuard` (a ref guard) plus a disabled, `aria-busy` submit button | `formHooks.ts:7-26` |
 | Reset button / unsaved-changes warning | Neither exists. Leaving a page drops its state, including any held Idempotency-Key | Grep finds no matches |
@@ -447,7 +631,7 @@ Evidence: the page files named in §3, together with 3a (`WalletDashboard.tsx:29
 
 | Field Name | Display Label | Input Component | Data Type | Required | Placeholder | Default Value | Editable | Read Only | Validation | Min/Max | Conditional Visibility | Helper Text | Error Message | API Mapping | Sensitive |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| email | Email | TextField email | string | Yes | none | "" | Yes | No | Client: not blank and contains `@`. Server: `@NotBlank @Email @Size(254)`, no Cc/Cs | 254 | Always | — | "Enter your email address." / "Enter an email address like name@example.com." | `email` (trimmed) | PII |
+| email | Email | TextField email, `maxLength=254` | string | Yes | none | "" | Yes | No | Client: not blank and contains `@`. Server: `@NotBlank @Email @Size(254)`, no Cc/Cs | 254 | Always | — | "Enter your email address." / "Enter an email address like name@example.com." | `email` (trimmed) | PII |
 | phoneNumber | Mobile number | TextField tel | string | Yes | none | "" | Yes | No | Client: **not blank only**. Server: `\+[0-9]{8,15}` | 8–15 digits | Always | "International format with country code, for example +66812345678." | "Enter your mobile number." / server: "Mobile number is not in the expected format." | `phoneNumber` (trimmed) | PII |
 | password | Password | PasswordField new-password | string | Yes | none | "" | Yes | No | Both client and server: 12–128 code points after NFC. Server also rejects Cs | 12/128 | Always | "12 to 128 characters." | "Enter a password." / "Password must be 12 to 128 characters." | `password` | Secret |
 | confirmPassword | Confirm password | PasswordField | string | Yes | none | "" | Yes | No | Client only: must equal the password | — | Always | — | "Enter the password again." / "The passwords do not match." | not sent | Secret |
@@ -462,17 +646,20 @@ Evidence: the page files named in §3, together with 3a (`WalletDashboard.tsx:29
 
 | Field Name | Display Label | Input Component | Data Type | Required | Placeholder | Default Value | Editable | Read Only | Validation | Min/Max | Conditional Visibility | Helper Text | Error Message | API Mapping | Sensitive |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| email | Email | TextField email | string | Yes | none | Hand-off email or "" | Yes | No | Client: contains `@`. Server `identifier`: `@Size(254)`, no `@Email` | 254 | **Hidden** when the user arrives from /register | — | As in §6.1 | `identifier` | PII |
+| email | Email | TextField email, `maxLength=254` | string | Yes | none | Hand-off email or "" | Yes | No | Client: contains `@`. Server `identifier`: `@Size(254)`, no `@Email` | 254 | **Hidden** when the user arrives from /register | — | As in §6.1 | `identifier` | PII |
 | password | Password | PasswordField current-password | string | Yes (client) | none | Hand-off password or "" | Yes | No | Server: optional. Missing or wrong gives `INVALID_OTP` | — | Hidden when the user arrives from /register | "The password you chose when you registered." | "Enter your password." | `password` | Secret |
-| otp | Verification code | TextField numeric, `one-time-code` | string | Yes | none | "" | Yes | No | Client: `^[0-9]{6}$`. Server: `@NotBlank @Size(64)`, any shape | 6 | Always | "The 6-digit code from our email. A code expires 5 minutes after it is sent." | "Enter the 6-digit code." / "The code is 6 digits." / `INVALID_OTP`: "The code is wrong or has expired. Check the latest email we sent, or request a new code." | `otp` | OTP |
+| otp | Verification code | TextField numeric, `one-time-code`, `maxLength=6` | string | Yes | none | "" | Yes | No | Client: `^[0-9]{6}$`. Server: `@NotBlank @Size(64)`, any shape | 6 | Always | "The 6-digit code from our email. A code expires 5 minutes after it is sent." | "Enter the 6-digit code." / "The code is 6 digits." / `INVALID_OTP`: "The code is wrong or has expired. Check the latest email we sent, or request a new code." | `otp` | OTP |
 
 **Actions:**
 - "Verify" ("Verifying…").
 - On success the page shows "Account verified" (focused) with a Sign in link.
 - The user is **not** signed in.
+- The intro reads "Enter the 6-digit code we sent to {email}." after /register, otherwise "Enter your email, your password and the 6-digit code from our email."
+- A link "Register again" is shown below the form, under "Forgot the password you registered with?".
 
 **Resend code** (`POST /auth/resend-otp`; always 202):
-- Starts a client-side 60 s countdown. A 429 restarts it from `Retry-After`.
+- Button "Send a new code" ("Sending…"), secondary, `type="button"`. It is disabled while sending or during the countdown, and the text "You can request a new code in N seconds." is linked to it by `aria-describedby`.
+- The countdown starts at 60 s on arrival from /register (or after "Send code" on the reset flow), and at 0 on a direct visit. Each successful send restarts it at 60 s. A 429 restarts it from `Retry-After` (60 s if the header is missing).
 - Success notice: "If this email is waiting for a code, we have sent a new one. A new code replaces the old one and expires after 5 minutes."
 - A blank email triggers the email field's own error.
 
@@ -482,8 +669,8 @@ The same component is used on the reset-password code step.
 
 | Field Name | Display Label | Input Component | Data Type | Required | Placeholder | Default Value | Editable | Read Only | Validation | Min/Max | Conditional Visibility | Helper Text | Error Message | API Mapping | Sensitive |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| email | Email | TextField email | string | Yes | none | "" | Yes | No | Client: contains `@`. Server: `@NotBlank @Size(254)`, **no `@Email`** | 254 | Always | — | As in §6.1 | `email` | PII |
-| password | Password | PasswordField current-password | string | Yes | none | "" | Yes | No | Client: not blank. Server: `@NotNull` | — | Always | — | "Enter your password." | `password` | Secret |
+| email | Email | TextField email, `maxLength=254` | string | Yes | none | "" | Yes | No | Client: not blank, contains `@`. Server: `@NotBlank @Size(254)`, no Cc/Cs, **no `@Email`** | 254 | Always | — | As in §6.1 | `email` | PII |
+| password | Password | PasswordField current-password | string | Yes | none | "" | Yes | No | Client: not blank. Server: `@NotNull`, no lone surrogates (Cs) | — | Always | — | "Enter your password." | `password` | Secret |
 
 **Notices shown on this page** (taken from router state):
 - `sessionEnded`, `passwordChanged`, `passwordReset`: info notices.
@@ -493,18 +680,22 @@ The same component is used on the reset-password code step.
 - Every 401 shows "Email or password is incorrect, or the account is temporarily locked. Check your details or try again later."
 - The password is cleared after any attempt.
 - On success the user goes to `afterLoginPath`.
+- If the user is already signed in, the form is replaced by "You are signed in. Go to the home page".
+- Links: "Forgot your password?" (/forgot-password) and "New here? Create an account" (/register).
 
 ### 6.4 Password reset (`/forgot-password`, `/reset-password`): one form, three steps
 
 | Field Name | Display Label | Input Component | Data Type | Required | Placeholder | Default Value | Editable | Read Only | Validation | Min/Max | Conditional Visibility | Helper Text | Error Message | API Mapping | Sensitive |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| email | Email | TextField email | string | Yes | none | "" | Yes | No | Client: contains `@`. Server (forgot-password): `@Email @Size(254)` | 254 | `request` and `code` steps | — | As in §6.1 | `email` / `identifier` | PII |
-| otp | Verification code | TextField numeric | string | Yes | none | "" | Yes | No | As in §6.2 | 6 | `code` step | OTP hint | As in §6.2 | `otp` | OTP |
+| email | Email | TextField email, `maxLength=254` | string | Yes | none | "" | Yes | No | Client: not blank, contains `@`. Server (forgot-password): `@Email @Size(254)` | 254 | `request` and `code` steps | — | As in §6.1 | `email` / `identifier` | PII |
+| otp | Verification code | TextField numeric, `maxLength=6` | string | Yes | none | "" | Yes | No | As in §6.2 | 6 | `code` step | OTP hint | As in §6.2 | `otp` | OTP |
 | newPassword | New password | PasswordField new-password | string | Yes | none | "" | Yes | No | Client: 12–128. Server: 12–128 and not one of the last `history-depth` (5) passwords | 12/128 | `password` step | "12 to 128 characters. It cannot be one of your last 5 passwords." | Client messages / server: "New password must not repeat a recent password." | `newPassword` | Secret |
 | confirmPassword | Confirm new password | PasswordField | string | Yes | none | "" | Yes | No | Client match | — | `password` step | — | As in §6.1 | not sent | Secret |
 | resetToken | — | component state | string | — | — | from verify-otp | No | — | Server: `@NotBlank @Size(128)`; valid for 15 min | 128 | never rendered | — | — | `resetToken` | Secret |
 
-**Buttons:** "Send code" → "Continue" → "Set new password" ("Please wait…" / "Saving…"). The step heading takes focus on each step.
+**Headings:** "Reset your password" (request), "Enter your code" (code), "Choose a new password" (password).
+
+**Buttons:** "Send code" → "Continue" → "Set new password" ("Please wait…" / "Saving…"). The step heading takes focus after each step change, not on first load. The code step after "Send code" shows the info notice "If an account exists for this email, we have sent it a 6-digit code. The code expires after 5 minutes." The code step also has the resend control (§6.2). A "Back to sign in" link is always shown.
 
 **Expired token:** `INVALID_RESET_TOKEN` or a 401 shows "This password reset has expired or was already used. Start again to get a new code." The submit button is hidden and a [Start again] button appears.
 
@@ -546,9 +737,9 @@ The same component is used on the reset-password code step.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | verificationLevel | Verification level | SelectField Basic/Full | enum | Yes | — | `BASIC` or the draft value | Yes | No | Server: `BASIC\|FULL` | — | Always | "The level sets your wallet limits. Both levels need only a document type and reference: no upload and no selfie." | server message on the field | `verificationLevel` | KYC |
 | documentType | Document type | SelectField ID card/Passport | enum | Yes | — | `ID_CARD` or the draft value | Yes | No | Server: `ID_CARD\|PASSPORT` | — | Always | — | server message | `documentType` | KYC |
-| documentReference | Document reference | TextField `autoComplete=off` | string | Yes | none | **always ""** (the server returns it masked) | Yes | No | Client: not blank, ≤ 50. Server: `@Size(50)`, no Cc/Cs/Cf, NFC/trim | 50 | Always | Create: "The number on your document, up to 50 characters. It is only shown masked after saving." Edit: "Enter the reference again: …" | "Enter the document reference." / "Use at most 50 characters." / server on the field | `documentReference` | KYC |
-| firstName | First name | TextField `given-name` | string | Yes | none | "" or the draft value | Yes | No | Client: not blank, ≤ 100 (UTF-16 units). Server: `@Size(100) @LegalNamePart` (must contain a letter; no control or format characters, except ZWJ/ZWNJ between letters; length counted in code points) | 100 | Always | "As on your document." | "Enter the first name." / server: "First name must contain a letter." | `firstName` | PII |
-| lastName | Last name | TextField `family-name` | string | Yes | none | "" or the draft value | Yes | No | Same rules as firstName | 100 | Always | — | "Enter the last name." | `lastName` | PII |
+| documentReference | Document reference | TextField `autoComplete=off`, `maxLength=50` | string | Yes | none | **always ""** (the server returns it masked) | Yes | No | Client: not blank, ≤ 50. Server: `@NotBlank @Size(50)`, no Cc/Cs/Cf, NFC/trim | 50 | Always | Create: "The number on your document, up to 50 characters. It is only shown masked after saving." Edit: "Enter the reference again: it is only shown masked after saving. Up to 50 characters." | "Enter the document reference." / "Use at most 50 characters." / server on the field | `documentReference` | KYC |
+| firstName | First name | TextField `given-name`, `maxLength=100` | string | Yes | none | "" or the draft value | Yes | No | Client: not blank, ≤ 100 (UTF-16 units). Server: `@NotBlank @Size(100) @LegalNamePart` (must contain a letter; no control or format characters, except ZWJ/ZWNJ between letters; length counted in code points) | 100 | Always | "As on your document." | "Enter the first name." / server: "First name must contain a letter." | `firstName` | PII |
+| lastName | Last name | TextField `family-name`, `maxLength=100` | string | Yes | none | "" or the draft value | Yes | No | Same rules as firstName | 100 | Always | — | "Enter the last name." | `lastName` | PII |
 
 **Conflicts.** These codes show a page-level notice above the panels and reload the status:
 
@@ -569,7 +760,7 @@ The same component is used on the reset-password code step.
 
 | Field Name | Display Label | Input Component | Data Type | Required | Placeholder | Default Value | Editable | Read Only | Validation | Min/Max | Conditional Visibility | Helper Text | Error Message | API Mapping | Sensitive |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| amount | Amount (THB) | TextField `inputMode=decimal` | decimal text | Yes | none | "" (kept on Edit) | Yes | Shown in confirm | Client format only: digits with an optional `.`, greater than 0, a non-zero third decimal is refused, at most 17 integer digits, normalised to `N.NN`, sent as a JSON number. Server: `@NotNull`, then `INVALID_AMOUNT` (scale, sign, size, minimum), `CURRENCY_MISMATCH`, single and daily limits, and balance for withdrawals | > 0; limits are shown, not enforced (D8) | Wallet ACTIVE | "Thai baht, digits only, with up to 2 decimal places, for example 150.50." | "Enter an amount." / "Amount must use digits only, …" / "Amount must be more than 0." / "Amount can have at most 2 decimal places." / "Amount has too many digits." | `amount` | Financial |
+| amount | Amount (THB) | TextField `inputMode=decimal`, `autoComplete=off` | decimal text | Yes | none | "" (kept on Edit) | Yes | Shown in confirm | Client format only: digits with an optional `.`, greater than 0, a non-zero third decimal is refused, at most 17 integer digits, normalised to `N.NN`, sent as a JSON number. Server: `@NotNull`, then `INVALID_AMOUNT` (scale, sign, size, minimum), `CURRENCY_MISMATCH`, single and daily limits, and balance for withdrawals | > 0; limits are shown, not enforced (D8) | Wallet ACTIVE | "Thai baht, digits only, with up to 2 decimal places, for example 150.50." | "Enter an amount." / "Amount must use digits only, …" / "Amount must be more than 0." / "Amount can have at most 2 decimal places." / "Amount has too many digits." | `amount` | Financial |
 | reference | Note (optional) | TextField `maxLength=100` | string | No | none | "" | Yes | Shown in confirm | Client: after trimming, no Cc/Cf, must contain a letter or digit, ≤ 100. Server: `@Size(100)`, no Cc/Cs/Cf, must contain a letter or digit | 100 | **Deposit only** | "For your own records, up to 100 characters. Our reference number is created when the deposit is made." | "Note cannot contain control or formatting characters." / "Note must contain at least one letter or digit." / "Note can have at most 100 characters." | `reference` (left out when empty) | Personal note |
 | currency | — | constant | `THB` | — | — | THB | No | — | Server: THB only | — | — | "(THB)" in the label | "Only Thai baht (THB) is supported." | `currency` | — |
 | fundingSource | — | never sent | — | — | — | — | — | — | Server: `@Null` | — | — | — | — | left out | — |
@@ -660,7 +851,11 @@ sequenceDiagram
 
 ### 6.11 Staff forms
 
-All staff forms follow §6.0. Staff actions send **no** `Idempotency-Key`: repeating a decision returns 409, and repeating a freeze returns 200 and changes nothing. During a 429 the staff buttons stay enabled; there is no countdown.
+All staff forms follow §6.0. Staff actions send **no** `Idempotency-Key`:
+- repeating a KYC or transfer decision, or an investigation close, returns 409;
+- repeating a freeze or unfreeze returns 200 and changes nothing (`api/admin.ts:1-5`, `api/investigations.ts:4-5`).
+
+Only the ADMIN customer search has a 429 countdown (§6.11.4). On every other staff form the buttons stay enabled during a 429 and the wait is shown in the error notice (IMPLEMENTED; R7).
 
 #### 6.11.1 KYC queue status filter (`/admin/kyc` → `GET /admin/kyc/applications?status=&page=&size=20`)
 
@@ -745,24 +940,175 @@ stateDiagram-v2
 | 400 naming `reason` | On the field |
 | 404 | "We could not find this transfer review." |
 
-#### 6.11.4 Wallet freeze / unfreeze (`/admin/customers` → `POST /admin/customers/{customerId}/freeze` or `/unfreeze` with `{reason}`)
+#### 6.11.4 Wallet management (`/admin/customers`, ADMIN): find a customer, then freeze or unfreeze
+
+| Item | Value | Status / evidence |
+| --- | --- | --- |
+| Screen / role | "Wallet management", ADMIN only (route guard `ADMIN_ROLES`) | IMPLEMENTED `routes/router.tsx:130-139`, `pages/admin/staffNav.ts:30,60-66` |
+| Forms | (a) **Find a customer**: `POST /api/v1/admin/customers/search`. (b) **Change wallet status**: `POST /api/v1/admin/customers/{customerId}/freeze` or `/unfreeze` with `{reason}`, then `GET /api/v1/admin/customers/{customerId}/wallet` | IMPLEMENTED `api/admin.ts:177-252`, `CustomerWalletPage.tsx:170-312` |
+| Privacy | The search term and the reason stay in component state only: never in the URL, storage or console. The search is a POST so the term stays out of access logs. `customerId` comes from the search result, is used only in request paths and is never displayed | IMPLEMENTED `CustomerWalletPage.tsx:74-85`; `backend/.../admin/web/CustomerSearchController.java:27-30` |
+| Success destination | Same page. The summary card shows the status read again and a focused success notice | IMPLEMENTED |
+
+**(a) Find a customer: fields**
 
 | Field Name | Display Label | Input Component | Data Type | Required | Placeholder | Default Value | Editable | Read Only | Validation | Min/Max | Conditional Visibility | Helper Text | Error Message | API Mapping | Sensitive |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| customerId | Customer ID | TextField `autoComplete=off` | UUID | Yes | none | "" (kept after success) | Yes | Shown in mono in the confirm step | Client: not blank, a UUID pattern (case-insensitive); sent trimmed and lower-cased. Server: `@PathVariable UUID`, otherwise 400 | 36 | Form stage | "The customer ID is a UUID: 32 hexadecimal digits in groups of 8-4-4-4-12." | "Enter the customer ID." / "Customer ID must be a UUID, such as 0a1b2c3d-4e5f-4a6b-8c7d-8e9f00112233." | path | Identifier (component state only) |
-| reason | Reason | TextAreaField | string | Yes | none | "" (**cleared after a 200**) | Yes | Quoted in the confirm step | Client: as §6.11.2. Server: `@NotBlank @Size(500)`, no Cc/Cs/Cf, letter or digit; the service repeats these checks and stores the reason as typed | 1–500 | Form stage | "Staff only: the reason is kept in the audit log. The email to the customer never includes it." | As §6.11.2 | `reason` | Staff only, audited |
+| searchMode | Search by (legend) | Radio group: "Email", "Wallet number" | enum `email` / `walletNumber` | always set | — | Email | Yes. Disabled while a search or a change runs | No | Switching clears the term, its error and the search message | — | Always | — | — | Chooses which body field is sent (exactly one) | No |
+| email | Customer email | `TextField` type text, `inputMode=email`, `autoComplete=off` | string | Yes | none | "" | Yes | No | **Client:** trimmed; not blank; ≤ 254 characters; must contain `@`. **Server** (after the request is counted): exactly one of email/walletNumber; `@Email @Size(max=254)`, no Cc/Cs characters; matched exactly, case-insensitive | 1–254 | searchMode = email | "The customer's full email. Surrounding spaces are ignored." | "Enter the customer email." / "Email must have at most 254 characters." / "Enter a valid email, such as name@example.com." / server 400 naming `email`, shown on the field | body `email` (trimmed) | Personal data; component state only |
+| walletNumber | Customer wallet number | `TextField` type text, `inputMode=numeric`, `autoComplete=off` | string of digits | Yes | none | "" | Yes | No | **Client:** not empty; `^[0-9]{11}$`; sent **as typed** (not trimmed). **Server:** 11 digits; a wrong check digit gives the same 404 as "not found" | 11 | searchMode = walletNumber | "Exactly 11 digits, without spaces or dashes." | "Enter the wallet number." / "Wallet number must be exactly 11 digits." / server 400 naming `walletNumber`, on the field | body `walletNumber` | Identifier; component state only |
+
+Evidence: `CustomerWalletPage.tsx:325-372`, `customerWalletText.ts:20-63`, `pages/auth/validation.ts:12,21-28`, `backend/.../admin/web/CustomerSearchRequest.java:11-25`, `backend/.../admin/application/CustomerSearchService.java:79-81,281-308`. The client and server email checks differ (Discrepancy D3).
+
+**Search behaviour:**
+- **Submit button.** [Search] is a submit button; Enter in the field submits. While busy it reads "Searching…". It is disabled while a wallet change runs or while a 429 countdown is active. A double submit is blocked by `useSubmitGuard`.
+- **A new search clears the previous customer:** summary, reason, result and dialog.
+- **Stale answers.** An answer that is not the latest is dropped (`latest` ref) (`CustomerWalletPage.tsx:170-199,109-112`).
+
+**Search error mapping:**
+
+| Response | Shown | Where |
+| --- | --- | --- |
+| 200 | Summary card; focus moves to its heading (the masked name) | Card under the form |
+| 404 (unknown term, wrong check digit, staff account, unverified account: one identical answer) | "No customer found." | Info notice under the form |
+| 400 naming `email` / `walletNumber` | The server text, on the field; focus moves to the field | Field |
+| 429 with `Retry-After` | "Too many searches. Try again in N seconds." The number counts down live; [Search] is disabled. At 0: "You can search again now." | Warning notice inside a `role="status"` region. The ticking text is `aria-hidden`, and one sr-only sentence states the initial wait |
+| 429 without `Retry-After` | "Too many searches. Try again later." | `ErrorNotice` (focused, `role="alert"`) |
+| Other (403, 5xx, network) | Standard text, with the staff overrides (`FORBIDDEN` → "Your staff role does not allow this action.") | `ErrorNotice` |
+
+Evidence: `CustomerWalletPage.tsx:100-151,201-234,375-395`, `customerWalletText.ts:78,89-97`, `errorMessages.ts:83-86`. The server counts every request that reaches the service toward 10 a minute per ADMIN, a 400 included; a 429 is not counted (`CustomerSearchController.java:49-52`). Status: IMPLEMENTED.
+
+**Summary card (read-only):**
+
+| Item | Value |
+| --- | --- |
+| Heading (h2, focus target) | `maskedLegalName`, or "Name not on file" when it is null (before KYC approval) |
+| Customer details | Email = `maskedEmail`; Account status = chip from `accountStatus` (Active/success, Frozen/warning, Suspended/danger); KYC status = label from `kycStatus` (Not started, Draft, Pending review, Approved, Rejected) |
+| "Wallet" section | Wallet number = `wallet.maskedWalletNumber` (mono); Wallet status = chip (Active/success, Frozen/warning, Closed/neutral); Tier = Basic or Verified; Created = `wallet.createdAt` as Bangkok time. When `wallet` is null: "No wallet" |
+| Unknown values | Shown exactly as the server sent them |
+
+Evidence: `CustomerWalletPage.tsx:494-550`, `customerWalletText.ts:99-148`, `backend/.../admin/web/CustomerSummaryResponse.java:14-34`. Status: IMPLEMENTED.
+
+**(b) Change wallet status: field**
+
+| Field Name | Display Label | Input Component | Data Type | Required | Placeholder | Default Value | Editable | Read Only | Validation | Min/Max | Conditional Visibility | Helper Text | Error Message | API Mapping | Sensitive |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| reason | Reason | `TextAreaField` (3 rows, no `maxLength`) | string, sent as typed | Yes | none | "" (**cleared after a 200**, and by a new search) | Yes | Quoted in the dialog as "Your reason (staff only)" | **Client** (`staffReasonError`, in order): not blank after trim; ≤ 500 UTF-16 units; no CR/LF; no Cc/Cs/Cf; contains a letter or a digit. **Server:** `@NotBlank @Size(max=500)`, `NO_CONTROL_CHARACTERS`, `HAS_LETTER_OR_DIGIT` | 1–500 | Only when the wallet is ACTIVE or FROZEN **and** the summary is not stale. Hidden when there is no wallet, the wallet is CLOSED, or the re-read failed | "Staff only: the reason is kept in the audit log. The email to the customer never includes it." / "Write it on one line, at most 500 characters." | "Enter a reason." / "Reason must have at most 500 characters." / "Reason must be on one line, without line breaks." / "Reason must not contain control characters or invisible formatting characters." / "Reason must contain a letter or a digit." / server 400 naming `reason`: on the field | body `reason` | Staff only, audited |
+
+Evidence: `CustomerWalletPage.tsx:425-458`, `staffReason.ts:12-29`, `customerWalletText.ts:66-75,144-148`, `backend/.../admin/web/WalletStatusReasonRequest.java:13-22`.
+
+**Actions and dialog:**
+- **One action button, chosen from the wallet status** (`actionFor`): ACTIVE → [Freeze wallet] (`danger` variant); FROZEN → [Unfreeze wallet] (`primary`). It is a `type="button"`, and the form's submit is a no-op, so **Enter never submits**. It is disabled while a change runs or the dialog is open. A click validates the reason, then opens the dialog.
+- **Dialog content.** `ConfirmDialog`, a modal native `<dialog>`, titled "Freeze this wallet?" or "Unfreeze this wallet?". It shows:
+  - the warning (freeze: "Freezing stops all money movement: … until an admin unfreezes it. The customer is emailed that the wallet was frozen; the email does not include your reason.");
+  - the repeat note ("If the wallet is already frozen, nothing changes and no email is sent." / "…already active…");
+  - Wallet = the masked wallet number;
+  - the reason, quoted.
+- **Dialog buttons.** [Cancel] and [Yes, freeze the wallet] (danger) or [Yes, unfreeze the wallet] (primary); busy text "Freezing…" or "Unfreezing…". While busy, Cancel is disabled and Escape does nothing. Otherwise Escape or Cancel closes the dialog and focus returns to the action button.
+
+Evidence: `CustomerWalletPage.tsx:236-253,462-489`, `components/ConfirmDialog.tsx:12-57`, `customerWalletText.ts:150-180`. Status: IMPLEMENTED.
+
+**Result and error mapping:**
+
+| Response | Behaviour |
+| --- | --- |
+| 200 | The dialog closes and the reason is cleared. Then `GET …/{customerId}/wallet`; on success the card is replaced and a focused success notice appears: "Freeze completed. The wallet is frozen (status FROZEN). If it was already frozen, nothing changed and no email was sent." (unfreeze: the same pattern with ACTIVE). If the returned status is not the target: "The server reports the wallet status as {status}, not {target}." |
+| Re-read 404 | The customer is cleared; info notice "This customer is no longer available." |
+| Re-read fails otherwise | The success notice stays. An `ErrorNotice` appears, plus a warning "The details below may be out of date, so no action is offered until they are reloaded." with [Reload details]. The action form is hidden until a reload succeeds |
+| 400 naming `reason` | The dialog closes; the error goes on the field, which gets focus |
+| 404 (unknown customer or no wallet: one text) | The customer is cleared; info notice "We could not find a wallet for this customer. Search again." |
+| Other (403, 429, 5xx, network) | `ErrorNotice` inside the dialog; the dialog stays open so the admin can retry |
+
+Evidence: `CustomerWalletPage.tsx:255-312,397-419`, `customerWalletText.ts:80-87,187-194`. The response is only `{status}`, and a repeat is also 200, so no text claims that this request changed the wallet (`api/admin.ts:189-196`). Status: IMPLEMENTED.
+
+**Duplicate submissions.** `useSubmitGuard` covers search and change separately. No `Idempotency-Key`: a repeat freeze is 200 and changes nothing.
+
+**Unsaved changes.** No guard (R20).
+
+**Mobile.** `max-w-2xl` column; the summary `dl` is one column, then `[10rem_1fr]` from `sm`.
+
+#### 6.11.5 Investigation list status filter (`/admin/investigations` → `GET /admin/investigations?[status=]&page=&size=20`)
+
+| Field Name | Display Label | Input Component | Data Type | Required | Placeholder | Default Value | Editable | Read Only | Validation | Min/Max | Conditional Visibility | Helper Text | Error Message | API Mapping | Sensitive |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| status | Status | `SelectField` (Open, All, Closed) | enum `OPEN` / `ALL` / `CLOSED` | always set | — | `OPEN` (no URL parameter). An unknown `?status=` value falls back to Open silently | Yes | No | **Server:** `status` must be OPEN or CLOSED, otherwise 400. "All" sends no `status` | — | Always | Page intro: "The system opens an investigation when a transfer is blocked by the risk rules. The list opens on the open ones." | — | query `status` (left out for All) | No |
+
+Changing the filter replaces the search parameters and resets to page 1. There is no search, date filter or sort control.
+
+Empty texts:
+- Open: "There are no open investigations."
+- Closed: "There are no closed investigations."
+- All: "There are no investigations."
+- An empty page after page 1: "There are no investigations on this page." with [Go to the first page].
+
+Evidence: `InvestigationsPage.tsx:26-85,183-194`, `investigationText.ts:12-36`, `api/investigations.ts:46-54`, `backend/.../admin/web/InvestigationController.java:63-71`. Status: IMPLEMENTED.
+
+#### 6.11.6 Close investigation (`/admin/investigations/:investigationId` → `POST /admin/investigations/{investigationId}/close {outcome}`)
+
+| Item | Value |
+| --- | --- |
+| Role / visibility | COMPLIANCE_OFFICER. The panel "Close this investigation" is shown only while `investigation.status === 'OPEN'` (a UI check only; the server decides) (`InvestigationPage.tsx:111,147-154`) |
+| Position | Under "Investigation details" and **above** the risk assessment, transfer and sender sections (R10) |
+| Success destination | Same page. The detail is replaced by the 200 response, and a focused `role="status"` notice says "The investigation is closed. The outcome is recorded as shown below." |
+
+| Field Name | Display Label | Input Component | Data Type | Required | Placeholder | Default Value | Editable | Read Only | Validation | Min/Max | Conditional Visibility | Helper Text | Error Message | API Mapping | Sensitive |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| outcome | Outcome | `TextAreaField` (3 rows) | string, sent as typed | Yes | none | "" | Yes | Quoted in the dialog as "Your outcome (staff only)" | **Client** (`reasonTextError`, the same as the transfer reject reason): NFC and strip, then not blank; no CR/LF; no Cc/Cs/Cf; ≤ 500 **code points**; contains a letter or a digit. **Server:** no Bean Validation on the DTO; the service applies `TextRules.requireReason` (required, ≤ 500, letter or digit, no control or format characters) | 1–500 | While OPEN | "Staff only. Record the result of the investigation in your own words, at most 500 characters. The customer never sees it." | "Enter an outcome." / "Outcome must be on one line, without line breaks." / "Outcome must not contain control characters or invisible formatting characters." / "Outcome must have at most 500 characters." / "Outcome must contain a letter or a digit." / server 400 naming `outcome`: on the field | body `outcome` | Staff only; stored in `risk.investigations.outcome`, not in the audit row |
+
+Evidence: `InvestigationClose.tsx:35-146`, `investigationText.ts:56-74`, `transferReviewText.ts:154-179`, `backend/.../admin/web/CloseInvestigationRequest.java:5-19`, `InvestigationController.java:90-108`.
 
 **Actions:**
-- [Freeze wallet] (primary) and [Unfreeze wallet] (secondary), both `type="button"`. **Enter does nothing.**
-- The confirm panel ("Freeze this wallet?" / "Unfreeze this wallet?") replaces the form. It includes the repeat note "If the wallet is already frozen, nothing changes and no email is sent."
+- [Close investigation] is a submit button, disabled while the dialog is open. It validates, then opens a `ConfirmDialog`:
+  - title "Close this investigation?";
+  - warning "Closing is final: the outcome is recorded for staff and the investigation cannot be reopened or changed. Customers never see it.";
+  - the outcome, quoted;
+  - [Cancel] and [Yes, close it] (`primary` tone; busy text "Closing…").
+- Escape and Cancel are blocked while busy.
 
-**Result.** A status message is shown, for example "Freeze completed. The wallet is frozen (status FROZEN). If it was already frozen, nothing changed and no email was sent."
+**Error mapping:**
 
-**Errors:**
-- 404: "We could not find a wallet for this customer ID. Check the ID and try again." The form is shown again.
-- 400 on a field: shown on that field.
+| Response | Behaviour |
+| --- | --- |
+| 409 `INVALID_INVESTIGATION_STATE` | The dialog closes; a page `ErrorNotice` says "This investigation is no longer open."; the detail reloads |
+| 404 | The whole detail is replaced by "We could not find this investigation." |
+| 400 naming `outcome` | The dialog closes; the error goes on the field, which gets focus after the dialog has returned focus |
+| Other (403, 429, 5xx, network) | `ErrorNotice` inside the dialog, with the staff overrides |
 
-The screen cannot read the current wallet status: "This screen cannot show the wallet's current status. Each action reports the status after it." (GAP, needs backend.)
+Evidence: `InvestigationClose.tsx:72-102`, `InvestigationPage.tsx:70-89`, `errorMessages.ts:74`. Duplicate prevention: `useSubmitGuard`; a repeat is 409. Status: IMPLEMENTED.
+
+#### 6.11.7 Audit-log filters (`/admin/audit-log` → `GET /admin/audit-logs`)
+
+| Item | Value |
+| --- | --- |
+| Roles | ADMIN and COMPLIANCE_OFFICER (`AUDIT_LOG_ROLES`). The server shows each role only its own category of actions |
+| Form | "Audit log filters", `noValidate`; a grid of 1, then 2 (`sm`), then 3 (`lg`) columns; one [Apply] submit button |
+| State | Filters and page live in component state, **not in the URL**, by design: an actor or resource ID is not something to keep in a link (`AuditLogPage.tsx:71-77`) |
+| First load | Today to today (Bangkok), all actions, all outcomes, loaded on mount |
+
+| Field Name | Display Label | Input Component | Data Type | Required | Placeholder | Default Value | Editable | Read Only | Validation | Min/Max | Conditional Visibility | Helper Text | Error Message | API Mapping | Sensitive |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| from | From | `TextField type="date"` (native date picker) | Bangkok calendar day `YYYY-MM-DD` | Yes | — | today (Bangkok) | Yes | No | **Client:** present; a real calendar day. **Server:** `from` required, ISO-8601 with an offset | — | Always | — | "Enter the From date." / "Enter the From date as a valid date." | query `from` = `{day}T00:00:00+07:00` | No |
+| to | To | `TextField type="date"` | Bangkok day | Yes | — | today | Yes | No | **Client:** present; real; on or after From; at most 31 days with both ends included. **Server:** `[from, to)`, at most 31 days; `to` defaults to the server's current time | 1–31 days | Always | "Up to 31 days, From and To included." | "Enter the To date." / "Enter the To date as a valid date." / "The To date must be on or after the From date." / "The range can be at most 31 days." | query `to` = 00:00 +07:00 of the day after To, **capped at the browser's "now"** (never before `from`), fixed once per search | No |
+| action | Action | `SelectField`: "All actions" plus the role's action codes, shown as raw codes | string | No | — | "" (all) | Yes | No | **Server:** an action outside the caller's category → 400 naming `action`. The client lists only the caller's category (ADMIN: 20 codes; COMPLIANCE_OFFICER: 14) | — | Always | — | server 400 in the results area | query `action` | No |
+| resource | Resource | `TextField`, `maxLength=60` | string | No | — | "" | Yes | No | **Client:** trimmed; `^[A-Z_]{1,60}$`. **Server:** 1–60 characters A–Z and `_` | 1–60 | Always | "Optional, for example WALLET." | "Use 1 to 60 capital letters A to Z and underscores, for example WALLET." | query `resource` | No |
+| resourceId | Resource ID | `TextField` | UUID | No | — | "" | Yes | No | **Client:** trimmed; UUID pattern (case-insensitive). **Server:** UUID | 36 | Always | "Optional, a UUID." | "Enter a resource ID as a UUID." | query `resourceId` | Identifier |
+| actorId | Actor ID | `TextField` | UUID | No | — | "" | Yes | No | as resourceId | 36 | Always | "Optional, a UUID." | "Enter an actor ID as a UUID." | query `actorId` | Identifier |
+| result | Outcome | `SelectField` (All outcomes, Success, Failure, Denied) | enum | No | — | "" (all) | Yes | No | **Server:** SUCCESS, FAILURE or DENIED | — | Always | — | — | query `result` | No |
+
+Evidence: `AuditLogPage.tsx:35-46,94-199`, `auditLogText.ts:7-132,170-177`, `api/auditLogs.ts:19-123`, `backend/.../admin/web/AuditLogController.java:56-111`.
+
+**Behaviour:**
+- **Apply.** Client checks run; on failure, focus moves to the first `aria-invalid` field. On success the page resets to 1 and a new search is issued. Empty optional filters are left out; `+` is encoded as `%2B`.
+- **Apply has no busy state** (`SubmitButton busy={false}`, `AuditLogPage.tsx:197`). A second Apply aborts the request in flight in the browser and sends a new one (R26).
+- **Results area:**
+  - Loading: skeleton "Loading audit entries…".
+  - Table columns: Time (Bangkok) · Action (mono) · Outcome chip (Success/success, Failure/danger, Denied/warning) · Actor (type label and ID, or —) · Resource (code and ID, or —) · Correlation ID. The sr-only caption is "Audit entries, newest first".
+  - Empty: `EmptyState` "No audit entries in this range." with "Try another range or other filters." (page 1), or "There are no entries on this page." and [Go to the first page].
+- **Server errors appear in the results area**, not on the fields:
+  - 400 `VALIDATION_ERROR` → the server text in a `LoadErrorNotice`, **without** [Try again];
+  - any other error → a staff-override text with [Try again].
+- **No refetch on window focus and no polling**, because every successful read is itself audited (`AUDIT_LOG_READ`) (`AuditLogPage.tsx:74-77`; `AuditLogController.java:63`).
+
+Status: IMPLEMENTED.
 
 ## 7. Interaction and event specification
 
@@ -774,7 +1120,10 @@ Form submits are covered in §6. This section covers the other interactive eleme
 | --- | --- | --- | --- | --- | --- | --- |
 | Skip link | focus, then Enter | — | Jumps to `#main-content` | — | — | — |
 | Nav links | click | Items are filtered by role; none are shown while the session is restoring | `NavLink` to the route | — | Active style | — |
-| Sign out | click | Disabled while signing out; a ref guard blocks a second click | Refreshes the token if needed, calls logout, retries once on 401, and clears local state in every case | `POST /auth/logout` (with `X-Requested-With`) | Goes to `/login`. If logout was not confirmed, `/login` shows an alert | "Signing out…" |
+| Sign out (inside the profile menu panel) | click | Disabled while signing out; a ref guard blocks a second click | Refreshes the token if needed, calls logout, retries once on 401, and clears local state in every case | `POST /auth/logout` (with `X-Requested-With`) | Goes to `/login`. If logout was not confirmed, `/login` shows an alert | "Signing out…" |
+| Profile menu button (role label) | click | shell only | Toggles the panel (`aria-expanded`, `aria-controls`) holding "Security" (customer) or "Account settings" (staff) → /settings/password, and Sign out. Escape closes it and refocuses the button; an outside mousedown, Tab out or any navigation closes it | — | — | — |
+| Open menu (below `lg`) | click | shell only | Opens the navigation drawer (native modal `<dialog>`, title "Menu", `nav aria-label="Mobile"`). Escape, "Close", choosing an item or any navigation close it; focus returns to the opener | — | — | — |
+| Route change | navigation | — | `document.title` = "{route title} · Digital Wallet"; focus moves to the page `h1` (or `<main>`), unless the page already focused something inside `<main>` | — | — | — |
 | Session restore | page load | — | One silent refresh, under a Web Lock | `POST /auth/refresh` | Guarded pages show "Checking your session…" | status text |
 | Session ended | token store event | — | `onSessionEnded` | — | `/login` with "Your session has ended. Please sign in again." | — |
 
@@ -784,12 +1133,16 @@ Form submits are covered in §6. This section covers the other interactive eleme
 | --- | --- | --- | --- | --- | --- |
 | Page mount | load | role passes the guard | `useLoad(fetcher)` | the screen's GET calls (§5) | Loading text, then data, or `LoadErrorNotice` with [Try again] |
 | Refresh | click | Available only once loaded; disabled while refreshing | `reload()` | same | "Refreshing…". On failure `RefreshFailed` ("The {what} could not be refreshed. {message} Reference: …") and the old data stays on screen |
-| Window focus | `focus` event | only once loaded | Refetch, no polling (D7). **Not wired on Profile** | same | same as Refresh |
+| Window focus | `focus` event | only once loaded | Refetch, no polling (D7). **Not wired on Profile, Wallet management or Audit log** (the audit log on purpose: every read is audited, `AuditLogPage.tsx:74-77`) | same | same as Refresh |
 | Try again | click | first load failed | `retry()` | same | loading text |
-| Pager Previous / Next | click | Previous is disabled on page 1; Next is disabled on the last page; the pager is hidden when there is only one page | Writes `?page=` to the URL and focuses the list heading | GET with `page-1` | "Page N of M" |
+| Pager "Previous page" / "Next page" (`nav aria-label` "Transfer pages" / "History pages") | click | Previous is disabled on page 1; Next is disabled on the last page; the pager is hidden when there is only one page | Writes `?page=` to the URL and focuses the list heading | GET with `page-1` | "Page N of M" |
 | Go to the first page | click | an empty page beyond page 1 | `onPage(1)` | GET page 0 | — |
 | Row links (Details, Review) | click | the row has an id | navigation | — | sr-only context, e.g. "of transfer {reference}" |
-| KYC queue status select | change | — | Replaces the search params; resets to page 1 | `GET …&status=` | Heading "{Status}, page 1" |
+| KYC queue / investigation list status select | change | — | Replaces the search params (the default, Pending review or Open, has no parameter); resets to page 1. Investigations "All" sends no `status` | `GET /admin/kyc/applications…&status=` · `GET /admin/investigations…[&status=]` | Heading "{Status}, page 1" (`KycQueuePage.tsx:32-42`, `InvestigationsPage.tsx:30-40,119`) |
+| Investigation row link | click | the row has `investigationId` | Navigate to `/admin/investigations/{id}`. The label is "Review" when OPEN, otherwise "Details", with sr-only "of the investigation for {amount}" | — | — (`InvestigationsPage.tsx:243-252`) |
+| Audit log Apply | submit | none (never disabled) | Client checks, then a new search on page 1; the `to` instant is fixed for every page of the search | `GET /admin/audit-logs?from=&to=&…&page=&size=20` | Skeleton, then table, empty state or `LoadErrorNotice` |
+| Audit log Refresh | click | shown once loaded; no busy state | Same filters, with `to` recomputed from the end of the To day (so newer rows appear); the list remounts and shows the skeleton. A failure **replaces** the table (no `RefreshFailed`) | same | — (`AuditLogPage.tsx:201-208,268-272`) |
+| Audit log pager | click | as other pagers | The page is kept in component state, **not** in `?page=`; focuses "Entries, page N" | GET with `page-1` | "Page N of M" |
 | Back links ("Back to …") | click | — | `Link`. The queue filter and page are **not** kept | — | — |
 | Deposit / Withdraw / Transfer (dashboard) | click | wallet `ACTIVE` | `Link` | — | When the wallet is not active, an amber explanation is shown instead |
 | `/admin` | route entry | staff guard passes | `<Navigate replace>` to the first allowed screen | — | — |
@@ -802,7 +1155,8 @@ Form submits are covered in §6. This section covers the other interactive eleme
 | Confirm | click | Disabled when busy, during a countdown, or after `WALLET_FROZEN` | POST with the key | §6.8 / §6.9 | Result or ErrorNotice |
 | Edit | click | not busy | Back to the form; values are kept | — | The form heading takes focus |
 | Change recipient | click | details or confirm step | Back to the recipient step; the number is kept | — | — |
-| Make another … | click | result step | Clears the inputs | — | — |
+| Make another … | click | result step | Back to the first step (form, or recipient for a transfer). The inputs were already cleared on success; the step heading takes focus | — | — |
+| Transfer confirm after `409 WALLET_FROZEN` | — | — | The wallet is reloaded. When it comes back `FROZEN`, the whole step area (including the confirm panel and its alert) is replaced by the frozen explanation and "Back to your wallet". On deposit/withdraw the confirm panel stays with Confirm disabled, and "Edit" shows the explanation | `GET /wallet` | INFERRED from `TransferPage.tsx:140-141, 506-508`; `MoneyMovementPage.tsx:216-228`; tests `MoneyMovementPage.test.tsx:466-488` |
 | Open your transaction history / Open your transfers | click | after an unknown outcome | navigation | — | — |
 
 ```mermaid
@@ -837,7 +1191,14 @@ sequenceDiagram
 | Continue (reject) | submit | `rejectEdit` stage | Client check of the reason | — | Error on the field |
 | Confirm (Yes, …) | click | not busy | `run(...)` | POST approve or reject | A focused status notice, and the detail is replaced by the response |
 | Change the reason / Cancel / Escape | click / key | not busy | Back to the previous stage, or close; focus returns to the opening button | — | — |
-| Freeze wallet / Unfreeze wallet | click | form stage | Validates both fields, then opens the confirm panel | — | Errors on the fields |
+| Search by (radio) | change | not busy | Switches the field (email or wallet number); clears the term, its error and the message | — | — |
+| Search | submit | not busy; no change running; no 429 countdown | Client check, then POST; an older answer is ignored | `POST /admin/customers/search` | Summary (heading focused), "No customer found.", error on the field, countdown, or `ErrorNotice` |
+| Freeze wallet / Unfreeze wallet | click | summary loaded and not stale; wallet ACTIVE (Freeze) or FROZEN (Unfreeze); not busy; dialog closed | Validates the reason, then opens the modal `ConfirmDialog` | — | Error on the field |
+| Yes, freeze / unfreeze the wallet | click | not busy | POST with `{reason}`, then on 200 a re-read | `POST /admin/customers/{customerId}/freeze` or `/unfreeze`, then `GET /admin/customers/{customerId}/wallet` | Focused success notice with the returned status; see §6.11.4 for errors |
+| Cancel / Escape (dialog) | click / key | not busy | Closes; focus returns to the opener | — | — |
+| Reload details | click | re-read failed (stale) | Reads the summary again | `GET /admin/customers/{customerId}/wallet` | The action form returns on success |
+| Close investigation | submit | investigation OPEN; dialog closed | Validates the outcome, then opens `ConfirmDialog` | — | Error on the field |
+| Yes, close it | click | not busy | POST `{outcome}` | `POST /admin/investigations/{id}/close` | 200: detail replaced and a focused notice; 409: page alert and reload; 404: "not found" replaces the detail |
 
 ```mermaid
 sequenceDiagram
@@ -861,6 +1222,53 @@ sequenceDiagram
     end
 ```
 
+```mermaid
+sequenceDiagram
+    actor A as Admin
+    participant UI as CustomerWalletPage
+    participant S as Backend
+    A->>UI: "Search by wallet number 12345678903"
+    UI->>S: "POST /api/v1/admin/customers/search (walletNumber)"
+    alt 200
+        S-->>UI: "masked summary with wallet ACTIVE"
+        UI-->>A: "Customer card, Freeze wallet offered"
+    else 404
+        UI-->>A: "No customer found."
+    else 429 with Retry-After
+        UI-->>A: "Too many searches, live countdown, Search disabled"
+    end
+    A->>UI: "Reason, Freeze wallet, then Yes, freeze the wallet"
+    UI->>S: "POST /api/v1/admin/customers/{customerId}/freeze (reason)"
+    alt 200 status FROZEN
+        UI->>S: "GET /api/v1/admin/customers/{customerId}/wallet"
+        S-->>UI: "summary with wallet FROZEN"
+        UI-->>A: "Freeze completed notice, Unfreeze wallet offered"
+    else 400 on reason
+        UI-->>A: "Dialog closes, error on Reason"
+    else 404
+        UI-->>A: "We could not find a wallet for this customer. Search again."
+    end
+```
+
+```mermaid
+sequenceDiagram
+    participant O as Compliance officer
+    participant UI as InvestigationClose
+    participant S as Backend
+    O->>UI: "Outcome, Close investigation, then Yes, close it"
+    UI->>S: "POST /api/v1/admin/investigations/{investigationId}/close (outcome)"
+    alt 200
+        S-->>UI: "detail with status CLOSED"
+        UI-->>O: "Detail replaced, closed notice focused"
+    else 409 INVALID_INVESTIGATION_STATE
+        UI-->>O: "Page alert, detail reloaded"
+    else 400 on outcome
+        UI-->>O: "Dialog closes, error on Outcome"
+    else 404
+        UI-->>O: "We could not find this investigation."
+    end
+```
+
 ## 8. API-to-UI mapping
 
 | Screen / form | Endpoint | Request fields | Response fields shown | Error codes handled specifically |
@@ -881,12 +1289,66 @@ sequenceDiagram
 | History | `GET /transactions` | page, size | reference, type, amount, currency, postedAt, ledgerStatus | — |
 | KYC queue / detail / decisions | `GET /admin/kyc/applications`, `GET …/{id}`, `POST …/approve`, `POST …/reject` | status, page, size; reason | §5 S19/S20 (not shown: `createdAt` in the list, `page.totalElements`) | INVALID_KYC_STATE, VALIDATION_ERROR (reason), FORBIDDEN, NOT_FOUND |
 | Transfer queue / detail / decisions | `GET /admin/transfer-reviews`, `GET …/{transferId}`, `POST …/approve`, `POST …/reject` | page, size; reason | §5 S21/S22 | INVALID_TRANSFER_STATE, 403, VALIDATION_ERROR (reason), NOT_FOUND |
-| Wallet freeze | `POST /admin/customers/{customerId}/freeze`, `/unfreeze` | customerId (path), reason | status | 404, VALIDATION_ERROR (reason or customerId), FORBIDDEN |
+| Wallet management: search | `POST /admin/customers/search` | email or walletNumber (body, exactly one) | maskedLegalName, maskedEmail, accountStatus, kycStatus, wallet.{maskedWalletNumber, status, tier, createdAt}; `customerId` used only in later paths | 404 (one text), VALIDATION_ERROR (`email`/`walletNumber` on the field), RATE_LIMITED with Retry-After (countdown) |
+| Wallet management: freeze / unfreeze | `POST /admin/customers/{customerId}/freeze`, `/unfreeze` | customerId (path, from the search), reason | `status` (result text only) | VALIDATION_ERROR (`reason`), 404, FORBIDDEN (dialog) |
+| Wallet management: re-read | `GET /admin/customers/{customerId}/wallet` | customerId (path) | the same summary fields as the search | 404 ("no longer available"), other errors (stale warning and Reload details) |
+| Investigations list | `GET /admin/investigations` | status (optional), page, size=20 | openedAt, status, amount and currency, score, closedAt; investigationId (link) | load error with Try again (no specific code) |
+| Investigation detail / close | `GET /admin/investigations/{investigationId}`, `POST …/close` | outcome | investigation.{status, openedAt, closedAt, closedBy, outcome, id}; assessment.{score, decision, amount, currency, assessedAt, rules[code, weight]}; transfer.{reference, status, transferId} or "No transfer recorded"; sender.{firstName, lastName, customerId}. Not shown: `assessment.assessmentId`, `assessment.transferId` | 404/400 (one "not found"), INVALID_INVESTIGATION_STATE, VALIDATION_ERROR (`outcome`) |
+| Audit log | `GET /admin/audit-logs` | from, to, action, resource, resourceId, actorId, result, page, size=20 | occurredAt, action, result, actorType, actorId, resource, resourceId, correlationId (`id` used as the row key only); `page.totalPages` | VALIDATION_ERROR (server text, no Try again), FORBIDDEN |
 | Platform status | `GET /actuator/health` | — | status | shows the raw `errorCode` |
 
-**Coverage:**
-- **Never called by the UI** (checked by Grep, IMPLEMENTED): `GET /api/v1/wallet/balance`, `GET /api/v1/wallet/status` and `GET /api/v1/transfers/{id}/status`. `GET /wallet` and `GET /transfers/{id}` return the same data. The UI calls the other 37 of the 40 operations.
-- **Called by the UI but not in `openapi.json`:** only `GET /actuator/health`, which is expected for actuator endpoints.
+**Coverage** (`openapi/openapi.json` at `d7d904a`: **46 operations**; call sites checked by Grep, IMPLEMENTED). The UI calls **43**. Three are never called, and `GET /actuator/health` is the only UI call that is not in `openapi.json` (expected for actuator).
+
+| # | operationId | Method and path (`/api/v1`) | UI call site (api function → screen) |
+| --- | --- | --- | --- |
+| 1 | listAuditLogs | GET /admin/audit-logs | `listAuditLogs` (`api/auditLogs.ts:119`) → `AuditLogPage.tsx:243` |
+| 2 | searchCustomer | POST /admin/customers/search | `searchCustomer` (`api/admin.ts:222`) → `CustomerWalletPage.tsx:188` |
+| 3 | freezeCustomerWallet | POST /admin/customers/{customerId}/freeze | `freezeCustomerWallet` (`api/admin.ts:197`) → `CustomerWalletPage.tsx:290` |
+| 4 | unfreezeCustomerWallet | POST /admin/customers/{customerId}/unfreeze | `unfreezeCustomerWallet` (`api/admin.ts:247`) → `CustomerWalletPage.tsx:291` |
+| 5 | getCustomerWalletSummary | GET /admin/customers/{customerId}/wallet | `getCustomerWalletSummary` (`api/admin.ts:236`) → `CustomerWalletPage.tsx:259` |
+| 6 | listInvestigations | GET /admin/investigations | `listInvestigations` (`api/investigations.ts:46`) → `InvestigationsPage.tsx:100` |
+| 7 | getInvestigation | GET /admin/investigations/{investigationId} | `getInvestigation` → `InvestigationPage.tsx:61` |
+| 8 | closeInvestigation | POST /admin/investigations/{investigationId}/close | `closeInvestigation` → `InvestigationClose.tsx:96` |
+| 9 | listKycApplicationsForReview | GET /admin/kyc/applications | `listKycApplications` → `KycQueuePage.tsx:96` |
+| 10 | getKycApplicationForReview | GET /admin/kyc/applications/{id} | `getKycApplication` → `KycReviewPage.tsx:60` |
+| 11 | approveKycApplication | POST /admin/kyc/applications/{id}/approve | `approveKycApplication` → `KycDecision.tsx:130` |
+| 12 | rejectKycApplication | POST /admin/kyc/applications/{id}/reject | `rejectKycApplication` → `KycDecision.tsx:142` |
+| 13 | listTransferReviews | GET /admin/transfer-reviews | `listTransferReviews` → `TransferReviewQueuePage.tsx:66` |
+| 14 | getTransferReview | GET /admin/transfer-reviews/{transferId} | `getTransferReview` → `TransferReviewPage.tsx:80` |
+| 15 | approveTransferReview | POST /admin/transfer-reviews/{transferId}/approve | `approveTransferReview` → `TransferDecision.tsx:145` |
+| 16 | rejectTransferReview | POST /admin/transfer-reviews/{transferId}/reject | `rejectTransferReview` → `TransferDecision.tsx:157` |
+| 17 | changePassword | POST /auth/change-password | `changePassword` (`api/auth.ts:161`) → Change password |
+| 18 | requestPasswordReset | POST /auth/forgot-password | `forgotPassword` (`api/auth.ts:74`) → Password reset |
+| 19 | loginUser | POST /auth/login | `login` (`api/auth.ts:86`) → Sign in |
+| 20 | logoutUser | POST /auth/logout | `logout` (`api/auth.ts:111`) → Sign out (shell) |
+| 21 | refreshAccessToken | POST /auth/refresh | `REFRESH_PATH` (`auth/refresh.ts:16`) → session restore and the 401 retry |
+| 22 | registerAccount | POST /auth/register | `register` (`api/auth.ts:52`) → Register |
+| 23 | resendOtp | POST /auth/resend-otp | `resendOtp` (`api/auth.ts:69`) → Verify / reset code step |
+| 24 | resetPassword | POST /auth/reset-password | `resetPassword` (`api/auth.ts:78`) → Password reset |
+| 25 | verifyOtp | POST /auth/verify-otp | `verifyOtp` (`api/auth.ts:60-65`) → Verify, Password reset |
+| 26 | getCustomerProfile | GET /customers/me | `getProfile` (`api/customer.ts:13`) → Profile |
+| 27 | updateCustomerProfile | PUT /customers/me | `updateProfile` (`api/customer.ts:18`) → Profile |
+| 28 | createKycApplication | POST /kyc/applications | `createApplication` (`api/kyc.ts:39`) → KYC |
+| 29 | getKycApplication | GET /kyc/applications/{id} | `getApplication` (`api/kyc.ts:58`) → KYC |
+| 30 | updateKycApplication | PUT /kyc/applications/{id} | `updateApplication` (`api/kyc.ts:47`) → KYC |
+| 31 | submitKycApplication | POST /kyc/applications/{id}/submit | `submitApplication` (`api/kyc.ts:66`) → KYC |
+| 32 | getKycStatus | GET /kyc/status | `getKycStatus` (`api/kyc.ts:74`) → KYC, Home |
+| 33 | listTransactions | GET /transactions | `listTransactions` (`api/transactions.ts:14`) → History |
+| 34 | listTransfers | GET /transfers | `listTransfers` (`api/transfers.ts:63`) → Transfers |
+| 35 | createTransfer | POST /transfers | `createTransfer` (`api/transfers.ts:49`) → Transfer |
+| 36 | getTransfer | GET /transfers/{id} | `getTransfer` (`api/transfers.ts:68`) → Transfer detail and result |
+| 37 | cancelTransfer | POST /transfers/{id}/cancel | `cancelTransfer` (`api/transfers.ts:76`) → Transfer result and detail |
+| 38 | getTransferStatus | GET /transfers/{id}/status | **Not called.** `getTransfer` returns the status and more |
+| 39 | getWallet | GET /wallet | `getWallet` (`api/wallet.ts:42`) → Dashboard, money pages |
+| 40 | getWalletBalance | GET /wallet/balance | **Not called.** `getWallet` returns the balances |
+| 41 | createDeposit | POST /wallet/deposits | `deposit` (`api/wallet.ts:68`) → Deposit |
+| 42 | freezeWallet | POST /wallet/freeze | `freezeWallet` (`api/wallet.ts:64`) → Dashboard self-freeze |
+| 43 | getWalletLimits | GET /wallet/limits | `getLimits` (`api/wallet.ts:47`) → Dashboard, money pages |
+| 44 | getWalletStatus | GET /wallet/status | **Not called.** `getWallet` returns the status |
+| 45 | createWithdrawal | POST /wallet/withdrawals | `withdraw` (`api/wallet.ts:77`) → Withdrawal |
+| 46 | lookupWallet | GET /wallets/lookup | `lookupWallet` (`api/wallet.ts:58`) → Transfer recipient step |
+
+Not in `openapi.json`: `GET /actuator/health` → `getGatewayHealth` (`api/health.ts:8`) → `HealthStatus`.
 
 ## 9. Validation and error presentation
 
@@ -894,7 +1356,7 @@ sequenceDiagram
 | --- | --- |
 | Where checks run | The browser checks **format only**. Money minimums, limits and balance are always decided by the server; limits are shown on screen but not enforced (D8) |
 | Order of messages | Client field errors appear on submit, and focus moves to the first invalid field. Server errors then appear in a focused `ErrorNotice` with a Reference |
-| Server field errors | Only one is returned (the first `FieldError`). It is placed on the field in Profile, KYC and the staff forms, and only in the top notice elsewhere |
+| Server field errors | Only one is returned (the first `FieldError`). It is placed on the field in Profile, KYC and the staff forms (customer search, reasons, investigation outcome), and only in the top notice elsewhere. Exception: the audit-log filters show a server 400 in the results area, without Try again (`AuditLogPage.tsx:275-287`) |
 | Identical not-found | A 404 and a 400 for a malformed id both show the same "We could not find …" text |
 | Never echoed | Only `VALIDATION_ERROR` uses server text. Every other code shows a fixed text; unknown codes show "Something went wrong. Please try again." |
 | Limits | Displayed in a table on the dashboard and as a per-operation list on the money pages, together with the Bangkok-day note |
@@ -906,6 +1368,7 @@ Client and server rules differ in these places (details in [07](07-traceability-
 - the KYC name and reference character rules;
 - the KYC reason must not contain the document reference;
 - the staff-reason length unit (UTF-16 units vs code points).
+- the customer-search email: the client checks only for `@`; the server applies `@Email @Size(254)` and rejects control characters, and a 400 counts toward the search limit (D3).
 
 ## 10. Responsive behaviour and accessibility
 
@@ -946,28 +1409,33 @@ Every item here is PROPOSED. None replaces an as-built decision without the owne
 | R3 | Profile stays editable when locked | Disable it when the KYC status is PENDING_REVIEW or APPROVED, or a legal name is set; a server lock flag later | No wasted edits | Optional |
 | R4 | Auth and money forms show server field errors only at the top | Use `validationErrorField` everywhere. For a refused note or description, return to the form step with the field marked and keep the key | Error appears next to its cause | No |
 | R5 | Change password clears the current password on every error (`ChangePasswordPage.tsx:60`) | Clear it only on 401 | Less retyping | No |
-| R6 | Staff reasons use a multi-line textarea, but line breaks are refused | Single-line input, or convert newlines, plus a live "N / 500" counter | Input type matches the rule | No |
-| R7 | Staff buttons stay enabled during a 429 | Reuse `useCountdown`, as the money pages do | No hammering | No |
-| R8 | KYC 403 text names the staff role only, and the panel stays open | Close the panel and use text that covers both causes; a distinct error code needs a doc 06 entry | Accurate wording | Optional |
-| R9 | No queue counts on the staff screens; `page.totalElements` is ignored | Show "12 pending" and the totals | Visible backlog | No |
-| R10 | Transfer decision buttons sit above the evidence (`TransferReviewPage.tsx:165-176`) | Move them below the evidence, or add a summary next to them | Decisions based on the evidence | No |
-| R11 | Irreversible confirm buttons use the primary blue | Add a danger button variant for reject and freeze | Destructive intent is clearer | No |
-| R12 | ADMIN cannot see a wallet's status or find a customer | A status-only read endpoint and a customer search | Ends the freeze dead end (J6) | **Yes** (done in PR 12) |
+| R6 | Every staff text (KYC and transfer reasons, freeze reason, investigation outcome) uses a 3-row textarea (`TextAreaField.tsx:15`), but line breaks are refused | Single-line input, or convert newlines, plus a live "N / 500" counter | Input type matches the rule | No |
+| R7 | Only the customer search has a 429 countdown (`CustomerWalletPage.tsx:100-151`). KYC and transfer decisions, freeze/unfreeze, investigation close and the audit log stay enabled during a 429 | Reuse `useCountdown` or the search's countdown on those confirm buttons | No hammering; consistent staff feedback | No |
+| R8 | KYC 403 text names the staff role only, and the panel stays open (`KycDecision.tsx:123`) | Close the panel and use text that covers both causes; a distinct error code needs a doc 06 entry | Accurate wording | Optional |
+| R9 | No counts on the staff lists: `page.totalElements` is unused on every page (KYC, transfer reviews, investigations, audit log) | Show "12 pending" and "N entries" from `page.totalElements` | Visible backlog | No |
+| R10 | Decision controls sit above the evidence: transfer decision (`TransferReviewPage.tsx:166-173`) and the investigation close form (`InvestigationPage.tsx:147-155`) | Move them below the evidence, or add a summary next to them | Decisions based on the evidence | No |
+| R11 | A `danger` button variant now exists (`Button.tsx:6,25`) and is used for Freeze (`CustomerWalletPage.tsx:451,467`). KYC reject (`KycDecision.tsx:283-290`), transfer reject (`TransferDecision.tsx:302-309`) and "Yes, close it" (`InvestigationClose.tsx:127-136`) are still primary blue | Use `danger` for those irreversible confirms too | Destructive intent is clear and consistent | No |
 | R13 | Remaining daily limit is not shown | Show used and remaining amounts next to "Per day" | Explains `DAILY_LIMIT_EXCEEDED` before it happens | **Yes** |
-| R14 | No route title or route focus handling | Set `document.title` per route and focus the h1 on navigation | Accessibility | No — **done in B2** (2026-12-14) |
-| R15 | No mobile navigation; 10 items wrap | Disclosure "Menu" below `sm` | Shorter header | No — **done in B2** as a drawer below `lg` (2026-12-14) |
-| R16 | "Gateway" wording and raw error codes in the health panel (`HealthStatus.tsx:21-22,50-52`) | Rename to "Service status", show plain text, show it only when signed out | Accurate, no technical codes | No |
-| R17 | Money columns are aligned differently across tables | Right-align them and use `tabular-nums` | Easier scanning | No |
+| R16 | "Gateway" wording and raw error codes in the health panel (`HealthStatus.tsx:21-22,52`) | Rename to "Service status", show plain text, show it only when signed out | Accurate, no technical codes | No |
+| R17 | Money columns are aligned differently across tables, and none uses `tabular-nums` (for example `InvestigationsPage.tsx:235`) | Right-align them and use `tabular-nums` | Easier scanning | No |
 | R18 | The available balance has the same visual weight as a heading | Make it the dominant element | Dashboard hierarchy | No |
-| R19 | No copy action for the wallet number or IDs | A Copy button with a "Copied" status message | Easier hand-off | No |
-| R20 | No unsaved-changes guard | Warn before leaving a form with unsent input | No lost input | No |
-| R21 | The approve confirm repeats no key facts | Repeat the name and level (KYC), or the amount, reference and parties (transfer) | Fewer decisions on the wrong record | No |
+| R19 | No copy action for the wallet number or IDs (also the IDs in the investigation detail and audit log). A `Toast` for "Copied" now exists (`components/Toast.tsx:52`, mounted in `App.tsx:9`) | A Copy button that uses the existing Toast | Easier hand-off | No |
+| R20 | No unsaved-changes guard anywhere (no `beforeunload` or `useBlocker`), including staff reasons and the investigation outcome | Warn before leaving a form with unsent input | No lost input | No |
+| R21 | Confirm steps repeat few key facts: KYC and transfer approve repeat none; the freeze dialog shows only the masked wallet number (`CustomerWalletPage.tsx:477-486`) | Repeat the name and level (KYC), the amount, reference and parties (transfer), and the masked name and email (freeze) | Fewer decisions on the wrong record | No |
 | R22 | `RISK_BLOCKED` gives a bare refusal | Add a "See it in your transfers" link and a support hint, without a reason | A clear next step | No |
-| R23 | The risk score has no scale | Show it as "62 / 100" | Easier to read | No |
+| R23 | The risk score has no scale (transfer review; `InvestigationsPage.tsx:238`, `InvestigationPage.tsx:231`); the API documents 0–100 (`InvestigationSummaryResponse.java:15`) | Show it as "62 / 100" | Easier to read | No |
+| R24 | Two confirm patterns for staff: the KYC and transfer decisions use inline amber panels (`KycDecision.tsx:185-309`, `TransferDecision.tsx:200-328`); freeze and investigation close use the modal `ConfirmDialog` | Move the decisions onto `ConfirmDialog` (focus trap, inert page) | One consistent pattern for staff | No |
+| R25 | The audit-log Action select lists raw codes such as `KYC_APPLICATION_APPROVE` (`AuditLogPage.tsx:111-114`) | Plain labels with the code in brackets, grouped by area | Faster filtering | No |
+| R26 | Audit-log Apply and Refresh have no busy or disabled state (`AuditLogPage.tsx:197,269`). A quick double Apply sends two reads, and each successful read is audited as `AUDIT_LOG_READ` (`AuditLogController.java:63`) | Disable Apply and Refresh while a read is in flight | Fewer duplicate audit rows; clear feedback | No |
+| R27 | A failed audit-log Refresh replaces the table with the error (`AuditLogPage.tsx:201-208,274-288`), unlike other lists, which keep the data and show `RefreshFailed` | Keep the last rows and show `RefreshFailed` | Consistent; no lost context | No |
+| R28 | The customer-search email check only requires `@` (`pages/auth/validation.ts:25`), but every 400 counts toward the 10-a-minute limit (`CustomerSearchController.java:49-52`) | A stricter client email check, close to `@Email` | Fewer wasted searches before a lock-out | No |
+
+Removed since 0.1 because they are done: R12 (PR 12: the ADMIN finds a customer and reads the wallet status), R14 and R15 (UI-B2). The other ids are kept stable for [07](07-traceability-and-open-questions.md).
 
 ## Discrepancies, gaps and open questions
 
 These are consolidated in [07](07-traceability-and-open-questions.md):
-- **Client vs server:** X1–X15.
-- **UI gaps:** U1–U13, marked "needs backend" where the fix needs a server change.
-- **UX open questions:** Q-UX1 to Q-UX9.
+- **Client vs server:** X1–X23 (new in 0.2: X20 customer-search email, X21 check digit, X22 audit-log Apply and Refresh, X23 dual staff roles, which is unreachable).
+- **UI gaps:** U1–U18 (new in 0.2: U14 unused toasts, U15 staff 429 countdown, U16 list totals, U17 Wallet management refresh, U18 cross-links).
+- **Doc and code-comment discrepancies:** D-16, D-17, D-29 to D-32.
+- **UX open questions:** Q-UX1 to Q-UX10, OQ-29 to OQ-32.

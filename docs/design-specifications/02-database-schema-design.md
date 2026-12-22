@@ -3,19 +3,19 @@
 | Field | Value |
 | --- | --- |
 | Document | 02 — Database Schema Design |
-| Version | 0.1 |
-| Baseline commit | `27dca4b33c94e3d94926be08c066f3a4f1540789` (`main`) |
-| Date | 2026-11-27 |
+| Version | 0.2 |
+| Baseline commit | `d7d904a7f4f7cbd55342cbbb3def445dbd38a152` (`main`; working tree has documentation-only edits) |
+| Date | 2026-12-22 |
 | Status | Draft (as-built specification) |
 | Related documents | [README](README.md) · [01 Overview](01-overview-and-scope.md) · [03 API](03-api-interface-specification.md) · [04 Logic](04-algorithmic-logic-and-control-flow.md) · [05 Security](05-error-handling-and-security-constraints.md) · [06 UI/UX](06-ui-ux-and-form-design-specification.md) · [07 Traceability](07-traceability-and-open-questions.md) |
 
-This document covers all eight module schemas and the `flyway` history schema. Status labels are explained in the [README](README.md#status-labels).
+This document covers all nine module schemas (`admin` since V15) and the `flyway` history schema. Status labels are explained in the [README](README.md#status-labels).
 
 ## 0. Conventions and evidence keys
 
 | Key | File |
 | --- | --- |
-| `V1` … `V12` | `backend/src/main/resources/db/migration/V1__common_create_schemas_and_grants.sql` … `V12__risk_rule_code_check.sql` (cited as `V2:33-48` = file:lines) |
+| `V1` … `V15` | `backend/src/main/resources/db/migration/V1__common_create_schemas_and_grants.sql` … `V15__admin_customer_search_attempts.sql` (cited as `V2:33-48` = file:lines) |
 | `roles.sh` | `infra/postgres/init/01-create-roles.sh` |
 | `app.yaml` | `backend/src/main/resources/application.yaml` |
 | `*Repository` | `backend/src/main/java/com/portfolio/wallet/<module>/persistence/<Name>.java` |
@@ -35,13 +35,13 @@ How to read the column tables:
 | --- | --- | --- |
 | Engine | PostgreSQL `18.6-alpine` | IMPLEMENTED `compose.yaml:10` |
 | Databases | one | IMPLEMENTED MVP-ADR-02 |
-| Module schemas | `auth`, `usr`, `wallet`, `transfer`, `ledger`, `risk`, `audit`, `notification` | IMPLEMENTED `V1:7-14` |
-| Flyway history | schema `flyway` (`spring.flyway.default-schema`) | IMPLEMENTED `app.yaml:42-43` |
-| Migration stream | one stream, `classpath:db/migration`, V1–V13 | IMPLEMENTED `app.yaml:34` |
+| Module schemas | `auth`, `usr`, `wallet`, `transfer`, `ledger`, `risk`, `audit`, `notification` (V1), and `admin` (V15, customer search attempts only). The `transaction` module has no schema | IMPLEMENTED `V1:7-14`, `V15:10`; MVP-ADR-02, MVP-ADR-29 |
+| Flyway history | schema `flyway` (`spring.flyway.default-schema`) | IMPLEMENTED `app.yaml:39` |
+| Migration stream | one stream, `classpath:db/migration`, V1–V15 | IMPLEMENTED `app.yaml:30` |
 | Persistence | `JdbcClient` repositories, no JPA entities | IMPLEMENTED; MVP-ADR-10 amendment |
 | Cross-schema foreign keys | none; cross-module links are logical uuid references (§12) | IMPLEMENTED; MVP-ADR-02 |
-| Isolation | READ COMMITTED by default. Set explicitly on KYC profile, submit and approve and on the risk assessment. Reconciliation runs read-only REPEATABLE READ | IMPLEMENTED (`KycReviewService#approve`; `RiskAssessmentService`) |
-| Per-transaction timeouts | `lock_timeout` 5 s and `statement_timeout` 10 s through `SET LOCAL` (`set_config(…, true)`) in the money, risk, lookup, freeze, cancel, review and expiry transactions | IMPLEMENTED `app.yaml:106-108`; `WalletTransferService#lock` refuses to run without them; doc 07 D14 |
+| Isolation | READ COMMITTED by default (also the ADMIN customer search, a plain `TransactionTemplate`). Set explicitly on KYC profile, submit and approve and on the risk assessment. Reconciliation, the investigation list and the investigation detail run read-only REPEATABLE READ. The staff audit read runs REPEATABLE READ read-write, because it inserts its own `AUDIT_LOG_READ` row | IMPLEMENTED (`KycReviewService#approve`; `RiskAssessmentService`; `InvestigationService#list`, `#get` lines 82, 106; `AuditLogReadService#search` lines 109, 138; `CustomerSearchService` constructor line 112) |
+| Lock and statement timeouts | **Connection defaults:** every application connection starts with `lock_timeout` = `app.database.lock-timeout` (2 s) and `statement_timeout` = `app.database.statement-timeout` (10 s), passed as the pgjdbc `options` startup parameter of the Hikari pool; startup fails unless a pooled connection carries both. Flyway's own DataSource is not affected. **Per transaction (D14):** the same values are set again with `set_config(…, true)` (= `SET LOCAL`) as the first statement of the deposit/withdrawal and transfer idempotency engines, the risk assessment, the wallet lookup, freeze/unfreeze, transfer cancel, the staff review decision, each expiry, the review reminder, reconciliation and the ADMIN customer search | IMPLEMENTED `app.yaml:108-110`; `DatabaseTimeoutConfiguration#applyTo`, `#requireDefaults` (`common/database/DatabaseTimeoutConfiguration.java:76-108`); `TransactionTimeouts#apply` (`TransactionTimeouts.java:59-73`); `WalletTransferService#lock` refuses to run without them (`WalletTransferService.java:197`); doc 07 D14, D34 (superseded by connection defaults, PR 8); doc 06 §4 row "Atomic money movement" |
 
 ### 1.1 Database roles
 
@@ -51,8 +51,8 @@ How to read the column tables:
 | `wallet_app` | Runtime role (the `${app_role}` placeholder). DML only, owns nothing, so it cannot `ALTER TABLE … DISABLE TRIGGER` | same attributes; `CONNECT` only | IMPLEMENTED `roles.sh:31-37`; `app.yaml:47` |
 
 **Schema privileges** (IMPLEMENTED unless noted):
-- `wallet_app` has `USAGE` on the eight module schemas (`V1:16`) and no grant on `flyway` (INFERRED).
-- **Default table privileges.** `SELECT, INSERT, UPDATE, DELETE` and never `TRUNCATE`. Sequences get `USAGE, SELECT` (`V1:21-25`). Each migration then narrows these per table (§4–§11).
+- `wallet_app` has `USAGE` on the nine module schemas (`V1:16`; `admin` by `V15:16`) and no grant on `flyway` (INFERRED).
+- **Default table privileges.** `SELECT, INSERT, UPDATE, DELETE` and never `TRUNCATE`. Sequences get `USAGE, SELECT` (`V1:21-25`). V1's `ALTER DEFAULT PRIVILEGES … IN SCHEMA` names only its eight schemas, so V15 repeats both statements for `admin` (`V15:18-22`). Each migration then narrows these per table (§4–§11A).
 - **Functions.** New functions are not executable by `PUBLIC` (`V1:27-30`). Every trigger function pins `SET search_path = pg_catalog, pg_temp`.
 
 ### 1.2 Migration history, including later changes to earlier objects
@@ -73,14 +73,16 @@ How to read the column tables:
 | **V12** | — | Adds `ck_risk_rule_hits_rule_code` (V5) (`V12:19-22`) |
 | **V13** | — | Outbox retention (MVP-ADR-27): delete-guard and TRUNCATE triggers, index `ix_notifications_final_updated`, DELETE granted on `notification.notifications` (V9) |
 | **V14** | — | Staff audit read (MVP-ADR-28): indexes `ix_audit_logs_occurred (occurred_at, id)` and `ix_audit_logs_action_occurred (action, occurred_at)` on `audit.audit_logs` (V6) |
+| **V15** | schema `admin` with its own `USAGE` and default privileges; `admin.customer_search_attempts`, 2 indexes, trigger function `admin.set_attempted_at()` and its trigger (MVP-ADR-29) | — (`V15:1-2`: V1–V14 unchanged) |
 
-V10–V13 leave the earlier migration files unchanged. Their ALTERs ran under an `ACCESS EXCLUSIVE` lock on tables that were empty or small at the time (owner decision AA1). The tables below show the **effective** definition after V13. Additions from later versions are marked "(V10)" to "(V13)".
+V10–V15 leave the earlier migration files unchanged. The ALTERs of V10–V12 ran under an `ACCESS EXCLUSIVE` lock on tables that were empty or small at the time (owner decision AA1). The plain `CREATE INDEX` of V13 and V14 takes a `SHARE` lock for the build, which holds back inserts; this was accepted because the tables are small and migrations run before traffic (`V13:20-24`, `V14:4`). The tables below show the **effective** definition after V15. Additions from later versions are marked "(V10)" to "(V15)".
 
 ## 2. Common mechanics
 
 | Mechanism | How it works | Applies to | Status |
 | --- | --- | --- | --- |
-| Database-set timestamps | A BEFORE INSERT/UPDATE trigger overwrites the column with `now()` or `statement_timestamp()`. Application values are ignored | ledger rows and accounts, wallets, deposits, withdrawals, transfers (`created_at`, `updated_at`, `held_at`, `decided_at`), risk, lookup attempts, audit, `auth` `created_at`/`updated_at`, usr, notification | IMPLEMENTED |
+| Database-set timestamps | A BEFORE INSERT/UPDATE trigger overwrites the column with `now()` or `statement_timestamp()`. Application values are ignored | ledger rows and accounts, wallets, deposits, withdrawals, transfers (`created_at`, `updated_at`, `held_at`, `decided_at`), risk, lookup attempts, customer search attempts (`statement_timestamp()`, `V15:46-58`), audit, `auth` `created_at`/`updated_at`, usr, notification | IMPLEMENTED |
+| Insert and purge, never updated | `UPDATE` and `TRUNCATE` revoked; `DELETE` kept for the purge job. No TRUNCATE trigger: the revoked privilege is the only guard. The time is stamped by the database; the table is read as a sliding window under an advisory lock | `wallet.lookup_attempts` (`V3:249`), `admin.customer_search_attempts` (`V15:40`) | IMPLEMENTED |
 | Application-clock columns | Written from the application `Clock`, so policies and fixed-clock tests share one clock | auth `sent_at`, `expires_at`, `locked_until`, `last_seen_at`, `used_at`, `revoked_at`, …; idempotency `created_at`/`expires_at`; notification `next_attempt_at` | IMPLEMENTED `V7:11-14`; `V9:13-19` |
 | Append-only | A BEFORE UPDATE OR DELETE row trigger and a BEFORE TRUNCATE statement trigger raise `restrict_violation` (23001). `wallet_app` also has `UPDATE, DELETE, TRUNCATE` revoked | `ledger.financial_transactions`, `ledger.ledger_entries`, `wallet.deposits`, `wallet.withdrawals`, `risk.risk_assessments`, `risk.risk_rule_hits`, `risk.risk_reviews`, `audit.audit_logs` | IMPLEMENTED |
 | Never deleted, but updatable | `DELETE, TRUNCATE` revoked. An update-guard trigger protects identity columns and final states | `wallet.wallets`, `wallet.daily_limit_usage`, `transfer.transfers`, `ledger.ledger_accounts`, `risk.investigations`, `risk.sender_risk_state`, `usr.*`, and `auth.users` except while `PENDING_VERIFICATION` | IMPLEMENTED |
@@ -120,7 +122,8 @@ V10–V13 leave the earlier migration files unchanged. Their ALTERs ran under an
 | 26 | `auth.password_reset_tokens` | auth | purged once expired | hourly | **Restricted** |
 | 27 | `usr.customers` | user | never deleted | none | Confidential |
 | 28 | `usr.kyc_applications` | user | never deleted; has final states | none | **Restricted** (KYC content) and Confidential |
-| 29 | `notification.notifications` | notification | has final states; `SENT`/`FAILED` purged 30 days after final (V13 trigger) | 30 days after final (D29, MVP-ADR-27) | Confidential (INFERRED) |
+| 29 | `notification.notifications` | notification | has final states; `SENT`/`FAILED` purged once final for longer than `app.notification.outbox.retention.period` (30 d; the V13 trigger floor is 720 h) | hourly (`OutboxPurgeSchedule`; D29, MVP-ADR-27) | Confidential (INFERRED) |
+| 30 | `admin.customer_search_attempts` | admin | insert and purge; never updated | hourly (`CustomerSearchPurgeSchedule`) | Internal (INFERRED: staff user id and a time only; no search term is stored, `V15:7`) |
 
 Doc 03 §5.1 requires Restricted data to be encrypted at rest at field or object level. The MVP does not do this ([07](07-traceability-and-open-questions.md#missing-implementation)).
 
@@ -649,7 +652,8 @@ A case opened by a risk `BLOCK`. Status: IMPLEMENTED (`V5:149-224`).
   - `ck_investigations_closed_by_outcome`: a `CLOSED` row has all three set.
 - **Triggers:** an insert guard (the row must be `OPEN`) and an update guard (`CLOSED` is final, identity columns cannot change).
 - **Grants:** `SELECT, INSERT, UPDATE`.
-- **Writers:** `RiskAssessmentRepository#openInvestigation` opens one on a `BLOCK`; `InvestigationRepository` closes an `OPEN` one with a conditional update (`closed_by`, `outcome`; the trigger sets `closed_at`) and lists and reads them (PR 10, MVP-ADR-24 Q13 amendment).
+- **Writers:** `RiskAssessmentRepository#openInvestigation` opens one on a `BLOCK`. `InvestigationRepository#close` closes an `OPEN` one with one conditional statement (`UPDATE … SET status = 'CLOSED', closed_by, outcome WHERE id = :id AND status = 'OPEN'`; the trigger sets `closed_at`); a concurrent close waits for the row lock, re-checks and changes nothing (`InvestigationRepository.java:159-171`; PR 10, MVP-ADR-24 Q13 amendment).
+- **Readers:** `InvestigationRepository#count`, `#page` (optional `status` filter, `ORDER BY opened_at DESC, id`, `LIMIT/OFFSET`), `#find` and `#exists`, each joining `risk.risk_assessments` in the same schema. No index beyond `pk_investigations` and `uq_investigations_assessment` (`V5:158-159`), so the list is a scan and sort ([§20.2](#202-flags-queries-without-a-fully-supporting-index-and-scaling-limits) P8).
 
 ### 7.6 ER diagram: `risk`
 
@@ -963,7 +967,7 @@ erDiagram
 | --- | --- | --- | --- | --- |
 | `uq_kyc_applications_active` | unique | `customer_id` | `status IN ('DRAFT','PENDING_REVIEW','APPROVED')` | one active application per customer; also the `ON CONFLICT` target |
 | `ix_kyc_applications_status_submitted` | normal | `status, submitted_at, id` | `status <> 'DRAFT'` | staff queue |
-| `ix_kyc_applications_customer_created` | normal | `customer_id, created_at` | — | — |
+| `ix_kyc_applications_customer_created` | normal | `customer_id, created_at` | — | `KycApplicationRepository#findCurrent` (the customer's current KYC status), also through the ADMIN customer summary (`CustomerSummaries`; INFERRED from the query shape) |
 
 **Triggers:**
 
@@ -1031,11 +1035,11 @@ The append-only audit trail (doc 03 §7.2). Status: IMPLEMENTED (`V6:4-63`).
 | correlation_id | varchar | 64 | Y | — |
 | old_value / new_value | jsonb | — | Y | never contains hashes, tokens, OTPs or KYC content |
 
-- **Indexes:** `(actor_id, occurred_at)` and `(resource, resource_id)` (V6); `(occurred_at, id)` and `(action, occurred_at)` (V14, MVP-ADR-28).
+- **Indexes:** `ix_audit_logs_actor_occurred (actor_id, occurred_at)` and `ix_audit_logs_resource (resource, resource_id)` (`V6:26-27`); `ix_audit_logs_occurred (occurred_at, id)` and `ix_audit_logs_action_occurred (action, occurred_at)` (`V14:7-8`, MVP-ADR-28). The staff read always filters `action IN (:categoryActions) AND occurred_at >= :from AND occurred_at < :to` (at most 31 days) and orders by `occurred_at DESC, id DESC`, which the V14 indexes serve (`AuditLogRepository.java:84-131`). The V6 indexes can serve the optional `actorId` and `resource`/`resourceId` filters (INFERRED; planner choice not verified).
 - **Triggers:** `occurred_at` stamp, append-only, no-truncate.
 - **Grants:** `SELECT, INSERT`.
 - **Writer:** only `AuditLogRepository#insert`.
-- **Reader:** `AuditLogRepository#count` and `#search` for the staff audit read (PR 11, MVP-ADR-28): always limited to the caller's category, only the nine listed columns, never `client_ip`, `device`, `old_value` or `new_value`.
+- **Reader:** `AuditLogRepository#count` and `#search` for the staff audit read (PR 11, MVP-ADR-28): always limited to the caller's category, only the nine listed columns, never `client_ip`, `device`, `old_value` or `new_value`. Offset paging; a page past the end is not queried. The read and its own `AUDIT_LOG_READ` insert run in one REPEATABLE READ transaction (`AuditLogReadService.java:109-140`).
 
 ```mermaid
 erDiagram
@@ -1080,13 +1084,14 @@ The email outbox for business notifications (MVP-ADR-25). A row is written insid
   - update guard: identity columns are immutable, only `PENDING` rows can change, and attempts never decrease;
   - delete guard (V13): only a `SENT` or `FAILED` row final for more than 720 hours can be deleted;
   - no TRUNCATE (V13).
-- **Grants:** `SELECT, INSERT`, and `UPDATE` on `status`, `attempts`, `next_attempt_at` and `last_failure`.
+- **Grants:** `SELECT, INSERT`, `UPDATE` on `status`, `attempts`, `next_attempt_at` and `last_failure` (`V9:115-117`), and `DELETE` (V13) within the delete trigger's limit (`V13:68`). `TRUNCATE` is revoked (V9) and refused by a trigger (V13).
 - **Statements:**
   - `insert`;
   - `insertIfAbsent`;
   - `claimNextDue` (`FOR UPDATE SKIP LOCKED`, with `attempts + 1` as the fencing token);
   - `markSent`, `scheduleRetry` and `markFailed`, each conditional on the claim;
-  - `failExpiredLastClaims`.
+  - `failExpiredLastClaims`;
+  - `deleteFinalOlderThan` (V13 purge): `DELETE … WHERE event_id IN (SELECT … WHERE status IN ('SENT','FAILED') AND updated_at < now() − :retention ORDER BY updated_at, event_id LIMIT :batch FOR UPDATE SKIP LOCKED)`, on the database clock that the trigger also uses (`NotificationRepository.java:229-244`).
 
 ```mermaid
 erDiagram
@@ -1105,6 +1110,46 @@ erDiagram
   }
 ```
 
+## 11A. Schema `admin` (module `admin`)
+
+Created by V15 for the ADMIN customer search limit only (MVP-ADR-29). The rest of the `admin` module (KYC and transfer review, investigations, audit read, freeze/unfreeze, reconciliation) has no tables; it works through the other modules' `application` services. Status: IMPLEMENTED (`V15:10-22`).
+
+### 11A.1 `admin.customer_search_attempts`
+
+One row per counted ADMIN customer search: a sliding window of `app.admin.customer-search.limit` (10) searches per `app.admin.customer-search.window` (1 min) per ADMIN, stored in PostgreSQL so it holds across restarts and instances. Built like `wallet.lookup_attempts` (§5.6). The search terms (email, wallet number) are never stored. Status: IMPLEMENTED (`V15:25-58`; `app.yaml:137-146`; MVP-ADR-29 F9, B-Q5, B-Q8).
+
+| Column | Type | Len/prec | NULL | Default | PK | FK | UQ | CHECK / note |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| id | bigint | — | N | `GENERATED ALWAYS AS IDENTITY` | `pk_customer_search_attempts` | — | — | — |
+| admin_id | uuid | — | N | — | — | logical → `auth.users.id` (the authenticated ADMIN, JWT subject) | — | no CHECK; the role is enforced by the endpoint, not the table |
+| attempted_at | timestamptz | — | N | `statement_timestamp()` | — | — | — | set by trigger to `statement_timestamp()` |
+
+- **Indexes:** `ix_customer_search_attempts_admin_attempted (admin_id, attempted_at)` for the window count and `Retry-After` (`V15:33-34`); `ix_customer_search_attempts_attempted (attempted_at)` for the purge (`V15:36-37`).
+- **Trigger:** `trg_customer_search_attempts_attempted_at` (BEFORE INSERT, `admin.set_attempted_at()`, `search_path` pinned) sets `attempted_at := statement_timestamp()`, so an attempt cannot be backdated out of the window (`V15:46-58`). No TRUNCATE trigger.
+- **Grants to `wallet_app`:** `SELECT, INSERT, DELETE`; `UPDATE` and `TRUNCATE` revoked (`V15:18-19`, `V15:40`). The identity sequence gets `USAGE, SELECT` (`V15:21-22`).
+- **Owner:** `wallet_owner` owns the schema, the table and the function (`V15:9-10`).
+- **Audit:** the lasting record of each counted search is its `CUSTOMER_SEARCH` audit row (§10.1), which holds neither the email nor the wallet number (`CustomerSearchService#entry`, `#invalidEntry`).
+- **Statements** (`admin/persistence/CustomerSearchAttemptRepository.java`):
+  - `lock` (lines 40-45): `pg_advisory_xact_lock(hashtextextended('admin.customer-search:' || adminId, 0))`;
+  - `count` (lines 47-58): `count(*)` and `ceil(min(attempted_at) + window − statement_timestamp())` for `admin_id = :admin AND attempted_at > statement_timestamp() − window`;
+  - `insert` (lines 61-65): `admin_id` only, the database sets the time;
+  - `deleteOlderThan` (lines 72-84): `DELETE … WHERE id IN (SELECT id … WHERE attempted_at < statement_timestamp() − :retention ORDER BY attempted_at LIMIT :limit)`, without `FOR UPDATE`, which needs the revoked `UPDATE` privilege; nothing else locks an attempt.
+- **Clock:** every time in these statements is `statement_timestamp()`, never `now()`. The advisory lock is taken by an earlier statement and may wait, so the count, `Retry-After` and the insert all see the time after the wait (MVP-ADR-20 Y1).
+- **Counting rule:** the attempt is inserted after the count and before input validation, so a counted `400` writes a row; a `429` writes nothing (`CustomerSearchService#attempt`, lines 154-178).
+
+### 11A.2 ER diagram: `admin`
+
+```mermaid
+erDiagram
+  customer_search_attempts {
+    bigint id PK
+    uuid admin_id "logical ref auth.users.id, ADMIN"
+    timestamptz attempted_at "trigger statement_timestamp"
+  }
+```
+
+No foreign keys and no relationships inside the schema.
+
 ## 12. Cross-module logical references (no FK, by design)
 
 | From | To | Cardinality | Kept consistent by |
@@ -1119,6 +1164,7 @@ erDiagram
 | `risk.risk_reviews.transfer_id` | `transfer.transfers.id` | 0..1 per held transfer | the same decision transaction |
 | `usr.customers.user_id` | `auth.users.id` | 1 : 0..1 | `CustomerRepository#insertIfAbsent` |
 | `usr.kyc_applications.reviewer_id`, `audit.audit_logs.actor_id`, `risk.*.actor_user_id`, `closed_by`, `notification.notifications.user_id` | `auth.users.id` | n : 1 | the application; the outbox checks the user is `ACTIVE` at send time |
+| `admin.customer_search_attempts.admin_id` | `auth.users.id` (role `ADMIN`) | n : 1 | the JWT subject of an ADMIN-only endpoint (INFERRED from `CustomerSearchService#search`); no check in the table |
 
 ## 13. Cardinalities summary
 
@@ -1146,7 +1192,12 @@ The full step lists are in [04](04-algorithmic-logic-and-control-flow.md). "D14"
 | KYC approve | One transaction at READ COMMITTED | `kyc_applications` FOR UPDATE → `customers` FOR NO KEY UPDATE → `APPROVED` → legal name → audit → `wallets` → `ledger_accounts` → audit → `notifications` → COMMIT (deferred legal-name check) |
 | Freeze / unfreeze | One transaction | D14 → `wallets` FOR UPDATE → status → `ledger_accounts` FOR UPDATE and status → audit → (staff only) `notifications` |
 | Reconciliation | One read-only REPEATABLE READ transaction | reads only |
-| Purges | One statement per step (auth) or per batch | §16 |
+| ADMIN customer search | One READ COMMITTED transaction (`TransactionTemplate`); the answer or exception is produced only after commit, so the attempt and its audit row stay whatever the answer (`CustomerSearchService.java:125-178`) | D14 → advisory lock `admin.customer-search:<adminId>` (own statement) → window count → (over the limit: nothing written, commit, then `429`) → `admin.customer_search_attempts` INSERT → (invalid input: `CUSTOMER_SEARCH` FAILURE/INVALID audit row) or reads of `auth.users`, `wallet.wallets`, `usr.customers`, `usr.kyc_applications` without locks → `CUSTOMER_SEARCH` audit row → COMMIT |
+| ADMIN customer wallet read | One READ COMMITTED transaction; no attempt row, no D14 call (connection defaults apply) | reads `auth.users`, `usr.*`, `wallet.wallets` → `CUSTOMER_WALLET_READ` audit row (`CustomerSearchService.java:139-152`) |
+| Investigation close | One READ COMMITTED transaction; no D14 call (connection defaults apply) | conditional `UPDATE risk.investigations … WHERE status = 'OPEN'` (row lock) → on 0 rows an `EXISTS` read decides between `INVALID_INVESTIGATION_STATE` and `404` → audit row (`InvestigationService.java:144-156`) |
+| Investigation list / detail | One read-only REPEATABLE READ transaction | `risk.investigations` joined to `risk.risk_assessments`, plus `risk_rule_hits` for the detail (`InvestigationService.java:82-131`) |
+| Staff audit read | One REPEATABLE READ transaction (read-write) | `count` → `search` (skipped past the end) → `AUDIT_LOG_READ` insert (`AuditLogReadService.java:109-140`) |
+| Purges | One statement per step (auth). For the batched jobs each DELETE is its own short transaction: the purge services are not `@Transactional` (`OutboxPurgeService` Javadoc; `CustomerSearchPurgeService`) | §16 |
 | Outbox | Short transactions for each claim and each result | `notifications` |
 
 ## 15. Referential integrity
@@ -1173,11 +1224,13 @@ The full step lists are in [04](04-algorithmic-logic-and-control-flow.md). "D14"
 | `IdempotencyPurgeSchedule` | `app.wallet.idempotency.purge.interval`, `batch-size` (500) | `wallet.idempotency_records` | `expires_at <= now` | batches with `FOR UPDATE SKIP LOCKED` |
 | `TransferIdempotencyPurgeSchedule` | `app.transfer.idempotency.purge.*` | `transfer.idempotency_records` | same rule | same |
 | `LookupPurgeSchedule` | `app.wallet.lookup.purge.*` | `wallet.lookup_attempts` | older than `app.wallet.lookup.window` | batches |
+| `OutboxPurgeSchedule` → `OutboxPurgeService#purgeExpired` | `app.notification.outbox.retention.*`: `enabled`, `interval` (1 h), `period` (30 d; at least 30 d and whole seconds, checked at startup), `batch-size` (500) | `notification.notifications` | `SENT`/`FAILED` with `updated_at < now() − period`; `PENDING` never; the V13 trigger refuses anything else | batches with `FOR UPDATE SKIP LOCKED` until a batch comes back short; the log holds the count only; no audit row |
+| `CustomerSearchPurgeSchedule` → `CustomerSearchPurgeService#purgeExpired` | `app.admin.customer-search.purge.*`: `enabled`, `interval` (1 h), `batch-size` (500); cut-off `app.admin.customer-search.window` (1 min) | `admin.customer_search_attempts` | `attempted_at < statement_timestamp() − window` | batches without a row-lock clause until short; a failure is logged by exception class only |
 | Application (on password change) | — | `auth.password_history` | rows beyond `history-depth` | per user |
 
 **Kept, with no purge in the MVP:**
 - **Financial and risk records:** the ledger, deposits, withdrawals, transfers, wallets, accounts, usage, every risk table, and KYC. The 7-year retention is a deployment concern (doc 03 §5.2, §8).
-- **`notification.notifications`:** `SENT` and `FAILED` rows are purged hourly, in batches of 500, once final (`updated_at`) for more than 30 days; a V13 trigger refuses deleting any other row and TRUNCATE. A `TRANSFER_REVIEW_EXPIRING` row outlives its review because startup requires the review duration (24 h) to be shorter than the retention period (doc 07 D29, MVP-ADR-27).
+- *(`notification.notifications` is no longer kept for good: it is purged by `OutboxPurgeSchedule` above. A `TRANSFER_REVIEW_EXPIRING` row outlives its review, because startup requires `app.transfer.review.duration` (24 h) to be shorter than the retention period (`ReviewReminderRetentionCheck`; doc 07 D29; MVP-ADR-27). The V13 trigger measures 720 hours, not `'30 days'`, so it agrees with the purge in every time zone (`V13:10-14`).)*
 - **`audit.audit_logs`:** append-only; 7 years in the target.
 
 ## 17. Normalisation notes
@@ -1218,8 +1271,9 @@ Two exceptions:
 
 | Pattern | Where | Purpose |
 | --- | --- | --- |
-| `FOR UPDATE SKIP LOCKED` | idempotency purges, the expiry job, the outbox claim, the pending-user purge | never wait on live work; safe across instances |
-| Advisory transaction locks | the lookup user then IP keys; `phone:<number>`; the OTP identifier | serialise count-then-insert sequences |
+| `FOR UPDATE SKIP LOCKED` | idempotency purges, the expiry job, the outbox claim, the outbox retention purge, the pending-user purge | never wait on live work; safe across instances |
+| Advisory transaction locks | the lookup user then IP keys; `phone:<number>`; the OTP identifier; `admin.customer-search:<adminId>` (`hashtextextended(key, 0)`, `CustomerSearchAttemptRepository.java:40-45`) | serialise count-then-insert sequences. The customer search takes only this lock and no row locks, so it is outside the money lock order |
+| Purge without a row-lock clause | `wallet.lookup_attempts`, `admin.customer_search_attempts` | `FOR UPDATE` needs the `UPDATE` privilege, which these tables revoke; nothing else locks their rows |
 | `FOR NO KEY UPDATE` | `auth.users` by email, `auth.sessions` (rotation), `usr.customers` | do not block child FK `KEY SHARE` locks |
 | `FOR KEY SHARE` | the owner of a phone number | keep the owner from being purged |
 | `FOR SHARE` inside a trigger | KYC submit reads the profile | serialise with profile updates |
@@ -1252,7 +1306,10 @@ Every lock, lookup and purge path is served by an index:
 - the frequency rule: `ix_risk_assessments_customer_assessed`;
 - the KYC queue: partial `ix_kyc_applications_status_submitted`;
 - OTP, refresh-token and reset-token lookups and purges: their indexes;
-- the outbox claim: partial `ix_notifications_pending_due`.
+- the outbox claim: partial `ix_notifications_pending_due`;
+- the outbox retention purge: partial `ix_notifications_final_updated` (V13);
+- the staff audit read: `ix_audit_logs_action_occurred` and `ix_audit_logs_occurred` (V14);
+- the ADMIN customer search: `uq_users_email`, `uq_wallets_wallet_number`, `uq_wallets_customer`, `pk_customers`, `ix_kyc_applications_customer_created`; the window count uses `ix_customer_search_attempts_admin_attempted` and the purge `ix_customer_search_attempts_attempted` (V15).
 
 Status: IMPLEMENTED.
 
@@ -1264,9 +1321,11 @@ Status: IMPLEMENTED.
 | P2 | `AuthPurgeService` steps | Single unbatched DELETEs | IMPLEMENTED |
 | P3 | `UserRepository#findActiveIdsByRole` | No index on `role`; the reminder run does a full scan | IMPLEMENTED (acknowledged in Javadoc) |
 | P4 | `TransferRepository#pageVisible` / `#countVisible` | An OR across the sender and receiver indexes, plus a sort; offset paging | INFERRED |
-| P5 | Offset pagination (history, transfers, staff queues) | Cost grows with the page number | IMPLEMENTED |
+| P5 | Offset pagination (history, transfers, staff queues, investigations, audit read) | Cost grows with the page number. The audit read can also shift between pages when rows commit late (documented open item, `AuditLogRepository.java:71-77`) | IMPLEMENTED |
 | P6 | Reconciliation reads | Hourly full scans, bounded by the statement timeout | DOCUMENTED (accepted) |
-| P7 | Indexes that nothing reads: deposits and withdrawals `*_created`, both audit indexes, `ix_risk_reviews_assessment` (it supports the FK) | Write overhead with no matching query | INFERRED |
+| P7 | Indexes that nothing reads: deposits and withdrawals `*_created`, `ix_risk_reviews_assessment` (it supports the FK). Since PR 11 the audit indexes are read: V14's by every audit query, V6's possibly by the optional actor and resource filters | Write overhead with no matching query | INFERRED |
+| P8 | `InvestigationRepository#page` / `#count` | No index on `risk.investigations (status, opened_at)`, so a list is a scan, join and sort; the table grows by one row per `BLOCK` | IMPLEMENTED; impact INFERRED |
+| P9 | `AuditLogRepository#count` per page | Each page request repeats a `count(*)` over a range of up to 31 days | IMPLEMENTED; impact INFERRED |
 
 ## Recommendations
 
@@ -1275,8 +1334,11 @@ All items are PROPOSED. Migration items need a new Flyway version and the owner'
 1. **Session purge (P1, P2).** Add partial indexes on `last_seen_at` and `revoked_at`, and batch the auth purges.
 2. **Key immutability.** Add guards to `daily_limit_usage`, `sender_risk_state` and both idempotency tables, or switch them to column-level UPDATE grants. Today their key columns are updatable by `wallet_app`.
 3. **Keyset pagination (P5).** Page ledger history and transfer lists on `(created_at, id)` once volumes grow.
-4. **Unused indexes (P7).** Decide whether to keep them once the staff audit and history read paths are settled.
-5. **Role-level `lock_timeout` on `wallet_app` (D34).** A backstop for the transactions that do not set D14 timeouts.
+4. **Unused indexes (P7).** The audit read path is settled (V14). Decide on the deposit and withdrawal `*_created` indexes once a read of those tables is planned.
+5. **Investigation list index (P8).** If `BLOCK` volume grows, add `(status, opened_at DESC, id)` (or a partial index on `OPEN`) in a new migration.
+6. **TRUNCATE triggers on the attempt tables.** `wallet.lookup_attempts` and `admin.customer_search_attempts` rely only on the revoked privilege; a statement trigger as in V13 would be consistent with the other tables (low priority: only the owner or a superuser could truncate).
+
+The former item 5 (role-level `lock_timeout`, D34) is superseded: PR 8 set connection-level defaults on the application pool (§1; doc 07 D34).
 
 ## Discrepancies, gaps and open questions
 
@@ -1284,6 +1346,6 @@ These are consolidated in [07](07-traceability-and-open-questions.md):
 
 | Kind | Items |
 | --- | --- |
-| Discrepancies | JPA wording in MVP-ADR-07; risk "band" column; stale V1 comment; `version` described as database-set |
+| Discrepancies | JPA wording in MVP-ADR-07; stale V1 comment; `version` described as database-set; stale V9 comment that outbox rows are kept for good (acknowledged in `V13:2-3`). Resolved in PR 13: the risk "band" wording in doc 06 |
 | Gaps | no field encryption; 7-year retention not implemented; no ledger hash checksums; `device` never written; no migration lock timeout; `CLOSED` and `FROZEN`/`SUSPENDED` states unreachable; no reversal table |
-| Open questions | outbox retention; migration safety; role-level timeout; 7-year retention design; unused indexes; duplicate document references; KYC correction workflow; minimum age |
+| Open questions | migration safety (plain `CREATE INDEX` accepted for small tables in V13 and V14, but no general rule); index thresholds for P8 and P9; 7-year retention design; unused indexes; duplicate document references; KYC correction workflow; minimum age. Resolved since v0.1: outbox retention (MVP-ADR-27, V13); role-level timeout (D34 superseded by connection defaults, PR 8) |

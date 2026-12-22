@@ -3,9 +3,10 @@
 | Field | Value |
 | --- | --- |
 | Document | 04 — Algorithmic Logic and Control Flow |
-| Version | 0.1 |
-| Baseline commit | `27dca4b33c94e3d94926be08c066f3a4f1540789` (`main`) |
-| Date | 2026-11-27 |
+| Version | 0.2 |
+| Baseline commit | `d7d904a7f4f7cbd55342cbbb3def445dbd38a152` (`main`) |
+| Date | 2026-12-22 |
+| Changes since 0.1 | Request body limit (§0.4, PR 8); connection-level lock and statement timeouts (§0.2, PR 8); email outbox retention purge (§12.1, PR 9); investigation list, detail and close (§15, PR 10); staff audit-log read (§16, PR 11); ADMIN customer search and status read, with their purge (§17, PR 12); scheduled jobs (§13) and state machines (§14.5, §14.6) updated |
 | Status | Draft (as-built specification) |
 | Related documents | [README](README.md) · [01 Overview](01-overview-and-scope.md) · [02 Database](02-database-schema-design.md) · [03 API](03-api-interface-specification.md) · [05 Security](05-error-handling-and-security-constraints.md) · [06 UI/UX](06-ui-ux-and-form-design-specification.md) · [07 Traceability](07-traceability-and-open-questions.md) |
 
@@ -17,20 +18,26 @@ All evidence comes from the code and migrations unless stated otherwise. Configu
 
 Every request passes through these stages. Status: IMPLEMENTED unless noted.
 
-1. **Correlation id and rate limit.**
-   - `CorrelationIdFilter` sets the correlation id.
-   - `RateLimitFilter` applies the in-memory limit, configured by `app.rate-limit.auth-requests-per-minute-per-ip`, `other-requests-per-minute-per-user`, `money-requests-per-minute-per-customer` and `max-tracked-keys`. The limit is per instance (MVP-ADR-06).
-2. **JWT authentication.**
+1. **Servlet filters before security,** in this order:
+   1. `CorrelationIdFilter` (`@Order(HIGHEST_PRECEDENCE)`) sets the correlation id.
+   2. `InternalPathBlockingFilter` (`HIGHEST_PRECEDENCE + 1`) answers any `/internal/**` path with `404` (MVP-ADR-04).
+   3. `RequestBodyLimitFilter` (`HIGHEST_PRECEDENCE + 2`) refuses a body over `app.http.max-request-body` with `413 PAYLOAD_TOO_LARGE` (§0.4, MVP-ADR-26).
+   - That these run before the Spring Security chain is INFERRED from Spring Boot's default order for the security filter; MVP-ADR-26 states the same order ("before security, rate limiting and MVC").
+2. **Rate limits inside the security chain** (`SecurityConfig.java:202-242`), all in memory and per instance (MVP-ADR-06):
+   - the `auth` limiter on `/api/v1/auth/**`, keyed by IP (`app.rate-limit.auth-requests-per-minute-per-ip`);
+   - after bearer authentication, the `user` limiter on every other path except health (`other-requests-per-minute-per-user`) and the `money` limiter on the three money POSTs (`money-requests-per-minute-per-customer`); `max-tracked-keys` bounds memory.
+   - The wallet-lookup limits (MVP-ADR-20), the OTP counters (MVP-ADR-23) and the ADMIN customer-search limit (MVP-ADR-29, §17) are stored in PostgreSQL and enforced inside the services.
+3. **JWT authentication.**
    - Tokens are RS256 with a `kid` (`AccessTokenIssuer`).
    - On every request, `SessionService#isActive` checks the `sid` session: it must exist, not be revoked, belong to the subject, and its user must be `ACTIVE`.
    - An idle session (`app.auth.session.idle-timeout`) is revoked with `IDLE_TIMEOUT`.
    - `last_seen_at` is written at most once per `app.auth.session.last-seen-write-interval`.
-3. **Two role checks.** Route rules in `SecurityConfig`, then `@PreAuthorize` on the controller ([05 §5.6.3](05-error-handling-and-security-constraints.md#563-path-authorisation-rules)).
-4. **Input validation.**
+4. **Two role checks.** Route rules in `SecurityConfig`, then `@PreAuthorize` on the controller ([05 §5.6.3](05-error-handling-and-security-constraints.md#563-path-authorisation-rules)).
+5. **Input validation.**
    - Bean validation runs first (`400 VALIDATION_ERROR`).
    - On money POSTs, `IdempotencyKeyHeader#parse` then requires a canonical UUID v4.
    - That body-before-key order is INFERRED from Spring argument resolution.
-5. **Error handling.** `GlobalExceptionHandler` turns errors into responses. Anything unmapped becomes `500 SYSTEM_ERROR`.
+6. **Error handling.** `GlobalExceptionHandler` turns errors into responses. Anything unmapped becomes `500 SYSTEM_ERROR`.
 
 ### 0.2 Transaction primitives
 
@@ -38,6 +45,7 @@ Every request passes through these stages. Status: IMPLEMENTED unless noted.
 | --- | --- | --- |
 | D14 timeouts | The first statement is `set_config('lock_timeout'/'statement_timeout', …, true)`, using `app.database.lock-timeout` and `app.database.statement-timeout`. A timeout becomes `500 SYSTEM_ERROR` and is never stored for an idempotency key | `common/database/TransactionTimeouts#apply` |
 | D14 enforced | `WalletTransferService#lock` refuses to run unless `TransactionTimeouts#applied()` | `WalletTransferService.java:196-200` |
+| Connection defaults (PR 8) | Every connection of the application's Hikari pool starts with `lock_timeout = app.database.lock-timeout` (2 s) and `statement_timeout = app.database.statement-timeout` (10 s), passed as pgjdbc's `options` startup parameter. So **every** transaction and autocommit statement is bounded, including KYC, auth, outbox, investigations, the audit read and the purge jobs. `SET LOCAL` (row above) stays the per-transaction setting and returns to these defaults at transaction end. The application does not start unless a pooled connection reports both values. Flyway's own connection is not affected | `common/database/DatabaseTimeoutConfiguration.java:45-108`; `application.yaml:100-110` |
 | Audit row in the transaction | `AuditService#record` uses `MANDATORY`. `#recordIndependently` uses `REQUIRES_NEW` | `AuditService.java:30-40` |
 | Outbox row in the transaction | `NotificationOutbox#enqueue` / `#enqueueOnce` use `MANDATORY` | `NotificationOutbox.java:45-80` |
 | Direct auth emails | `EmailDispatcher#sendAfterCommit` sends from an `afterCommit` hook on a virtual-thread executor. A failure is audited as `EMAIL_SEND_FAILED`. Used only for OTP, lockout and existing-account notices (MVP-ADR-25) | `EmailDispatcher.java:52-104` |
@@ -53,6 +61,47 @@ Every money flow takes locks in this order. Status: IMPLEMENTED (DOCUMENTED in d
 4. Customer ledger accounts: `FOR SHARE` from the entry trigger, or `FOR UPDATE` for a status change.
 
 `risk.sender_risk_state` is **not** part of this chain. The risk assessment upserts and locks it in its **own committed transaction**, before the money transaction starts (`RiskAssessmentRepository.java:44-52`). No money transaction ever holds it.
+
+These locks are taken outside the money chain, each in a transaction that takes no money lock. Status: IMPLEMENTED.
+
+| Lock | Taken by | Order inside its transaction | Evidence |
+| --- | --- | --- | --- |
+| `pg_advisory_xact_lock` on the lookup user key, then the IP key | wallet lookup and transfer recipient resolution (§3) | D14 → user key → IP key | `LookupAttemptRepository.java:45-55` |
+| `pg_advisory_xact_lock(hashtextextended('admin.customer-search:' + adminId, 0))` | ADMIN customer search (§17) | D14 → advisory lock → count → insert | `CustomerSearchAttemptRepository.java:40-45` |
+| Row lock on `risk.investigations` | the conditional `UPDATE` of an investigation close (§15) | the single statement | `InvestigationRepository.java:159-171` |
+| `FOR UPDATE SKIP LOCKED` on final outbox rows | the outbox retention purge (§12.1) | the single `DELETE` | `NotificationRepository.java:229-244` |
+
+### 0.4 Request body limit
+
+`RequestBodyLimitFilter#doFilterInternal` (`RequestBodyLimitFilter.java:75-94`). Status: IMPLEMENTED (MVP-ADR-26, PR 8).
+
+**Objective.** Refuse any request body larger than `app.http.max-request-body` (1 MiB), on every path, before anything parses it. The answer depends only on the size, so it reveals nothing about the path or the credentials: an unauthenticated oversized request gets `413`, not `401`.
+
+**Startup check.** The limit must be positive and below 2 GiB, else the context fails (`RequestBodyLimitFilter.java:63-73`).
+
+**Steps.**
+1. Read the declared `Content-Length`. Over the limit: refuse without reading the body.
+2. Unknown length (chunked or not declared): read at most limit + 1 bytes into a buffer that grows by doubling (`#readAtMost`); more than the limit read: refuse; otherwise pass on a wrapper that serves the buffered bytes (`BufferedBodyRequest`).
+3. Declared length within the limit (equal included): pass the request on unchanged.
+4. A refusal logs `REQUEST_BODY_TOO_LARGE` at WARN with the declared length only (or `unknown`), never the body; writes `413 PAYLOAD_TOO_LARGE` with the standard error body and the current correlation id; writes no audit row.
+
+nginx applies the same limit (`client_max_body_size 1m`) and answers with the same JSON shape (DOCUMENTED, MVP-ADR-26; not re-verified in this area).
+
+```mermaid
+flowchart TD
+  R["request"] --> C["CorrelationIdFilter sets the correlation id"]
+  C --> I{"path under /internal?"}
+  I -- yes --> N404["404 NOT_FOUND"]
+  I -- no --> D{"declared Content-Length"}
+  D -- "over the limit" --> X["log REQUEST_BODY_TOO_LARGE, 413 PAYLOAD_TOO_LARGE"]
+  D -- "unknown" --> B["read at most limit plus 1 bytes"]
+  B --> B2{"more than the limit read?"}
+  B2 -- yes --> X
+  B2 -- no --> W["wrap the request with the buffered body"]
+  D -- "within the limit" --> S["Spring Security chain: rate limits, CSRF, CORS, JWT, roles"]
+  W --> S
+  S --> M["MVC: binding, validation, controller"]
+```
 
 ## 1. Idempotency engine
 
@@ -491,6 +540,8 @@ Held, rejected, cancelled, expired and blocked transfers have no ledger entries.
 | Customer | `POST /api/v1/wallet/freeze` | `WalletStatusService#freezeOwn` | No wallet → `404 WALLET_NOT_FOUND`. No email is sent |
 | Admin (`ADMIN`) | `POST /api/v1/admin/customers/{customerId}/freeze` / `unfreeze` | `#freezeByStaff` / `#unfreezeByStaff` | A reason is required. Unknown customer or no wallet → identical `404` |
 
+**How an ADMIN reaches it** (PR 12). The ADMIN finds the customer through `POST /api/v1/admin/customers/search` and reads the status again after a change through `GET /api/v1/admin/customers/{customerId}/wallet` (§17). The freeze and unfreeze endpoints and `WalletStatusService` are unchanged (MVP-ADR-29 B-Q6). Status: IMPLEMENTED.
+
 **Steps** (`#change` 126-159). Status: IMPLEMENTED.
 1. Apply the D14 timeouts.
 2. Lock the wallet `FOR UPDATE`.
@@ -558,7 +609,9 @@ Held, rejected, cancelled, expired and blocked transfers have no ledger entries.
 4. Audit `KYC_APPLICATION_REJECT`, recording the states only, not the reason text.
 5. Write the outbox row `KYC_REJECTED`.
 
-**Lock order:** application, then profile. KYC transactions apply **no** D14 timeouts ([07](07-traceability-and-open-questions.md#unresolved-decisions)).
+**Lock order:** application, then profile.
+
+**Timeouts.** KYC transactions do not run `SET LOCAL` (`TransactionTimeouts#apply` is not called in `user.application`). Since PR 8 they inherit the connection defaults `app.database.lock-timeout` and `app.database.statement-timeout` (§0.2). A timeout becomes `500 SYSTEM_ERROR` and the transaction rolls back. Status: IMPLEMENTED.
 
 ## 11. Authentication workflows
 
@@ -723,6 +776,38 @@ sequenceDiagram
 
 3. **Startup check** (`OutboxLeaseCheck`). The lease must be longer than the SMTP timeouts plus `address-lookup-timeout` plus `lease-safety-margin`.
 
+### 12.1 Outbox retention purge
+
+`OutboxPurgeSchedule` calls `OutboxPurgeService#purgeExpired` (`OutboxPurgeService.java:36-53`). Status: IMPLEMENTED (MVP-ADR-27, PR 9).
+
+**Schedule.** Runs only if `app.notification.outbox.retention.enabled`; initial and fixed delay are `app.notification.outbox.retention.interval` (1 h).
+
+**Startup checks.**
+- `retention.period` (30 d) is whole seconds and at least `OutboxRetentionProperties.MINIMUM_PERIOD`, the floor of the V13 trigger; a lower value needs a migration.
+- `interval` is positive and `batch-size` (500) at least 1.
+- `app.transfer.review.duration` is shorter than the retention period, so a `TRANSFER_REVIEW_EXPIRING` row outlives its review and the reminder's de-duplication still holds (`ReviewReminderRetentionCheck`).
+
+**Steps.**
+1. `DELETE FROM notification.notifications WHERE event_id IN (SELECT event_id … WHERE status IN ('SENT','FAILED') AND updated_at < now() - :period ORDER BY updated_at, event_id LIMIT :batch FOR UPDATE SKIP LOCKED)` (`NotificationRepository.java:229-244`).
+2. Repeat while a batch deletes exactly `batch-size` rows.
+3. Log the total at INFO (table and count only). Any `RuntimeException` is logged with the table and exception class at WARN; the next run retries.
+
+**Transaction boundary.** The service is not `@Transactional`, so each `DELETE` is its own short transaction (INFERRED; MVP-ADR-27 states "one short transaction per batch"), bounded by the connection `statement_timeout` (§0.2).
+
+**Database guard.** The V13 `BEFORE DELETE` row trigger refuses deleting any row that is not `SENT`/`FAILED` with `updated_at` more than 720 hours before `now()` (`restrict_violation`; one protected row fails the statement), and a `BEFORE TRUNCATE` trigger refuses truncation (`V13:27-59`). Purge and trigger both use the database's `now()`.
+
+**Concurrency.** `PENDING` rows are never selected; V9's guard freezes a row once final, so `updated_at` is the time it became final (MVP-ADR-27 R-Q2). `SKIP LOCKED` lets two instances purge at once. **Audit:** none (owner, R-Q3).
+
+```mermaid
+flowchart TD
+  S["purgeExpired"] --> D["DELETE up to batch-size final rows older than period, SKIP LOCKED"]
+  D --> T{"V13 trigger: every row final for more than 720 hours?"}
+  T -- no --> F["restrict_violation, statement fails, WARN with exception class"]
+  T -- yes --> C{"deleted equals batch-size?"}
+  C -- yes --> D
+  C -- no --> L["INFO with total count"]
+```
+
 ## 13. Scheduled jobs
 
 All jobs use fixed delays on a shared scheduler (`app.scheduling.pool-size`). Status: IMPLEMENTED.
@@ -737,6 +822,8 @@ All jobs use fixed delays on a shared scheduler (`app.scheduling.pool-size`). St
 | Wallet idempotency purge | `IdempotencyPurgeSchedule` | `app.wallet.idempotency.purge.*` | same | `SKIP LOCKED` |
 | Lookup purge | `LookupPurgeSchedule` → `LookupPurgeService#purgeExpired` | `app.wallet.lookup.purge.*`; retention = `app.wallet.lookup.window` | deletes old attempts | no row locks needed |
 | Auth purge | `AuthPurgeSchedule` → `AuthPurgeService#purgeExpired` | `app.auth.purge.*` | one statement per table ([02 §16](02-database-schema-design.md#16-data-lifecycle-retention-and-purge-jobs)) | each step fails on its own |
+| Outbox retention purge (PR 9) | `OutboxPurgeSchedule` → `OutboxPurgeService#purgeExpired` | `app.notification.outbox.retention.*` (`enabled`, `period`, `interval`, `batch-size`) | §12.1: deletes `SENT`/`FAILED` rows final for longer than `period`, in batches | `FOR UPDATE SKIP LOCKED`; V13 trigger floor |
+| Customer search attempt purge (PR 12) | `CustomerSearchPurgeSchedule` → `CustomerSearchPurgeService#purgeExpired` | `app.admin.customer-search.purge.*` (`enabled`, `interval`, `batch-size`); retention = `app.admin.customer-search.window` | §17.4: deletes attempts older than the window, in batches | no row-lock clause (V15 revokes `UPDATE`); a concurrent run at most waits for rows already deleted (INFERRED) |
 
 ## 14. State machines
 
@@ -810,7 +897,7 @@ stateDiagram-v2
 **Sources.**
 - Risk decision: the enum `RiskDecision` (`ALLOW`, `MONITOR`, `MANUAL_REVIEW`, `BLOCK`), the SQL constraint `V5:33-34`, and append-only triggers. The decision logic is the flowchart in §5.
 - Review rows: `ReviewAction` and `DecisionSource`, the SQL constraint `V5:85-86`, and `V11:56-109`, which restricts review rows to the seven cases in `ck_risk_reviews_outcome`.
-- Investigations: `V5:149-224`.
+- Investigations: `V5:149-224`. The close path is `InvestigationService#close` (§15). The update guard makes `CLOSED` final, keeps `id`, `assessment_id` and `opened_at` immutable and stamps `closed_at = statement_timestamp()` (`V5:198-224`); `ck_investigations_closed` and `ck_investigations_closed_by_outcome` require `closed_at`, `closed_by` and `outcome` exactly when `CLOSED` (`V5:165-169`). `DELETE` and `TRUNCATE` are revoked (`V5:173`).
 
 ```mermaid
 stateDiagram-v2
@@ -824,14 +911,15 @@ stateDiagram-v2
   }
   state "Investigation" as I {
     [*] --> OPEN : BLOCK assessment
-    OPEN --> CLOSED : no code path (documented gap)
+    OPEN --> CLOSED : compliance officer close with outcome
+    CLOSED --> CLOSED : second close refused 409 INVALID_INVESTIGATION_STATE
     CLOSED --> [*]
   }
 ```
 
 ### 14.6 Notification outbox row
 
-Defined by the SQL constraint `V9:44` and the guard `V9:83-109`. The allowed kinds are listed in `V11:17-25`.
+Defined by the SQL constraint `V9:44` and the guard `V9:83-109`. The allowed kinds are listed in `V11:17-25`. Deletion is limited by the V13 triggers (`V13:27-59`, §12.1).
 
 ```mermaid
 stateDiagram-v2
@@ -839,8 +927,8 @@ stateDiagram-v2
   PENDING --> PENDING : claim attempts plus 1 and lease, or retry after backoff
   PENDING --> SENT : SMTP accepted
   PENDING --> FAILED : max-attempts reached, RecipientNotActive, or LeaseExpired
-  SENT --> [*]
-  FAILED --> [*]
+  SENT --> [*] : purged once final for longer than retention.period
+  FAILED --> [*] : purged once final for longer than retention.period
 ```
 
 ### 14.7 Session, refresh token and OTP challenge
@@ -888,9 +976,196 @@ stateDiagram-v2
   StoredRejection --> [*] : purge after ttl
 ```
 
+## 15. Investigations: list, detail and close
+
+Endpoints `GET /api/v1/admin/investigations`, `GET …/{investigationId}`, `POST …/{investigationId}/close`: `InvestigationController` → `admin.application.InvestigationReviewService` → `risk.application.InvestigationService`. Role `COMPLIANCE_OFFICER` by the route rule and `@PreAuthorize`. Status: IMPLEMENTED (MVP-ADR-24 Q13, PR 10).
+
+### 15.1 List and detail
+
+- **List** (`InvestigationService#list`, `InvestigationService.java:82-101`), one `@Transactional(readOnly = true, isolation = REPEATABLE_READ)`:
+  1. Validate: `status` is `OPEN` or `CLOSED` if given, `page >= 0`, `size` 1–100; else `400` naming the parameter.
+  2. Count, then read the page ordered by `opened_at DESC, id` with `LIMIT/OFFSET`, in the same snapshot, so `totalElements` matches the items.
+- **Detail** (`InvestigationReviewService#get`):
+  1. `InvestigationService#get` (read-only `REPEATABLE READ`): the investigation joined with its assessment, plus the rule hits; a missing id is the generic `404`.
+  2. Then, outside that transaction, `TransferReferences#find` (id, reference and status, or `null` for an orphan assessment) and `CustomerLegalNames#of` (the sender's legal name).
+  - These reads are not one snapshot: a close that commits between them can make one response slightly behind; the next read is current (`InvestigationReviewService.java:22-27`). DOCUMENTED, accepted.
+- List and detail reads write no audit row.
+
+### 15.2 Close
+
+**Input:** `{outcome}`, staff-only text; no Bean Validation on the body and no `Idempotency-Key`.
+
+**Steps** (`InvestigationService#close`, `InvestigationService.java:144-156`; one `@Transactional` with the PostgreSQL default `READ COMMITTED`, INFERRED because the isolation is not pinned):
+
+| # | Step | Outcome |
+| --- | --- | --- |
+| 1 | `TextRules#requireReason("outcome", …, 500)`: not null; NFC and stripped; not blank; no control or format characters; at most 500 code points; a letter or digit | `400 VALIDATION_ERROR` naming `outcome`, checked before any database access, so an invalid outcome on a closed or missing investigation is still `400` |
+| 2 | `UPDATE risk.investigations SET status='CLOSED', closed_by=:officer, outcome=:outcome WHERE id=:id AND status='OPEN'`; the V5 guard stamps `closed_at` | 1 row: continue |
+| 3 | 0 rows: `SELECT EXISTS(…)` | exists: `409 INVALID_INVESTIGATION_STATE`; missing: generic `404` |
+| 4 | Audit `INVESTIGATION_CLOSE`, STAFF, resource `INVESTIGATION`, `oldValue {status: OPEN}`, `newValue {status: CLOSED}`, never the outcome text (`RiskAudit.java:36-44`) | same transaction |
+| 5 | Commit; `InvestigationReviewService#close` reads the detail as committed (§15.1) | `200` with the detail |
+
+**Failure.** A refused close (`400`, `404`, `409`) writes nothing and no audit row (MVP-ADR-24 I-Q6). A lock or statement timeout (connection defaults, §0.2) becomes `500 SYSTEM_ERROR` with a rollback (INFERRED). No outbox row, no email.
+
+**Concurrency.** Two concurrent closes serialise on the row lock of the `UPDATE`; under `READ COMMITTED` the second re-evaluates `status = 'OPEN'` after the first commits, changes 0 rows and gets `409`. Exactly one succeeds (`InvestigationFlowIT#ofTwoConcurrentClosesExactlyOneSucceeds`). No money lock; the transfer is not touched.
+
+```mermaid
+sequenceDiagram
+  participant O as Officer
+  participant C as InvestigationController
+  participant A as InvestigationReviewService
+  participant S as InvestigationService
+  participant DB as PostgreSQL
+  O->>C: POST /admin/investigations/id/close with outcome
+  C->>A: close(officer, id, outcome, ip)
+  A->>S: close
+  S->>S: TextRules.requireReason (400 on failure, nothing read)
+  S->>DB: BEGIN
+  S->>DB: UPDATE investigation SET CLOSED WHERE status OPEN
+  alt one row updated
+    S->>DB: INSERT audit INVESTIGATION_CLOSE, COMMIT
+    A->>S: get(id) read-only REPEATABLE READ
+    A->>DB: transfer reference, sender legal name
+    C-->>O: 200 detail as committed
+  else no row updated
+    S->>DB: SELECT EXISTS investigation
+    S->>DB: ROLLBACK
+    C-->>O: 409 if it exists, else identical 404
+  end
+```
+
+## 16. Staff audit-log read
+
+`GET /api/v1/admin/audit-logs`: `AuditLogController#list` → `AuditLogReadService#search` (`AuditLogReadService.java:109-140`). Roles `ADMIN` and `COMPLIANCE_OFFICER`. Status: IMPLEMENTED (MVP-ADR-28, PR 11).
+
+**Category** (controller, before the service; `AuditLogController.java:117-131`): `ROLE_ADMIN` only → `AuditCategory.ADMIN`; `ROLE_COMPLIANCE_OFFICER` only → `AuditCategory.COMPLIANCE_OFFICER`; both or neither → `AccessDeniedException`, so `403 FORBIDDEN` with the throttled `ACCESS_DENIED` audit. The action lists are fixed in `AuditCategory.java`.
+
+**Validation order** (each failure `400 VALIDATION_ERROR` naming the field; nothing read or written):
+
+| Order | Check |
+| --- | --- |
+| 1 | `from` present |
+| 2 | `from` is `ISO_OFFSET_DATE_TIME`, year 1–9999 |
+| 3 | `to` the same; absent → the application clock's now |
+| 4 | `from` not after `to` |
+| 5 | `to − from` ≤ 31 × 24 h |
+| 6 | `action`, if given, in the caller's category |
+| 7 | `resource` matches `[A-Z_]{1,60}` |
+| 8 | `resourceId`, then `actorId`, canonical UUIDs |
+| 9 | `result` in `SUCCESS`, `FAILURE`, `DENIED` |
+| 10 | `page >= 0`, then `size` 1–100 |
+
+**Transaction** (`@Transactional(isolation = REPEATABLE_READ)`, read-write because it writes the audit row):
+1. `AuditLogRepository#count`: `action IN (:categoryActions) AND occurred_at >= :from AND occurred_at < :to`, plus each given filter; all values bound parameters.
+2. Offset at or past the total: skip the page query (still audited). Otherwise `#search`, `ORDER BY occurred_at DESC, id DESC LIMIT/OFFSET`, the nine read columns only; never `client_ip`, `device`, `old_value`, `new_value`.
+3. Map: `resourceId` shown only if it is a UUID, or an email kind on `EMAIL` rows; otherwise `null`.
+4. Audit `AUDIT_LOG_READ` (STAFF, resource `AUDIT_LOG`, SUCCESS) with every filter key in `newValue` (absent ones `null`), written after the queries in the same snapshot, so a read never lists itself.
+5. Commit; `200` with the page.
+
+**Consistency.** Count and page share one snapshot. Between requests, newly committed rows can shift offset pages (documented open item, doc 08a). No locks; statements bounded by the connection defaults. `AUDIT_LOG_READ` is in the ADMIN category only (INFERRED from `AuditCategory`, matching MVP-ADR-28).
+
+```mermaid
+flowchart TD
+  Q["GET /admin/audit-logs"] --> R{"exactly one staff role?"}
+  R -- no --> F403["403 FORBIDDEN, throttled ACCESS_DENIED audit"]
+  R -- yes --> V{"filters, range, page and size valid?"}
+  V -- no --> B400["400 VALIDATION_ERROR naming the field, nothing written"]
+  V -- yes --> T["BEGIN REPEATABLE READ"]
+  T --> CNT["count within category and range"]
+  CNT --> P{"offset at or past total?"}
+  P -- yes --> E["empty items"]
+  P -- no --> PG["page query, nine columns, newest first"]
+  E --> AU["INSERT AUDIT_LOG_READ with every filter"]
+  PG --> AU
+  AU --> CM["COMMIT, 200 page"]
+```
+
+## 17. ADMIN customer search and status read
+
+`CustomerSearchController` → `CustomerSearchService`. Role `ADMIN`: the route rule admits only ADMIN to `/api/v1/admin/customers/**` before any body is read, and `@PreAuthorize` is the second layer. Status: IMPLEMENTED (MVP-ADR-29, PR 12).
+
+### 17.1 Search: `POST /api/v1/admin/customers/search`
+
+**Input.** `{email, walletNumber}`, both nullable, no Bean Validation, so the service validates **after** counting. No `Idempotency-Key`. `toString()` omits both terms. Before the service: the body limit (§0.4), the in-memory `user` limiter (INFERRED), JSON binding (a malformed body is `400` and **not** counted, INFERRED).
+
+**Configuration** (`CustomerSearchProperties`, checked at startup): `app.admin.customer-search.limit` (10), `window` (1 min, whole seconds), `purge.{enabled, interval, batch-size}`.
+
+**Steps** (one `TransactionTemplate` transaction, default `READ COMMITTED`, INFERRED):
+
+| # | Step | Detail and outcome |
+| --- | --- | --- |
+| 1 | D14 | `timeouts.apply()` first; bounds the advisory-lock wait |
+| 2 | Advisory lock | `pg_advisory_xact_lock(hashtextextended('admin.customer-search:' + adminId, 0))` in its own statement; serialises one admin's searches until commit |
+| 3 | Window count | attempts with `attempted_at > statement_timestamp() − window`, and `wait = ceil(min(attempted_at) + window − statement_timestamp())` s; times read after the lock wait (MVP-ADR-20 Y1) |
+| 4 | Limit | `count >= limit`: WARN without the admin id; `Limited(wait)`; **nothing inserted or audited** |
+| 5 | Record attempt | `INSERT … (admin_id)`; the V15 trigger stamps `attempted_at`. Every request reaching this step counts, a `400` included (B-Q5) |
+| 6 | Classify | null or blank = absent; both → `BOTH`, neither → `NONE`, else `EMAIL` (stripped) or `WALLET_NUMBER` (as given) |
+| 7 | Validate | `NONE`/`BOTH`: "exactly one"; `EMAIL`: `@Email @Size(254)`, no Cc/Cs (the registration rules); `WALLET_NUMBER`: 11 ASCII digits. Failure: audit `CUSTOMER_SEARCH` FAILURE `{by, outcome: INVALID}`, then `Invalid` |
+| 8 | Resolve | `EMAIL`: `AccountDirectory#findByEmail` (canonical form). `WALLET_NUMBER`: `WalletDirectory#findByNumber` (wrong check digit → empty **without a wallet query**; any wallet status found), then the account by `customerId` |
+| 9 | Summary | not a customer, `PENDING_VERIFICATION` or no contact → empty; else masked email, masked legal name (null before KYC approval), account status, KYC status and wallet `{maskedWalletNumber, status, tier, createdAt}` or `null` |
+| 10 | Audit | `CUSTOMER_SEARCH`, STAFF, resource `CUSTOMER`: `SUCCESS` with the customer id and `{by, outcome: FOUND}`, or `FAILURE` `{by, outcome: NOT_FOUND}`; never the term |
+| 11 | Commit | the outcome becomes a response or exception **only after commit**, so the attempt and its audit row persist whatever the answer |
+
+| Outcome | HTTP | Counted | Audited |
+| --- | --- | --- | --- |
+| `Found` | `200` summary | yes | `SUCCESS FOUND` |
+| `NotFound` (unknown, wrong check digit, staff, pending verification, no contact) | identical `404 NOT_FOUND` | yes | `FAILURE NOT_FOUND` |
+| `Invalid` | `400 VALIDATION_ERROR` naming the field | yes | `FAILURE INVALID` |
+| `Limited` | `429 RATE_LIMITED` with `Retry-After` | no | no |
+
+**Concurrency.** The per-admin advisory lock makes count and insert one step, so concurrent searches by one admin never exceed the limit (`CustomerSearchIT#concurrentSearchesByOneAdminNeverExceedTheLimit`); different admins do not block each other; no money or row lock. **Logging:** no search term is logged (`CustomerSearchIT#noLogLineHoldsASearchTerm`).
+
+```mermaid
+sequenceDiagram
+  participant A as Admin
+  participant C as CustomerSearchController
+  participant S as CustomerSearchService
+  participant DB as PostgreSQL
+  A->>C: POST /admin/customers/search with email or walletNumber
+  C->>S: search(admin, email, walletNumber, ip)
+  S->>DB: BEGIN, set_config timeouts
+  S->>DB: pg_advisory_xact_lock(admin key)
+  S->>DB: count attempts in window and Retry-After
+  alt count at or above limit
+    S->>DB: COMMIT, nothing recorded
+    C-->>A: 429 RATE_LIMITED with Retry-After
+  else under the limit
+    S->>DB: INSERT attempt
+    alt invalid input
+      S->>DB: INSERT audit CUSTOMER_SEARCH FAILURE INVALID, COMMIT
+      C-->>A: 400 VALIDATION_ERROR naming the field
+    else valid input
+      S->>DB: find account by email, or wallet by number then account
+      S->>DB: masked summary reads
+      S->>DB: INSERT audit CUSTOMER_SEARCH FOUND or NOT_FOUND, COMMIT
+      C-->>A: 200 summary, or identical 404
+    end
+  end
+```
+
+### 17.2 Status read: `GET /api/v1/admin/customers/{customerId}/wallet`
+
+`CustomerSearchService#walletRead` (`CustomerSearchService.java:139-152`), one transaction: the account and summary with the §17.1 step 9 rules; audit `CUSTOMER_WALLET_READ` (`by = CUSTOMER_ID`, `FOUND` or `NOT_FOUND`); commit; `200` or the identical `404`. **Not** counted, no advisory lock and no `SET LOCAL` (connection defaults apply). Used to read the status again after a freeze or unfreeze (§9).
+
+### 17.3 Visibility rules
+
+| Account | Search result |
+| --- | --- |
+| Customer, `ACTIVE` | found |
+| Customer, `FROZEN` or `SUSPENDED` (no writer in the MVP, §14.1) | found, with the real status |
+| Customer, `PENDING_VERIFICATION` | identical `404` |
+| Staff account | identical `404` |
+| Wallet `FROZEN` or `CLOSED`, searched by number | found, with the wallet's real status |
+
+### 17.4 Attempt purge
+
+`CustomerSearchPurgeService#purgeExpired`: retention = the window; repeated `DELETE … WHERE id IN (SELECT id … WHERE attempted_at < statement_timestamp() − retention ORDER BY attempted_at LIMIT :batch)` while a batch is full; no `FOR UPDATE` (V15 revokes `UPDATE`; nothing else locks an attempt); a failure is logged by exception class only; no audit row (the `CUSTOMER_SEARCH` rows are the lasting record).
+
 ## Recommendations
 
-This area records no PROPOSED changes. Its open timeout questions are in [07](07-traceability-and-open-questions.md#unresolved-decisions).
+- **PROPOSED R-D1.** Pin the isolation of `CustomerSearchService`'s `TransactionTemplate` and of `InvestigationService#close` to `READ_COMMITTED`, as `KycReviewService#approve` does; the close's concurrency argument and the search's count-then-insert rely on that default.
+- **PROPOSED R-D2.** Measure `AuditLogRepository#count` over a full 31-day range at production-like volume against `app.database.statement-timeout`; a timeout is a `500` for the staff screen.
+- **PROPOSED R-D3.** Complete the `application.yaml:104-105` comment so it lists every `SET LOCAL` user: also the staff review decision, the review reminder, reconciliation and the customer search.
 
 ## Discrepancies, gaps and open questions
 
@@ -898,6 +1173,6 @@ These are consolidated in [07](07-traceability-and-open-questions.md):
 
 | Kind | Items |
 | --- | --- |
-| Discrepancies | The `WalletRepository` Javadoc says the database sets `version`. The MVP-ADR-24 "Expiry" bullet does not cover a late customer cancel. Lookup and transfer resolution treat a frozen caller differently (intentional) |
-| Gaps | No writer for user `FROZEN`/`SUSPENDED`. Investigations cannot be closed. A `CLOSED` wallet gives `500`. `ReviewAlreadyRecordedException` is unmapped. Accepted residuals: frequency-window skew, review-window start |
-| Open questions | No D14 timeouts on KYC decisions. No timeouts on auth and outbox transactions. Ordering of reminder officers. Initial status of staff bootstrap accounts. The V10 checks were not re-read |
+| Discrepancies | The `WalletRepository` Javadoc says the database sets `version`. Lookup and transfer resolution treat a frozen caller differently (intentional). MVP-ADR-29 "Audit" describes `BOTH`/`NONE` as the `by` of a counted `400`, but the code also writes `EMAIL`/`WALLET_NUMBER` with `INVALID` for a malformed value. The `application.yaml:104-105` comment lists fewer `SET LOCAL` users than the code. Resolved in PR 13: the MVP-ADR-24 "Expiry" bullet now covers a late customer cancel |
+| Gaps | No writer for user `FROZEN`/`SUSPENDED`. A `CLOSED` wallet gives `500`. `ReviewAlreadyRecordedException` is unmapped. Accepted residuals: frequency-window skew, review-window start, offset page shift in the audit read (doc 08a), an investigation detail that can lag a concurrent close. Resolved since 0.1: investigation close (§15) |
+| Open questions | Ordering of reminder officers. Initial status of staff bootstrap accounts. The V10 checks were not re-read. Audit-read `count` cost against the statement timeout at scale. Whether `READ COMMITTED` is intended for the customer search and the investigation close (R-D1). Resolved since 0.1: timeouts on KYC, auth and outbox transactions (connection defaults, §0.2) |
