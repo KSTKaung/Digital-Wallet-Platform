@@ -1,9 +1,9 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { RESET_EXPIRED_MESSAGE } from '../../api/errorMessages';
 import { emptyResponse, errorResponse, jsonResponse, stubFetch } from '../../test/http';
-import { renderRoute } from '../../test/render';
+import { renderRouteReady } from '../../test/render';
 import { CODE_SENT_MESSAGE } from './PasswordResetPage';
 
 const NEW_PASSWORD = 'a brand new passphrase';
@@ -48,7 +48,7 @@ describe('PasswordResetPage from /forgot-password', () => {
     const user = userEvent.setup();
     const setItem = vi.spyOn(Storage.prototype, 'setItem');
     const http = stubs();
-    const router = renderRoute('/forgot-password');
+    const router = await renderRouteReady('/forgot-password');
 
     expect(
       screen.getByRole('heading', { level: 1, name: 'Reset your password' }),
@@ -98,7 +98,7 @@ describe('PasswordResetPage from /forgot-password', () => {
           { 'Retry-After': '20' },
         ),
     });
-    renderRoute('/forgot-password');
+    await renderRouteReady('/forgot-password');
 
     await user.type(screen.getByLabelText('Email'), 'a@example.com');
     await user.click(screen.getByRole('button', { name: 'Send code' }));
@@ -114,7 +114,7 @@ describe('PasswordResetPage from /forgot-password', () => {
   it('checks the email before sending', async () => {
     const user = userEvent.setup();
     const http = stubs();
-    renderRoute('/forgot-password');
+    await renderRouteReady('/forgot-password');
 
     await user.click(screen.getByRole('button', { name: 'Send code' }));
 
@@ -129,7 +129,7 @@ describe('PasswordResetPage from /forgot-password', () => {
   ])('stays on the code step on %s', async (code, text) => {
     const user = userEvent.setup();
     stubs({ verify: () => errorResponse(400, code) });
-    renderRoute('/forgot-password');
+    await renderRouteReady('/forgot-password');
 
     await requestCode(user);
     await enterCode(user);
@@ -141,7 +141,7 @@ describe('PasswordResetPage from /forgot-password', () => {
   it('treats a verify answer without a token as a failure', async () => {
     const user = userEvent.setup();
     stubs({ verify: () => emptyResponse(200) });
-    renderRoute('/forgot-password');
+    await renderRouteReady('/forgot-password');
 
     await requestCode(user);
     await enterCode(user);
@@ -153,7 +153,7 @@ describe('PasswordResetPage from /forgot-password', () => {
   it('checks length and match of the new password before sending', async () => {
     const user = userEvent.setup();
     const http = stubs();
-    renderRoute('/forgot-password');
+    await renderRouteReady('/forgot-password');
 
     await requestCode(user);
     await enterCode(user);
@@ -172,16 +172,21 @@ describe('PasswordResetPage from /forgot-password', () => {
       reset: () =>
         errorResponse(400, 'VALIDATION_ERROR', 'newPassword: must not repeat a recent password'),
     });
-    renderRoute('/forgot-password');
+    await renderRouteReady('/forgot-password');
 
     await requestCode(user);
     await enterCode(user);
     await choosePassword(user);
 
-    const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('New password must not repeat a recent password.');
-    expect(within(alert).queryByRole('button', { name: 'Start again' })).not.toBeInTheDocument();
+    // B3-Q3: the refusal is shown on the field, not in the top notice.
+    const field = screen.getByLabelText('New password');
+    await waitFor(() => expect(field).toHaveFocus());
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(field).toHaveAccessibleDescription(/New password must not repeat a recent password\./);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Choose a new password' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Set new password' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Start again' })).not.toBeInTheDocument();
   });
 
   it.each([
@@ -197,7 +202,7 @@ describe('PasswordResetPage from /forgot-password', () => {
   ])('asks to start again after %s', async (_name, reset) => {
     const user = userEvent.setup();
     const http = stubs({ reset });
-    renderRoute('/forgot-password');
+    await renderRouteReady('/forgot-password');
 
     await requestCode(user);
     await enterCode(user);
@@ -223,7 +228,7 @@ describe('PasswordResetPage from /forgot-password', () => {
     async (_name, message, shown) => {
       const user = userEvent.setup();
       stubs({ reset: () => errorResponse(400, 'VALIDATION_ERROR', message) });
-      renderRoute('/forgot-password');
+      await renderRouteReady('/forgot-password');
 
       await requestCode(user);
       await enterCode(user);
@@ -242,7 +247,7 @@ describe('PasswordResetPage from /reset-password', () => {
   it('starts at the code step and asks for the email', async () => {
     const user = userEvent.setup();
     const http = stubs();
-    renderRoute('/reset-password');
+    await renderRouteReady('/reset-password');
 
     expect(screen.getByRole('heading', { level: 1, name: 'Enter your code' })).toBeInTheDocument();
     expect(screen.queryByText(CODE_SENT_MESSAGE)).not.toBeInTheDocument();
@@ -266,7 +271,7 @@ describe('PasswordResetPage from /reset-password', () => {
   it('asks for the email before resending', async () => {
     const user = userEvent.setup();
     const http = stubs();
-    renderRoute('/reset-password');
+    await renderRouteReady('/reset-password');
 
     await user.click(screen.getByRole('button', { name: 'Send a new code' }));
 

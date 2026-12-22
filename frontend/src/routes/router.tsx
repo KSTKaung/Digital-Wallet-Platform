@@ -1,4 +1,5 @@
 import type { RouteObject } from 'react-router';
+import { RedirectSignedIn } from '../auth/RedirectSignedIn';
 import { RequireAuth } from '../auth/RequireAuth';
 import { RequireRole } from '../auth/RequireRole';
 import { CUSTOMER_ROLES, STAFF_ROLES } from '../auth/roles';
@@ -42,19 +43,25 @@ export const routes: RouteObject[] = [
     errorElement: <RouteErrorPage />,
     children: [
       { index: true, element: <HomePage />, handle: titleHandle('Home') },
-      { path: 'register', element: <RegisterPage />, handle: titleHandle('Create account') },
-      { path: 'verify', element: <VerifyPage />, handle: titleHandle('Verify your email') },
+      {
+        // Signed-in users go to their home instead (UI only; /login keeps its signed-in view).
+        element: <RedirectSignedIn />,
+        children: [
+          { path: 'register', element: <RegisterPage />, handle: titleHandle('Create account') },
+          { path: 'verify', element: <VerifyPage />, handle: titleHandle('Verify your account') },
+          {
+            path: 'forgot-password',
+            element: <PasswordResetPage key="request" start="request" />,
+            handle: titleHandle('Forgot password'),
+          },
+          {
+            path: 'reset-password',
+            element: <PasswordResetPage key="code" start="code" />,
+            handle: titleHandle('Reset password'),
+          },
+        ],
+      },
       { path: 'login', element: <LoginPage />, handle: titleHandle('Sign in') },
-      {
-        path: 'forgot-password',
-        element: <PasswordResetPage key="request" start="request" />,
-        handle: titleHandle('Forgot password'),
-      },
-      {
-        path: 'reset-password',
-        element: <PasswordResetPage key="code" start="code" />,
-        handle: titleHandle('Reset password'),
-      },
       {
         element: <RequireAuth />,
         children: [

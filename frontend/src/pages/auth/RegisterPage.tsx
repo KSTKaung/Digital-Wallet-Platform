@@ -1,13 +1,15 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { register } from '../../api/auth';
 import { describeError, type DescribedError } from '../../api/errorMessages';
 import { ErrorNotice } from '../../components/ErrorNotice';
 import { useFocusFirstInvalid, useSubmitGuard } from '../../components/formHooks';
 import { PasswordField } from '../../components/PasswordField';
+import { RequiredLegend } from '../../components/RequiredLegend';
 import { LINK_CLASSES, SubmitButton } from '../../components/SubmitButton';
 import { TextField } from '../../components/TextField';
 import { AuthPage, FORM_CLASSES } from './AuthPage';
+import { serverFieldError } from './serverFieldError';
 import {
   collectErrors,
   confirmPasswordError,
@@ -15,11 +17,14 @@ import {
   emailError,
   newPasswordError,
   PASSWORD_HINT,
-  requiredError,
+  phoneNumberError,
 } from './validation';
 import { putRegistration } from './registrationHandoff';
 
 type Field = 'email' | 'phoneNumber' | 'password' | 'confirmPassword';
+
+/** Request fields a server VALIDATION_ERROR may name that this form shows on the field. */
+const SERVER_FIELDS = { email: 'email', phoneNumber: 'phoneNumber', password: 'password' } as const;
 
 /**
  * Registration (doc 05 §5.1 step 1). The server answers the same 201 for a new and an existing
@@ -30,6 +35,7 @@ type Field = 'email' | 'phoneNumber' | 'password' | 'confirmPassword';
 export function RegisterPage() {
   const navigate = useNavigate();
   const formRef = useRef<HTMLFormElement>(null);
+  const legendId = useId();
   const focusFirstInvalid = useFocusFirstInvalid(formRef);
   const { busy, run } = useSubmitGuard();
   const [email, setEmail] = useState('');
@@ -44,7 +50,7 @@ export function RegisterPage() {
     void run(async () => {
       const errors = collectErrors<Field>({
         email: emailError(email),
-        phoneNumber: requiredError(phoneNumber, 'mobile number'),
+        phoneNumber: phoneNumberError(phoneNumber),
         password: newPasswordError(password),
         confirmPassword: confirmPasswordError(password, confirmPassword),
       });
@@ -60,18 +66,47 @@ export function RegisterPage() {
         putRegistration({ email: trimmedEmail, password });
         navigate('/verify');
       } catch (caught) {
-        setError(describeError(caught));
+        const onField = serverFieldError<Field>(caught, SERVER_FIELDS);
+        if (onField) {
+          setFieldErrors({ [onField.field]: onField.message });
+          setError(null);
+          focusFirstInvalid();
+        } else {
+          setError(describeError(caught));
+        }
       }
     });
   };
 
   return (
-    <AuthPage id="register" title="Create an account">
-      <p className="text-slate-700 dark:text-slate-300">
-        We will email you a 6-digit code to verify your account.
-      </p>
+    <AuthPage
+      id="register"
+      title="Create an account"
+      intro="We will email you a 6-digit code to verify your account."
+      footer={
+        <p>
+          Already registered?{' '}
+          <Link to="/login" className={LINK_CLASSES}>
+            Sign in
+          </Link>{' '}
+          or{' '}
+          <Link to="/verify" className={LINK_CLASSES}>
+            enter a verification code
+          </Link>
+          .
+        </p>
+      }
+    >
       {error && <ErrorNotice error={error} />}
-      <form ref={formRef} noValidate onSubmit={onSubmit} className={FORM_CLASSES}>
+      <form
+        ref={formRef}
+        noValidate
+        onSubmit={onSubmit}
+        aria-labelledby="register-heading"
+        aria-describedby={legendId}
+        className={FORM_CLASSES}
+      >
+        <RequiredLegend id={legendId} />
         <TextField
           label="Email"
           name="email"
@@ -114,21 +149,10 @@ export function RegisterPage() {
           error={fieldErrors.confirmPassword}
           required
         />
-        <SubmitButton busy={busy} busyText="Creating account…">
+        <SubmitButton busy={busy} busyText="Creating account…" className="w-full sm:w-auto">
           Create account
         </SubmitButton>
       </form>
-      <p className="text-sm">
-        Already registered?{' '}
-        <Link to="/login" className={LINK_CLASSES}>
-          Sign in
-        </Link>{' '}
-        or{' '}
-        <Link to="/verify" className={LINK_CLASSES}>
-          enter a verification code
-        </Link>
-        .
-      </p>
     </AuthPage>
   );
 }

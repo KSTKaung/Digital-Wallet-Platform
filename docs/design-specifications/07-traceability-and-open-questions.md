@@ -95,11 +95,11 @@ These are GAPs: functionality that a document or an ADR requires or targets, but
 | U3 | Anonymous Home has no welcome text or call to action | UX | `HomePage.tsx:13-20` | No |
 | U5 | No mobile navigation pattern | UX | **Closed** 2026-12-14 by UI-B2: navigation drawer below `lg` | No |
 | U6 | No unsaved-changes guard on any form, staff reason and outcome fields included | UX | none (06 R20) | No |
-| U7 | Signed-in users are not redirected away from `/register`, `/verify` and the reset pages | UX | `router.tsx` | No |
+| U7 | Signed-in users are not redirected away from `/register`, `/verify` and the reset pages | UX | **Closed** 2026-12-22 by UI-B3: `auth/RedirectSignedIn.tsx` (B3-Q4) | No |
 | U8 | Profile has no Refresh button or focus refetch, unlike the other data screens (D7) | doc 08 §4D D7 | `ProfilePage.tsx:53-63` | No |
 | U9 | Not explained in the UI: KYC level "Full" gives tier "Verified" | MVP-ADR-18 | `kycText.ts`, `walletText.ts` | No |
 | U10 | No in-app notice when a KYC decision or a held transfer is decided; email only | UX | D7 rules out polling | Optional |
-| U11 | No "* Required field" legend (WCAG 3.3.2); no placeholders | UX | **Partly closed by UI-B1:** `Field` shows an `aria-hidden` `*` on required fields (`Field.tsx:29-38`); no legend | No |
+| U11 | No "* Required field" legend (WCAG 3.3.2); no placeholders | UX | **Partly closed by UI-B1:** `Field` shows an `aria-hidden` `*` on required fields (`Field.tsx:29-38`); legend on the auth forms since UI-B3 (`RequiredLegend.tsx`); other forms in B4–B8 | No |
 | U12 | No idle-session warning, although doc 05 §4 states a 30 min session expiry | doc 05 §4 | none | No |
 | U13 | No copy action for the wallet number or IDs (a `CopyIcon` exists, unused) | UX | `WalletDashboard.tsx` | No |
 | U14 | `ToastProvider` is mounted but no page calls `useToast` (a gap only if a toast use is wanted; never for money results) | doc 08 §4H U8 | `Toast.tsx`; `App.tsx` | No |
@@ -144,7 +144,7 @@ These are places where a document disagrees with the code, or with another docum
 | D-26 | MVP-ADR-26 and doc 02 §1.7 say `413` applies "on every path"; `/internal/**` gets its `404` first (filter order +1 before +2; INFERRED) | doc 06 MVP-ADR-26; doc 02 §1.7 | `InternalPathBlockingFilter.java:24`; `RequestBodyLimitFilter.java:53` | **Open** (OQ-27) |
 | D-27 | Configuration values written as literals in contract text: "(1 MiB)" in every 413 description and "10 per minute per ADMIN"; doc 02 states the same literal | `OpenApiDocumentation.java:117`; `CustomerSearchController.java:49-52`; doc 02 §2.7 | `app.http.max-request-body`, `app.admin.customer-search.limit` | **Open** (OQ-26) |
 | D-28 | OpenAPI lists `413` only on operations with a body; the filter applies to every request | `OpenApiDocumentation.java:112-118` | `RequestBodyLimitFilter.java:36-38` | **Open** |
-| D-29 | Route titles differ from page `h1`s: `/verify` "Verify your email" vs "Verify your account"; `/kyc` "Verification" vs "KYC verification"; `/withdraw` "Withdrawal" vs "Withdraw"; `/transactions` "Transactions" vs "History" | `router.tsx` | the pages | **Open** (OQ-29) |
+| D-29 | Route titles differ from page `h1`s: `/verify` "Verify your email" vs "Verify your account"; `/kyc` "Verification" vs "KYC verification"; `/withdraw` "Withdrawal" vs "Withdraw"; `/transactions` "Transactions" vs "History" | `router.tsx` | the pages | **Partly resolved** by UI-B3: `/verify` now "Verify your account" (B3-Q5); the others **Open** (OQ-29) |
 | D-30 | MVP-ADR-29 B-Q6 calls the ADMIN page the "Customers screen"; the UI calls it "Wallet management" | doc 06 MVP-ADR-29 | `staffNav.ts`; `CustomerWalletPage.tsx` | **Open** (naming) |
 | D-31 | Stale frontend comments: `InvestigationClose.tsx:17-18` says the browser checks only "not blank and not too long" (it applies every `requireReason` rule); `auth/roles.ts:1-3` lists only kyc, transfer-reviews and customers as staff paths | the comments | `investigationText.ts:61-74`; `router.tsx` | **Open** (code comments) |
 | D-32 | Self-corrections of spec 0.1, all fixed in 0.2: `lock_timeout` 5 s (is 2 s); example wallet number `00000000001` (fails Luhn); paging message `page: must be at least 0` (is `page: invalid value`); the §4.6.8 risk example whose rules did not add up to its score; the error-code count "22 thrown, 20 never" (was 24/18; now 26/18 of 44); the §4.2 "Not present" list (modal, toasts, icons, skeleton, drawer and danger button all exist); Brand size, breakpoints, widths and Toast live region | spec 0.1 | the code | **Resolved (0.2)** |
@@ -155,7 +155,7 @@ These are places where a document disagrees with the code, or with another docum
 
 | # | Item | Frontend | Backend | Impact |
 | --- | --- | --- | --- | --- |
-| X1 | Server field errors | Shows one error. Auth and money forms put it in the top notice only | Returns only the first `FieldError`, in no guaranteed order (`GlobalExceptionHandler.java:72-76`) | With several invalid fields, which one is reported is unpredictable (INFERRED) |
+| X1 | Server field errors | Shows one error. Money forms put it in the top notice only (auth forms place it on the field since UI-B3) | Returns only the first `FieldError`, in no guaranteed order (`GlobalExceptionHandler.java:72-76`) | With several invalid fields, which one is reported is unpredictable (INFERRED) |
 | X2 | Email format on register and forgot-password | Checks for an `@` only (`validation.ts:21-29`) | `@Email` (`RegisterRequest.java:12-18`); every auth DTO also rejects Cc/Cs | A malformed address is caught only by the server |
 | X3 | Phone format | Checks presence only | `\+[0-9]{8,15}` (`PhoneNumber.java:7`) | Error appears late, in the top notice |
 | X4 | Email on login and verify | Requires an `@` | No `@Email` | Client is stricter; harmless |
@@ -201,7 +201,7 @@ All items are PROPOSED and ranked roughly by value against effort. Each one need
 | # | Improvement | Area | Detail |
 | --- | --- | --- | --- |
 | 1 | Align the client format checks with the server: E.164 phone, ISO country select, letter rule on names, a stricter customer-search email check | UI | [06 R1–R2, R28](06-ui-ux-and-form-design-specification.md#recommendations); X2, X3, X6, X20 |
-| 2 | Put server field errors on the field in every form | UI | 06 R4 |
+| 2 | Put server field errors on the field in every form (auth forms done in UI-B3) | UI | 06 R4 |
 | 3 | Staff UX: one-line reason with counter, 429 countdown everywhere, 403 handling, queue counts, decisions on `ConfirmDialog`, busy state on audit-log Apply and Refresh | UI | 06 R6–R11, R24, R26, R27 |
 | 4 | Replace raw colours on the PR 10 pages with B1 tokens and `Notice`; move customer confirm panels to `ConfirmDialog` if the owner wants one pattern | UI | 06 §4.1 "Design-system debt"; OQ-31 |
 | 5 | Make OpenAPI complete: patterns, enums, `minLength`, `format: email`, headers, `servers`, the tag description, configuration keys instead of literals | API | D-19, D-22, D-27, D-28; [03 Recommendations](03-api-interface-specification.md#recommendations) |
@@ -252,7 +252,7 @@ These are open questions that the owner must decide. Rows marked **Answered** or
 | OQ-32 | Should closing an investigation hand off to an ADMIN action (for example a freeze)? A compliance officer cannot open `/admin/customers`, and the detail shows no wallet number | 06 §6.11.6; `InvestigationDetailResponse.java:10-14` |
 | OQ-33 | Should the doc 06 §4 audit row list the staff-read actions (`AUDIT_LOG_READ`, `CUSTOMER_SEARCH`, `CUSTOMER_WALLET_READ`)? Doc 06 is the decision register, so the owner decides | D-21 |
 | Q-UX1 | Should the anonymous Home get a welcome text and call to action? Should the platform-status panel stay visible to signed-in users? | U3, X12 |
-| Q-UX2 | Should signed-in users be redirected away from `/register`, `/verify` and the reset pages? | U7 |
+| Q-UX2 | Should signed-in users be redirected away from `/register`, `/verify` and the reset pages? **Answered 2026-12-22 (B3-Q4): yes, to their home** | U7 |
 | Q-UX3 | Does the 30 min session expiry need an idle warning in the UI? | U12 |
 | Q-UX4 | Should the UI explain that level "Full" gives tier "Verified"? | U9 |
 | Q-UX6 | Should the three unused endpoints stay unused? | X19 |

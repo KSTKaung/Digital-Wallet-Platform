@@ -6,7 +6,7 @@ import { getSessionEndReason } from './tokenStore';
 /** Shown while the session is being restored; renders nothing from the protected page. */
 export function SessionRestoring() {
   return (
-    <p role="status" className="text-sm text-slate-600 dark:text-slate-400">
+    <p role="status" className="text-sm text-slate-600">
       Checking your session…
     </p>
   );

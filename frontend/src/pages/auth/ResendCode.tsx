@@ -2,9 +2,9 @@ import { useId, useState } from 'react';
 import { resendOtp, type OtpPurpose } from '../../api/auth';
 import { ApiError } from '../../api/client';
 import { describeError, type DescribedError } from '../../api/errorMessages';
+import { Button } from '../../components/Button';
 import { ErrorNotice, InfoNotice } from '../../components/ErrorNotice';
 import { useCountdown, useSubmitGuard } from '../../components/formHooks';
-import { SECONDARY_BUTTON_CLASSES } from '../../components/SubmitButton';
 import { RESEND_COOLDOWN_SECONDS } from './validation';
 
 const SENT_MESSAGE =
@@ -56,21 +56,27 @@ export function ResendCode({
 
   const waiting = seconds > 0;
   return (
-    <div className="space-y-2">
-      <button
-        type="button"
-        onClick={onClick}
-        disabled={busy || waiting}
-        aria-describedby={waiting ? waitId : undefined}
-        className={SECONDARY_BUTTON_CLASSES}
-      >
-        {busy ? 'Sending…' : 'Send a new code'}
-      </button>
-      {waiting && (
-        <p id={waitId} className="text-sm text-slate-600 dark:text-slate-400">
-          You can request a new code in {seconds} {seconds === 1 ? 'second' : 'seconds'}.
-        </p>
-      )}
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={onClick}
+          disabled={waiting}
+          busy={busy}
+          busyText="Sending…"
+          aria-describedby={waiting ? waitId : undefined}
+          className="border border-slate-300"
+        >
+          Send a new code
+        </Button>
+        {waiting && (
+          <p id={waitId} className="text-sm text-slate-600">
+            You can request a new code in {seconds} {seconds === 1 ? 'second' : 'seconds'}.
+          </p>
+        )}
+      </div>
       {sent && <InfoNotice>{SENT_MESSAGE}</InfoNotice>}
       {error && <ErrorNotice error={error} />}
     </div>

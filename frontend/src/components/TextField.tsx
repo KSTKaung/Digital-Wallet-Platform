@@ -24,6 +24,8 @@ export interface TextFieldProps {
   trailing?: ReactNode;
   /** Id of the input, for controls that point at it (aria-controls). */
   id?: string;
+  /** Extra classes for the input only (e.g. monospace for a one-time code). */
+  inputClassName?: string;
 }
 
 /** Shared control classes. `:read-only` also matches `<select>`, so the read-only tint (a variant,
@@ -54,6 +56,7 @@ export function TextField({
   ref,
   trailing,
   id,
+  inputClassName,
 }: TextFieldProps) {
   const generatedId = useId();
   const inputId = id ?? `${name}-${generatedId}`;
@@ -78,7 +81,7 @@ export function TextField({
           aria-describedby={describedBy(inputId, { hint, error })}
           className={`${INPUT_CLASSES} ${error ? INPUT_ERROR_BORDER_CLASSES : INPUT_BORDER_CLASSES}${
             readOnly ? ' read-only:bg-slate-50' : ''
-          }`}
+          }${inputClassName ? ` ${inputClassName}` : ''}`}
         />
         {trailing}
       </div>

@@ -18,6 +18,19 @@ export function requiredError(value: string, label: string): string | undefined 
   return value.trim() === '' ? `Enter your ${label.toLowerCase()}.` : undefined;
 }
 
+/** Server pattern (backend PhoneNumber.E164_PATTERN, full match): "+" and 8 to 15 digits. */
+const PHONE_PATTERN = /^\+[0-9]{8,15}$/;
+
+export function phoneNumberError(value: string): string | undefined {
+  const trimmed = value.trim();
+  if (trimmed === '') {
+    return 'Enter your mobile number.';
+  }
+  return PHONE_PATTERN.test(trimmed)
+    ? undefined
+    : 'Enter the number in international format, for example +66812345678.';
+}
+
 export function emailError(value: string): string | undefined {
   if (value.trim() === '') {
     return 'Enter your email address.';
@@ -70,6 +83,9 @@ export function collectErrors<K extends string>(
   }
   return failed ? errors : undefined;
 }
+
+/** Extra classes for the one-time-code input: monospace digits, evenly spaced. */
+export const OTP_INPUT_CLASSES = 'font-mono tabular-nums tracking-widest';
 
 export const OTP_HINT =
   'The 6-digit code from our email. A code expires 5 minutes after it is sent.';

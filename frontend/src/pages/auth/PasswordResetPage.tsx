@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { forgotPassword, resetPassword, verifyOtp } from '../../api/auth';
 import { ApiError } from '../../api/client';
@@ -6,15 +6,14 @@ import { describeError, RESET_EXPIRED_MESSAGE, type DescribedError } from '../..
 import type { LoginLocationState } from '../../auth/authContext';
 import { ErrorNotice, InfoNotice } from '../../components/ErrorNotice';
 import { useFocusFirstInvalid, useFocusOn, useSubmitGuard } from '../../components/formHooks';
+import { Button } from '../../components/Button';
 import { PasswordField } from '../../components/PasswordField';
-import {
-  LINK_CLASSES,
-  SECONDARY_BUTTON_CLASSES,
-  SubmitButton,
-} from '../../components/SubmitButton';
+import { RequiredLegend } from '../../components/RequiredLegend';
+import { LINK_CLASSES, SubmitButton } from '../../components/SubmitButton';
 import { TextField } from '../../components/TextField';
 import { AuthPage, FORM_CLASSES } from './AuthPage';
 import { ResendCode } from './ResendCode';
+import { serverFieldError } from './serverFieldError';
 import {
   collectErrors,
   confirmPasswordError,
@@ -23,6 +22,7 @@ import {
   NEW_PASSWORD_HINT,
   newPasswordError,
   OTP_HINT,
+  OTP_INPUT_CLASSES,
   OTP_LENGTH,
   otpError,
   RESEND_COOLDOWN_SECONDS,
@@ -31,6 +31,17 @@ import {
 export type ResetStep = 'request' | 'code' | 'password';
 
 type Field = 'email' | 'otp' | 'newPassword' | 'confirmPassword';
+
+/** Request fields a server VALIDATION_ERROR may name, per step, mapped to the form field. */
+const REQUEST_FIELDS = { email: 'email' } as const;
+const VERIFY_FIELDS = { identifier: 'email', otp: 'otp' } as const;
+const RESET_FIELDS = { newPassword: 'newPassword' } as const;
+
+const STEP_TEXT: Record<ResetStep, string> = {
+  request: 'Step 1 of 3',
+  code: 'Step 2 of 3',
+  password: 'Step 3 of 3',
+};
 
 const TITLES: Record<ResetStep, string> = {
   request: 'Reset your password',
@@ -51,6 +62,7 @@ export const CODE_SENT_MESSAGE =
 export function PasswordResetPage({ start }: { start: 'request' | 'code' }) {
   const navigate = useNavigate();
   const formRef = useRef<HTMLFormElement>(null);
+  const legendId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const focusFirstInvalid = useFocusFirstInvalid(formRef);
   const { busy, run } = useSubmitGuard();
@@ -80,6 +92,16 @@ export function PasswordResetPage({ start }: { start: 'request' | 'code' }) {
     focusFirstInvalid();
   };
 
+  /** Shows a server refusal on its field, or in the top notice when it names no field here. */
+  const fail = (caught: unknown, fields: Readonly<Record<string, Field>>) => {
+    const onField = serverFieldError<Field>(caught, fields);
+    if (onField) {
+      failValidation({ [onField.field]: onField.message });
+    } else {
+      setError(describeError(caught));
+    }
+  };
+
   const startAgain = () => {
     setResetToken(null);
     setOtp('');
@@ -103,7 +125,7 @@ export function PasswordResetPage({ start }: { start: 'request' | 'code' }) {
         setCodeRequested(true);
         goTo('code');
       } catch (caught) {
-        setError(describeError(caught));
+        fail(caught, REQUEST_FIELDS);
       }
     });
 
@@ -129,7 +151,7 @@ export function PasswordResetPage({ start }: { start: 'request' | 'code' }) {
         setResetToken(token);
         goTo('password');
       } catch (caught) {
-        setError(describeError(caught));
+        fail(caught, VERIFY_FIELDS);
       }
     });
 
@@ -162,7 +184,7 @@ export function PasswordResetPage({ start }: { start: 'request' | 'code' }) {
           setExpired(true);
           setError({ ...describeError(caught), message: RESET_EXPIRED_MESSAGE });
         } else {
-          setError(describeError(caught));
+          fail(caught, RESET_FIELDS);
         }
       }
     });
@@ -173,28 +195,45 @@ export function PasswordResetPage({ start }: { start: 'request' | 'code' }) {
   };
 
   return (
-    <AuthPage id="reset" title={TITLES[step]} headingRef={headingRef}>
-      {step === 'request' && (
-        <p className="text-slate-700 dark:text-slate-300">
-          Enter the email you registered with. We will email you a {OTP_LENGTH}-digit code.
+    <AuthPage
+      id="reset"
+      title={TITLES[step]}
+      headingRef={headingRef}
+      step={STEP_TEXT[step]}
+      intro={
+        step === 'request'
+          ? `Enter the email you registered with. We will email you a ${OTP_LENGTH}-digit code.`
+          : step === 'code' && !codeRequested
+            ? `Enter your email and the ${OTP_LENGTH}-digit code from our email.`
+            : undefined
+      }
+      footer={
+        <p>
+          <Link to="/login" className={LINK_CLASSES}>
+            Back to sign in
+          </Link>
         </p>
-      )}
+      }
+    >
       {step === 'code' && codeRequested && <InfoNotice>{CODE_SENT_MESSAGE}</InfoNotice>}
-      {step === 'code' && !codeRequested && (
-        <p className="text-slate-700 dark:text-slate-300">
-          Enter your email and the {OTP_LENGTH}-digit code from our email.
-        </p>
-      )}
       {error && (
         <ErrorNotice error={error}>
           {expired && (
-            <button type="button" onClick={startAgain} className={SECONDARY_BUTTON_CLASSES}>
+            <Button variant="secondary" size="sm" onClick={startAgain}>
               Start again
-            </button>
+            </Button>
           )}
         </ErrorNotice>
       )}
-      <form ref={formRef} noValidate onSubmit={onSubmit} className={FORM_CLASSES}>
+      <form
+        ref={formRef}
+        noValidate
+        onSubmit={onSubmit}
+        aria-labelledby="reset-heading"
+        aria-describedby={legendId}
+        className={FORM_CLASSES}
+      >
+        <RequiredLegend id={legendId} />
         {step !== 'password' && (
           <TextField
             label="Email"
@@ -218,6 +257,7 @@ export function PasswordResetPage({ start }: { start: 'request' | 'code' }) {
             value={otp}
             onChange={setOtp}
             hint={OTP_HINT}
+            inputClassName={OTP_INPUT_CLASSES}
             error={fieldErrors.otp}
             required
           />
@@ -246,7 +286,11 @@ export function PasswordResetPage({ start }: { start: 'request' | 'code' }) {
           </>
         )}
         {!expired && (
-          <SubmitButton busy={busy} busyText={step === 'password' ? 'Saving…' : 'Please wait…'}>
+          <SubmitButton
+            busy={busy}
+            busyText={step === 'password' ? 'Saving…' : 'Please wait…'}
+            className="w-full sm:w-auto"
+          >
             {step === 'request' ? 'Send code' : step === 'code' ? 'Continue' : 'Set new password'}
           </SubmitButton>
         )}
@@ -259,11 +303,6 @@ export function PasswordResetPage({ start }: { start: 'request' | 'code' }) {
           onEmailMissing={() => failValidation({ email: emailError(email) })}
         />
       )}
-      <p className="text-sm">
-        <Link to="/login" className={LINK_CLASSES}>
-          Back to sign in
-        </Link>
-      </p>
     </AuthPage>
   );
 }
