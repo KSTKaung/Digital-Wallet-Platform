@@ -463,7 +463,7 @@ describe('Withdraw page', () => {
     },
   );
 
-  it('on 409 WALLET_FROZEN says only staff unfreeze, blocks confirm and reloads the wallet', async () => {
+  it('on 409 WALLET_FROZEN reloads the wallet and the frozen explanation replaces the steps (B5-Q4)', async () => {
     const user = userEvent.setup();
     const { http } = await open('/withdraw', {
       [`POST ${WITHDRAWALS}`]: () => errorResponse(409, 'WALLET_FROZEN'),
@@ -476,18 +476,17 @@ describe('Withdraw page', () => {
     await review(user, '200');
     await user.click(screen.getByRole('button', { name: 'Confirm withdrawal' }));
 
-    const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Wallet frozen. Contact support.');
-    expect(alert).toHaveTextContent(FROZEN_HINT);
-    expect(screen.getByRole('button', { name: 'Confirm withdrawal' })).toBeDisabled();
+    expect(await screen.findByText(FROZEN_EXPLANATION)).toBeInTheDocument();
     await waitFor(() => expect(http.callsTo('GET', '/api/v1/wallet')).toHaveLength(2));
-
-    await user.click(screen.getByRole('button', { name: 'Edit' }));
-    expect(screen.getByText(FROZEN_EXPLANATION)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Confirm withdrawal' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('region', { name: 'Confirm your withdrawal' }),
+    ).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Amount (THB)')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to your wallet' })).toHaveAttribute('href', '/');
   });
 
-  it('shows the server validation message naming the field', async () => {
+  it('shows the server validation message on the amount field', async () => {
     const user = userEvent.setup();
     await open('/withdraw', {
       [`POST ${WITHDRAWALS}`]: () =>
@@ -497,7 +496,9 @@ describe('Withdraw page', () => {
     await review(user, '200');
     await user.click(screen.getByRole('button', { name: 'Confirm withdrawal' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Amount must not be null.');
+    const field = await screen.findByLabelText('Amount (THB)');
+    expect(field).toHaveAccessibleDescription(expect.stringContaining('Amount must not be null.'));
+    await waitFor(() => expect(field).toHaveFocus());
   });
 
   it('a frozen wallet gets no form, the explanation and a way back', async () => {
@@ -544,5 +545,260 @@ describe('Withdraw page', () => {
 
     expect(await screen.findByRole('heading', { level: 1 })).not.toHaveTextContent('Withdraw');
     expect(http.callsTo('GET', '/api/v1/wallet')).toHaveLength(0);
+  });
+});
+
+function stepTexts(name: string) {
+  const items = within(screen.getByRole('list', { name })).getAllByRole('listitem');
+  return {
+    texts: items.map((item) => item.querySelector('div')?.textContent ?? null),
+    current: items.map((item) => item.getAttribute('aria-current')),
+  };
+}
+
+describe('UI-B5: step indicator, legend and review block', () => {
+  it('the Stepper shows Details, Review, Done with the current step on every step', async () => {
+    const user = userEvent.setup();
+    await open('/deposit');
+
+    expect(stepTexts('Deposit steps')).toEqual({
+      texts: ['DetailsState: Current', 'ReviewState: Not started', 'DoneState: Not started'],
+      current: ['step', null, null],
+    });
+
+    await review(user, '150.50');
+    expect(stepTexts('Deposit steps')).toEqual({
+      texts: ['DetailsState: Done', 'ReviewState: Current', 'DoneState: Not started'],
+      current: [null, 'step', null],
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Confirm deposit' }));
+    await screen.findByRole('region', { name: 'Deposit completed' });
+    expect(stepTexts('Deposit steps')).toEqual({
+      texts: ['DetailsState: Done', 'ReviewState: Done', 'DoneState: Done'],
+      current: [null, null, null],
+    });
+  });
+
+  it('the withdrawal page has its own Stepper and the heading "Withdrawal" (B5-Q5)', async () => {
+    await open('/withdraw');
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Withdrawal' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 1, name: 'Withdraw' })).not.toBeInTheDocument();
+    expect(stepTexts('Withdrawal steps').current).toEqual(['step', null, null]);
+    expect(screen.getByRole('heading', { name: 'Withdrawal limits' })).toBeInTheDocument();
+  });
+
+  it('the form is named by the page heading and described by the required legend', async () => {
+    await open('/deposit');
+
+    const form = screen.getByRole('form', { name: 'Deposit' });
+    expect(form).toHaveAccessibleDescription('Fields marked * are required.');
+    expect(within(form).getByLabelText('Amount (THB)')).toBeRequired();
+    expect(within(form).getByLabelText('Note (optional)')).not.toBeRequired();
+  });
+
+  it('the review shows the amount prominently and "To: Simulated bank (demo)" on a withdrawal', async () => {
+    const user = userEvent.setup();
+    await open('/withdraw');
+
+    await review(user, '200');
+
+    const confirm = within(screen.getByRole('region', { name: 'Confirm your withdrawal' }));
+    expect(confirm.getByText('200.00 THB')).toHaveClass('text-3xl', 'tabular-nums');
+    expect(confirm.getByText('Simulated bank (demo)').previousElementSibling).toHaveTextContent(
+      /^To$/,
+    );
+    expect(confirm.getByText(/Simulated money/)).toBeInTheDocument();
+    expect(confirm.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(confirm.queryByRole('radio')).not.toBeInTheDocument();
+  });
+
+  it('the deposit review shows "From: Simulated bank (demo)"', async () => {
+    const user = userEvent.setup();
+    await open('/deposit');
+
+    await review(user, '200');
+
+    const confirm = within(screen.getByRole('region', { name: 'Confirm your deposit' }));
+    expect(confirm.getByText('Simulated bank (demo)').previousElementSibling).toHaveTextContent(
+      /^From$/,
+    );
+  });
+});
+
+describe('UI-B5: Escape on the review step (B5-Q1)', () => {
+  it('goes back to the details like Edit, keeps the values and focuses the heading', async () => {
+    const user = userEvent.setup();
+    const { http } = await open('/deposit', {
+      [`POST ${DEPOSITS}`]: [
+        () => errorResponse(500, 'SYSTEM_ERROR'),
+        () => jsonResponse(201, DEPOSIT_RESULT),
+      ],
+    });
+
+    await review(user, '150.50', 'Rent');
+    await user.click(screen.getByRole('button', { name: 'Confirm deposit' }));
+    await screen.findByRole('alert');
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByRole('region', { name: 'Confirm your deposit' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Amount' })).toHaveFocus();
+    expect(screen.getByLabelText('Amount (THB)')).toHaveValue('150.50');
+    expect(screen.getByLabelText('Note (optional)')).toHaveValue('Rent');
+    // Same draft again: the key of the unknown outcome is reused.
+    await user.click(screen.getByRole('button', { name: 'Review' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm deposit' }));
+    await screen.findByRole('region', { name: 'Deposit completed' });
+    const [first, second] = keysOf(http, DEPOSITS);
+    expect(second).toBe(first);
+  });
+
+  it('is ignored while the confirm request is in flight', async () => {
+    const user = userEvent.setup();
+    const answer = deferred<Response>();
+    const { http } = await open('/deposit', { [`POST ${DEPOSITS}`]: () => answer.promise });
+
+    await review(user, '150.50');
+    await user.click(screen.getByRole('button', { name: 'Confirm deposit' }));
+    expect(screen.getByRole('button', { name: 'Depositing…' })).toBeDisabled();
+    await user.keyboard('{Escape}');
+
+    expect(screen.getByRole('region', { name: 'Confirm your deposit' })).toBeInTheDocument();
+    answer.resolve(jsonResponse(201, DEPOSIT_RESULT));
+    await screen.findByRole('region', { name: 'Deposit completed' });
+    expect(http.callsTo('POST', DEPOSITS)).toHaveLength(1);
+  });
+
+  it('is ignored while a dialog (the mobile navigation drawer) is open', async () => {
+    const user = userEvent.setup();
+    await open('/deposit');
+    await review(user, '150.50');
+
+    const dialog = document.createElement('dialog');
+    dialog.setAttribute('open', '');
+    const close = document.createElement('button');
+    dialog.append(close);
+    document.body.append(dialog);
+    close.focus();
+    try {
+      await user.keyboard('{Escape}');
+      expect(screen.getByRole('region', { name: 'Confirm your deposit' })).toBeInTheDocument();
+    } finally {
+      dialog.remove();
+    }
+  });
+
+  it('does nothing on the form step and after the result', async () => {
+    const user = userEvent.setup();
+    await open('/withdraw');
+
+    await user.keyboard('{Escape}');
+    expect(screen.getByLabelText('Amount (THB)')).toBeInTheDocument();
+    await review(user, '200');
+    await user.click(screen.getByRole('button', { name: 'Confirm withdrawal' }));
+    await screen.findByRole('region', { name: 'Withdrawal completed' });
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('region', { name: 'Withdrawal completed' })).toBeInTheDocument();
+  });
+});
+
+describe('UI-B5: a server field error returns to the form (B5-Q2)', () => {
+  const NOTE_ERROR = () =>
+    errorResponse(400, 'VALIDATION_ERROR', 'reference: must contain at least one letter or digit');
+
+  it('marks the note, focuses it, shows no top notice and keeps the key for the same draft', async () => {
+    const user = userEvent.setup();
+    const { http } = await open('/deposit', {
+      [`POST ${DEPOSITS}`]: [NOTE_ERROR, () => jsonResponse(201, DEPOSIT_RESULT)],
+    });
+
+    await review(user, '150.50', 'Rent');
+    await user.click(screen.getByRole('button', { name: 'Confirm deposit' }));
+
+    const note = await screen.findByLabelText('Note (optional)');
+    expect(note).toHaveAttribute('aria-invalid', 'true');
+    expect(note).toHaveAccessibleDescription(
+      expect.stringContaining('Note must contain at least one letter or digit.'),
+    );
+    await waitFor(() => expect(note).toHaveFocus());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Amount (THB)')).toHaveValue('150.50');
+    expect(stepTexts('Deposit steps').current).toEqual(['step', null, null]);
+
+    // Nothing was stored: confirming the unchanged draft sends the same key.
+    await user.click(screen.getByRole('button', { name: 'Review' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm deposit' }));
+    await screen.findByRole('region', { name: 'Deposit completed' });
+    const [first, second] = keysOf(http, DEPOSITS);
+    expect(first).toMatch(UUID_V4);
+    expect(second).toBe(first);
+  });
+
+  it('editing the note after the field error sends a new key', async () => {
+    const user = userEvent.setup();
+    const { http } = await open('/deposit', {
+      [`POST ${DEPOSITS}`]: [NOTE_ERROR, () => jsonResponse(201, DEPOSIT_RESULT)],
+    });
+
+    await review(user, '150.50', 'Rent');
+    await user.click(screen.getByRole('button', { name: 'Confirm deposit' }));
+    const note = await screen.findByLabelText('Note (optional)');
+    await user.clear(note);
+    await user.type(note, 'Rent 2');
+    await user.click(screen.getByRole('button', { name: 'Review' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm deposit' }));
+
+    await screen.findByRole('region', { name: 'Deposit completed' });
+    const [first, second] = keysOf(http, DEPOSITS);
+    expect(second).toMatch(UUID_V4);
+    expect(second).not.toBe(first);
+  });
+
+  it('a validation error that names no form field stays in the notice', async () => {
+    const user = userEvent.setup();
+    await open('/withdraw', {
+      [`POST ${WITHDRAWALS}`]: () => errorResponse(400, 'VALIDATION_ERROR', 'reference: invalid'),
+    });
+
+    await review(user, '200');
+    await user.click(screen.getByRole('button', { name: 'Confirm withdrawal' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Note invalid.');
+    expect(screen.getByRole('region', { name: 'Confirm your withdrawal' })).toBeInTheDocument();
+  });
+});
+
+describe('UI-B5: 409 WALLET_FROZEN on a deposit (B5-Q4)', () => {
+  it('replaces the steps with the frozen explanation and a way back', async () => {
+    const user = userEvent.setup();
+    await open('/deposit', {
+      [`POST ${DEPOSITS}`]: () => errorResponse(409, 'WALLET_FROZEN'),
+      'GET /api/v1/wallet': [
+        () => jsonResponse(200, ACTIVE_WALLET),
+        () => jsonResponse(200, FROZEN_WALLET),
+      ],
+    });
+
+    await review(user, '150.50');
+    await user.click(screen.getByRole('button', { name: 'Confirm deposit' }));
+
+    expect(await screen.findByText(FROZEN_EXPLANATION)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Confirm deposit' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Deposit steps' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to your wallet' })).toHaveAttribute('href', '/');
+  });
+
+  it('until the reload says otherwise, the alert explains it and Confirm stays disabled', async () => {
+    const user = userEvent.setup();
+    await open('/deposit', { [`POST ${DEPOSITS}`]: () => errorResponse(409, 'WALLET_FROZEN') });
+
+    await review(user, '150.50');
+    await user.click(screen.getByRole('button', { name: 'Confirm deposit' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Wallet frozen. Contact support.');
+    expect(alert).toHaveTextContent(FROZEN_HINT);
+    expect(screen.getByRole('button', { name: 'Confirm deposit' })).toBeDisabled();
   });
 });

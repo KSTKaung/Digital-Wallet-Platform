@@ -144,7 +144,7 @@ These are places where a document disagrees with the code, or with another docum
 | D-26 | MVP-ADR-26 and doc 02 §1.7 say `413` applies "on every path"; `/internal/**` gets its `404` first (filter order +1 before +2; INFERRED) | doc 06 MVP-ADR-26; doc 02 §1.7 | `InternalPathBlockingFilter.java:24`; `RequestBodyLimitFilter.java:53` | **Open** (OQ-27) |
 | D-27 | Configuration values written as literals in contract text: "(1 MiB)" in every 413 description and "10 per minute per ADMIN"; doc 02 states the same literal | `OpenApiDocumentation.java:117`; `CustomerSearchController.java:49-52`; doc 02 §2.7 | `app.http.max-request-body`, `app.admin.customer-search.limit` | **Open** (OQ-26) |
 | D-28 | OpenAPI lists `413` only on operations with a body; the filter applies to every request | `OpenApiDocumentation.java:112-118` | `RequestBodyLimitFilter.java:36-38` | **Open** |
-| D-29 | Route titles differ from page `h1`s: `/verify` "Verify your email" vs "Verify your account"; `/kyc` "Verification" vs "KYC verification"; `/withdraw` "Withdrawal" vs "Withdraw"; `/transactions` "Transactions" vs "History" | `router.tsx` | the pages | **Partly resolved:** `/verify` now "Verify your account" (UI-B3, B3-Q5), `/kyc` now "KYC verification" (UI-B4, B4-Q5); the others **Open** (OQ-29) |
+| D-29 | Route titles differ from page `h1`s: `/verify` "Verify your email" vs "Verify your account"; `/kyc` "Verification" vs "KYC verification"; `/withdraw` "Withdrawal" vs "Withdraw"; `/transactions` "Transactions" vs "History" | `router.tsx` | the pages | **Partly resolved:** `/verify` now "Verify your account" (UI-B3, B3-Q5), `/kyc` now "KYC verification" (UI-B4, B4-Q5), `/withdraw` heading now "Withdrawal" (UI-B5, B5-Q5); `/transactions` **Open** (OQ-29) |
 | D-30 | MVP-ADR-29 B-Q6 calls the ADMIN page the "Customers screen"; the UI calls it "Wallet management" | doc 06 MVP-ADR-29 | `staffNav.ts`; `CustomerWalletPage.tsx` | **Open** (naming) |
 | D-31 | Stale frontend comments: `InvestigationClose.tsx:17-18` says the browser checks only "not blank and not too long" (it applies every `requireReason` rule); `auth/roles.ts:1-3` lists only kyc, transfer-reviews and customers as staff paths | the comments | `investigationText.ts:61-74`; `router.tsx` | **Open** (code comments) |
 | D-32 | Self-corrections of spec 0.1, all fixed in 0.2: `lock_timeout` 5 s (is 2 s); example wallet number `00000000001` (fails Luhn); paging message `page: must be at least 0` (is `page: invalid value`); the §4.6.8 risk example whose rules did not add up to its score; the error-code count "22 thrown, 20 never" (was 24/18; now 26/18 of 44); the §4.2 "Not present" list (modal, toasts, icons, skeleton, drawer and danger button all exist); Brand size, breakpoints, widths and Toast live region | spec 0.1 | the code | **Resolved (0.2)** |
@@ -155,7 +155,7 @@ These are places where a document disagrees with the code, or with another docum
 
 | # | Item | Frontend | Backend | Impact |
 | --- | --- | --- | --- | --- |
-| X1 | Server field errors | Shows one error. Money forms put it in the top notice only (auth forms place it on the field since UI-B3) | Returns only the first `FieldError`, in no guaranteed order (`GlobalExceptionHandler.java:72-76`) | With several invalid fields, which one is reported is unpredictable (INFERRED) |
+| X1 | Server field errors | Shows one error. Auth forms (UI-B3) and money forms (UI-B5) place it on the field | Returns only the first `FieldError`, in no guaranteed order (`GlobalExceptionHandler.java:72-76`) | With several invalid fields, which one is reported is unpredictable (INFERRED) |
 | X2 | Email format on register and forgot-password | Checks for an `@` only (`validation.ts:21-29`) | `@Email` (`RegisterRequest.java:12-18`); every auth DTO also rejects Cc/Cs | A malformed address is caught only by the server |
 | X3 | Phone format | Checks presence only | `\+[0-9]{8,15}` (`PhoneNumber.java:7`) | Error appears late, in the top notice |
 | X4 | Email on login and verify | Requires an `@` | No `@Email` | Client is stricter; harmless |
@@ -163,8 +163,8 @@ These are places where a document disagrees with the code, or with another docum
 | X6 | Country code | Any `[A-Z]{2}` | Must also be on the ISO list (`CustomerProfileRules.java:33-38`) | "XX" fails only on the server |
 | X7 | KYC text rules | Required and length only | No Cc/Cs/Cf; names must contain a letter | Caught only by the server (inline where the field is mapped) |
 | X8 | Transfer `SYSTEM_ERROR` from risk evaluation | Treated as an unknown outcome ("could not confirm") | Nothing moved; not stored, so a retry runs a fresh evaluation | Cautious but misleading wording |
-| X9 | Wallet frozen after a focus refetch | Deposit/withdraw confirm stays shown with Confirm disabled after a `409`; Transfer replaces its step area (06 §7.3) | Returns `409 WALLET_FROZEN` | One wasted request |
-| X10 | Escape key | Closes freeze, cancel and staff panels, and every `ConfirmDialog` | — | KYC submit and money confirm panels ignore it |
+| X9 | Wallet frozen after a focus refetch | All three money pages replace the steps with the frozen notice after a `409` when the reload is frozen (UI-B5, B5-Q4; 06 §7.3) | Returns `409 WALLET_FROZEN` | One wasted request |
+| X10 | Escape key | Closes freeze, cancel and staff panels, and every `ConfirmDialog`; on the money review step it goes back to the form (UI-B5, B5-Q1) | — | **Closed** 2026-12-23 (KYC submit moved to `ConfirmDialog` in UI-B4) |
 | X11 | Length counting | KYC names and staff reasons count UTF-16 units | Domain rules count code points | The client can be stricter outside the BMP |
 | X12 | Health panel | "Gateway is up/unreachable"; shows the raw `errorCode` | The MVP has no gateway | Wrong terminology |
 | X13 | Hard-coded policy values | "last 5 passwords", 12/128 password lengths, "at most 24 hours" | Read from configuration | They will drift if the configuration changes |
@@ -248,7 +248,7 @@ These are open questions that the owner must decide. Rows marked **Answered** or
 | OQ-28 | Should nginx also send `X-Correlation-Id` on its own 413? | G-20 |
 | OQ-29 | Should the route titles be aligned with the page `h1`s and nav labels? | D-29 |
 | OQ-30 | Should a customer who opens an unknown `/admin/...` path see "Not available" (current) or "Page not found"? | 06 §1.3 |
-| OQ-31 | Should customer confirm panels stay inline, or move to `ConfirmDialog` like the newer staff screens? (Replaces Q-UX5) **KYC submit moved to `ConfirmDialog` in UI-B4 (B4-Q3); the money confirm panels are decided in B5** | 06 §4.2; UI-B3…B10 roadmap |
+| OQ-31 | Should customer confirm panels stay inline, or move to `ConfirmDialog` like the newer staff screens? (Replaces Q-UX5) **KYC submit moved to `ConfirmDialog` in UI-B4 (B4-Q3); the money confirm steps stay on the page (UI-B5, B5-Q1)**; the self-freeze and cancel panels remain inline | 06 §4.2; UI-B3…B10 roadmap |
 | OQ-32 | Should closing an investigation hand off to an ADMIN action (for example a freeze)? A compliance officer cannot open `/admin/customers`, and the detail shows no wallet number | 06 §6.11.6; `InvestigationDetailResponse.java:10-14` |
 | OQ-33 | Should the doc 06 §4 audit row list the staff-read actions (`AUDIT_LOG_READ`, `CUSTOMER_SEARCH`, `CUSTOMER_WALLET_READ`)? Doc 06 is the decision register, so the owner decides | D-21 |
 | Q-UX1 | Should the anonymous Home get a welcome text and call to action? Should the platform-status panel stay visible to signed-in users? | U3, X12 |
@@ -259,7 +259,7 @@ These are open questions that the owner must decide. Rows marked **Answered** or
 | Q-UX7 | Should the password-history depth, review window and reset TTL be served by the API instead of hard-coded? | X13 |
 | Q-UX8 | Should own-application and role refusals be told apart (a new code needs a doc 06 entry)? Preset KYC rejection reasons? | X15 |
 | Q-UX9 | Should staff see the sender's transfer description (privacy; needs backend)? On phones, should tables scroll or stack? Is a theme toggle wanted? | 0.1 UI open questions |
-| Q-UX10 | Is it intended that a frozen wallet found at transfer confirm replaces the confirm panel, while deposit and withdrawal keep it? | X9; 06 §7.3 |
+| Q-UX10 | Is it intended that a frozen wallet found at transfer confirm replaces the confirm panel, while deposit and withdrawal keep it? **Answered 2026-12-23 (B5-Q4): no, all three replace it** | X9; 06 §7.3 |
 
 Q-UX5 (inline vs modal confirm) is now OQ-31.
 

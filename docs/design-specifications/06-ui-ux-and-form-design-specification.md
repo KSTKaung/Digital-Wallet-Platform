@@ -4,7 +4,7 @@
 | --- | --- |
 | Document | 06 — UI/UX and Form Design Specification |
 | Version | 0.2 |
-| Baseline commit | `d7d904a7f4f7cbd55342cbbb3def445dbd38a152` (`main`); updated for UI-B3 (auth screens, doc 08 §4H.5) and UI-B4 (Profile and KYC, §4H.6), 2026-12-22 |
+| Baseline commit | `d7d904a7f4f7cbd55342cbbb3def445dbd38a152` (`main`); updated for UI-B3 (auth screens, doc 08 §4H.5) UI-B4 (Profile and KYC, §4H.6) and UI-B5 (money forms, §4H.7), 2026-12-23 |
 | Date | 2026-12-22 |
 | Status | Draft (as-built specification) |
 | Previous version | 0.1 at `27dca4b`, archived in [revisions/2026-11-27-27dca4b](revisions/2026-11-27-27dca4b/06-ui-ux-and-form-design-specification.md) |
@@ -315,7 +315,7 @@ Reading the log is itself audited, so the page never refetches on window focus (
 | S10 | Profile | `/profile` | CUSTOMER | RequireRole | Masked contact details; date of birth and country | IMPLEMENTED |
 | S11 | KYC verification | `/kyc` | CUSTOMER | RequireRole | Apply, edit the draft, submit, see status | IMPLEMENTED |
 | S12 | Deposit | `/deposit` | CUSTOMER | RequireRole | Simulated deposit | IMPLEMENTED |
-| S13 | Withdraw | `/withdraw` | CUSTOMER | RequireRole | Simulated withdrawal | IMPLEMENTED |
+| S13 | Withdrawal | `/withdraw` | CUSTOMER | RequireRole | Simulated withdrawal | IMPLEMENTED |
 | S14 | Transfer | `/transfer` | CUSTOMER | RequireRole | Lookup, amount, confirm, result, cancel | IMPLEMENTED |
 | S15 | Transfers | `/transfers` | CUSTOMER | RequireRole | Paged list of transfers | IMPLEMENTED |
 | S16 | Transfer details | `/transfers/:id` | CUSTOMER | RequireRole | One transfer; cancel while held | IMPLEMENTED |
@@ -383,10 +383,11 @@ General text stays on Tailwind's slate scale (`slate-900` primary, `slate-600` s
 | Width | Used by |
 | --- | --- |
 | `max-w-5xl` | Public frame `<main>` and header; `RouteErrorPage`. The shells' `<main>` has no max width, so list pages use the whole content area |
+| `max-w-4xl` | Deposit, Withdrawal, Transfer (UI-B5: main column plus a 20rem wallet card from `lg`) |
 | `max-w-3xl` | Transfer review detail, Investigation detail |
-| `max-w-2xl` | KYC (customer), KYC review detail, Wallet management |
-| `max-w-xl` | Deposit, Withdraw, Transfer, Transfer details |
-| `max-w-md` | Auth pages and Profile (`AuthPage`); centred `Dialog` |
+| `max-w-2xl` | KYC (customer), Profile (UI-B4), KYC review detail, Wallet management |
+| `max-w-xl` | Transfer details |
+| `max-w-md` | Auth pages (`AuthPage`); centred `Dialog` |
 | `max-w-sm` | `EmptyState` text |
 | `max-w-xs` | KYC queue and Investigations status filter |
 | `w-64` / `w-72 max-w-[85vw]` / `w-56` | Sidebar / mobile drawer / profile-menu panel |
@@ -406,7 +407,7 @@ General text stays on Tailwind's slate scale (`slate-900` primary, `slate-600` s
 | `Button`, `ButtonLink`, `buttonClasses` | variants primary, secondary, ghost, danger; sizes `sm`, `md`; `fullWidth`; `busy`, `busyText` | focus-visible ring; disabled and `aria-busy` while busy | `components/Button.tsx` |
 | Primary, secondary and link styles | Legacy class constants, now built from `buttonClasses` | focus-visible ring | `components/SubmitButton.tsx` |
 | `SubmitButton` | `busy`, `busyText`; built on `Button` | disabled and `aria-busy` while busy | `SubmitButton.tsx` |
-| `Field` | label, required marker, hint, control, error with icon | the `*` marker sits beside the `<label>` and is `aria-hidden`, so the accessible name is exactly the label; the control carries `required`. `RequiredLegend` (UI-B3, `components/RequiredLegend.tsx`) shows "Fields marked * are required." and is linked by the form's `aria-describedby`; used on the five auth forms so far, the other forms get it in B4–B8 (WCAG 3.3.2) | `components/Field.tsx`, `fieldIds.ts` |
+| `Field` | label, required marker, hint, control, error with icon | the `*` marker sits beside the `<label>` and is `aria-hidden`, so the accessible name is exactly the label; the control carries `required`. `RequiredLegend` (UI-B3, `components/RequiredLegend.tsx`) shows "Fields marked * are required." and is linked by the form's `aria-describedby`; used on the auth forms (UI-B3), Profile and KYC (UI-B4) and the money forms (UI-B5); the staff forms get it in B8 (WCAG 3.3.2) | `components/Field.tsx`, `fieldIds.ts` |
 | `TextField` | `type` text, email, tel, password or date; `hint`, `error`, `maxLength`, `max`, `readOnly`, `inputMode`; built on `Field` | label, hint and error linked via `aria-describedby`; `aria-invalid` | `components/TextField.tsx` |
 | `PasswordField` | Show/Hide toggle | toggle has `aria-label` and `aria-controls` | `components/PasswordField.tsx` |
 | `SelectField`, `TextAreaField` | native `<select>`; `<textarea>` with `rows` defaulting to 3; built on `Field` | same as TextField | `SelectField.tsx`, `TextAreaField.tsx` |
@@ -445,7 +446,7 @@ General text stays on Tailwind's slate scale (`slate-900` primary, `slate-600` s
 **Not present** (re-verified 2026-12-22):
 - date picker (the native `type="date"` is used: profile date of birth, audit-log From/To), checkbox, shared radio component, tabs, breadcrumbs, tooltip, search-as-you-type, copy-to-clipboard (a `CopyIcon` exists but nothing uses it), theme toggle;
 - spinner (loading is text everywhere except the Audit log skeleton);
-- a "* Required field" legend outside the auth forms (B4–B8; see the Field row);
+- a "* Required field" legend on the staff forms (B8; see the Field row);
 - placeholders.
 
 Now present, and wrongly listed as missing in v0.1: modal `Dialog`/`ConfirmDialog`, toasts (mounted, unused), icons, skeleton, the mobile menu (drawer) and the danger button variant (used only for the ADMIN freeze).
@@ -466,8 +467,8 @@ All pages share the shell from §1.1.
 | S09 Change password | `AuthPage`; text "signs you out everywhere" | — | `POST /auth/change-password` | success: back to /login with a notice |
 | S10 Profile | h1 "Profile" with a Refresh button; "Your details" card, then the "Date of birth and country" card (form with the required legend, or, while the KYC status is `PENDING_REVIEW` or `APPROVED`, the lock text and a "See your KYC status" link) (UI-B4) | Email and Mobile number (masked), Legal name (`firstName lastName`, or "Not set yet…"), Date of birth, Country ("Thailand (TH)") | `GET`/`PUT /customers/me`, `GET /kyc/status` | loading skeleton; "Profile saved."; 409 lock text; Refresh and refetch on focus (the form is re-initialised only if neither field was edited; a failed refresh keeps the data) |
 | S11 KYC | `max-w-2xl`; a four-step progress stepper (1 Personal details, 2 Application, 3 Submit, 4 Review and decision; `components/Stepper.tsx`, mapping in `pages/kyc/kycSteps.tsx`; step 1 from `GET /customers/me`, read alongside the status without delaying it: "Unknown" while that read is pending or if it fails, "Done" after a submit whatever it says; UI-B4), then the "Current status" card (Status, Verification level, Wallet created) plus a body per status: NONE → Apply; DRAFT → draft with Edit/Submit; PENDING_REVIEW → waiting; APPROVED → "Go to your wallet"; REJECTED → reason and "Apply again" | `GET /kyc/status` (`status`, `verificationLevel`, `walletCreated`, `applicationId`); `GET /kyc/applications/{id}` (level, type, masked `documentReference`, names, `createdAt`, `submittedAt`, `decidedAt`, `rejectionReason`) | status, detail, create, update, submit | conflicts: notice and reload |
-| S12/S13 Deposit / Withdraw | `max-w-xl`; "Your wallet" panel (balance plus operation limits); then form → confirm → result | Result: Amount (`amount`), Reference (`reference`), Status (`status`), Ledger chip (`ledgerStatus`). `id` and `walletNumber` are not shown | `GET /wallet`, `GET /wallet/limits`, `POST /wallet/deposits` or `/withdrawals` | not active: amber box instead of the form; unknown outcome: history link |
-| S14 Transfer | `max-w-xl`; steps recipient → details → confirm → result | Recipient (`maskedName`, `maskedWalletNumber`); result `TransferSummary` (Status, Reason, Direction, To, Amount, Reference, Created, Review deadline, Ledger) | lookup, `POST /transfers`, `GET /transfers/{id}`, cancel | held: amber with deadline; blocked: "The transfer was refused." |
+| S12/S13 Deposit / Withdrawal | `max-w-4xl` (UI-B5): a wallet card (balance and operation limits; beside the main column from `lg`), a `Stepper` card (Details, Review, Done) and the step card: form (required legend) → review (`components/MoneyReview.tsx`: amount large in `tabular-nums`, then "From: Simulated bank (demo)" on a deposit or "To: Simulated bank (demo)" on a withdrawal, then the detail rows) → result card. `h1` "Withdrawal" on `/withdraw` (B5-Q5) | Result: Amount (`amount`), Reference (`reference`), Status (`status`), Ledger chip (`ledgerStatus`). `id` and `walletNumber` are not shown | `GET /wallet`, `GET /wallet/limits`, `POST /wallet/deposits` or `/withdrawals` | not active: amber box instead of the form; unknown outcome: history link |
+| S14 Transfer | `max-w-4xl` (UI-B5): wallet card, `Stepper` card (Recipient, Details, Review, Done) and the step card: recipient → details (required legend) → review (`MoneyReview`, no bank line) → result card | Recipient (`maskedName`, `maskedWalletNumber`); result `TransferSummary` (Status, Reason, Direction, To, Amount, Reference, Created, Review deadline, Ledger) | lookup, `POST /transfers`, `GET /transfers/{id}`, cancel | held: amber with deadline; blocked: "The transfer was refused." with a "See your transfers" link (B5-Q3) |
 | S15 Transfers | full width; table and Pager | Created, Direction, Other party (masked), Amount (signed), Status chip with category, Ledger, Details link | `GET /transfers?page&size` | empty: "No transfers yet." |
 | S16 Transfer details | `max-w-xl` | `TransferSummary` and held note | `GET /transfers/{id}`, cancel | 404/400: "We could not find this transfer." |
 | S17 History | full width | Posted (`postedAt`), Type, In or out, Amount (signed), Reference, Ledger | `GET /transactions?page&size` | empty: "No transactions yet." |
@@ -598,11 +599,11 @@ Evidence: the page files named in §3, together with 3a (`WalletDashboard.tsx:29
 | Native validation | Every `<form>` has `noValidate`; `required` is set for assistive technology only | e.g. `pages/auth/RegisterPage.tsx:74` |
 | When checks run | On submit only. There is no validation on blur or while typing. A field error stays until the next submit | Grep for `onBlur` finds no matches |
 | Focus | Moves to the first `[aria-invalid="true"]` field | `components/formHooks.ts:33-43` |
-| Required marker | Every field passed `required` shows a red `*` after the label. The `*` is `aria-hidden`, so the accessible name is exactly the label, and the control carries `required`. Optional fields say "(optional)" in the label. The auth forms (§6.1–6.5) show the `RequiredLegend` "Fields marked * are required.", linked by `aria-describedby` on the `<form>`, and each auth form is labelled by the page heading (`aria-labelledby`); on the reset flow the "Step N of 3" text describes the `h1`. The other forms do not yet have the legend (B4–B8, see §4.2). There are no placeholders anywhere; examples are given in hint text | `components/Field.tsx:29-38`; grep for `placeholder=` finds no matches |
+| Required marker | Every field passed `required` shows a red `*` after the label. The `*` is `aria-hidden`, so the accessible name is exactly the label, and the control carries `required`. Optional fields say "(optional)" in the label. The auth forms (§6.1–6.5) show the `RequiredLegend` "Fields marked * are required.", linked by `aria-describedby` on the `<form>`, and each auth form is labelled by the page heading (`aria-labelledby`); on the reset flow the "Step N of 3" text describes the `h1`. Profile, KYC (UI-B4) and the money forms (UI-B5) have it too; the staff forms get it in B8 (see §4.2). There are no placeholders anywhere; examples are given in hint text | `components/Field.tsx:29-38`; grep for `placeholder=` finds no matches |
 | Field layout | Label (with `*`), then the hint **above** the control, then the control, then the error line with an alert icon. Hint and error are linked by `aria-describedby`; an error sets `aria-invalid` and a red border | `components/Field.tsx:39-53`, `TextField.tsx:64-82` |
 | Request error | `ErrorNotice` (`role="alert"`, receives focus) shows the message plus "Reference: {correlationId}" | `ErrorNotice.tsx:12-32` |
 | Error text | `describeError` uses a fixed text per error code. The server's own text is shown only for `VALIDATION_ERROR`, rewritten as "{Label} {detail}." Network failure: "The service cannot be reached. Check your connection and try again." 429 or 503 adds "Please wait N seconds and try again." | `api/errorMessages.ts:32-75, 145-152, 195-226` |
-| Server error placed on a field | `validationErrorField` reads the `field:` prefix. Profile, the KYC form, the staff forms and (since UI-B3) the auth forms put the error on the field and focus it; the money forms show it only in the top notice. On the auth forms only a `VALIDATION_ERROR` naming one of the form's request fields moves to the field (`pages/auth/serverFieldError.ts`); 401, OTP and reset-token errors, 429 and network errors stay in the top notice | `errorMessages.ts:170-175`; `pages/auth/serverFieldError.ts` |
+| Server error placed on a field | `validationErrorField` reads the `field:` prefix. Profile, the KYC form, the staff forms and (since UI-B3) the auth forms put the error on the field and focus it; the money forms (UI-B5) return to the form step with the field marked for `amount`, the deposit note (`reference`) and the transfer `description`, keeping the Idempotency-Key. On the auth forms only a `VALIDATION_ERROR` naming one of the form's request fields moves to the field (`pages/auth/serverFieldError.ts`); 401, OTP and reset-token errors, 429 and network errors stay in the top notice | `errorMessages.ts:170-175`; `pages/auth/serverFieldError.ts` |
 | Server error shape | The server returns only the **first** field error, as `"field: message"` | `backend/.../GlobalExceptionHandler.java:70-78` |
 | Duplicate submit | `useSubmitGuard` (a ref guard) plus a disabled, `aria-busy` submit button | `formHooks.ts:7-26` |
 | Reset button / unsaved-changes warning | Neither exists. Leaving a page drops its state, including any held Idempotency-Key | Grep finds no matches |
@@ -771,7 +772,7 @@ The same component is used on the reset-password code step.
 
 **Steps:**
 1. **Form.** [Review] runs the client check only. [Cancel] goes back to /.
-2. **Confirm.** "Confirm your deposit / withdrawal" takes focus and shows the amount, the note and a simulated-money note. Buttons: [Confirm …] ("Depositing…" / "Withdrawing…" / "Wait N s") and [Edit]. Confirm is disabled while busy, during a countdown, or after `WALLET_FROZEN`.
+2. **Confirm (review).** "Confirm your deposit / withdrawal" takes focus and shows the amount (large, `tabular-nums`), the row "From" (deposit) or "To" (withdrawal) with "Simulated bank (demo)" (U6, B5-Q7) and a simulated-money note. Escape goes back to the form like [Edit], except while confirming (B5-Q1). Buttons: [Confirm …] ("Depositing…" / "Withdrawing…" / "Wait N s") and [Edit]. Confirm is disabled while busy, during a countdown, or after `WALLET_FROZEN`.
 3. **Result.** Green "Deposit completed" / "Withdrawal completed" with Amount, Reference, Status ("Completed") and a Ledger chip. Buttons: [Back to your wallet] and [Make another …].
 
 **Error mapping:**
@@ -783,13 +784,13 @@ The same component is used on the reset-password code step.
 | `SINGLE_LIMIT_EXCEEDED` | "The amount is above the limit for a single transaction. Use a smaller amount." |
 | `DAILY_LIMIT_EXCEEDED` | "Daily limit exceeded. Wait until tomorrow or upgrade your level." |
 | `INSUFFICIENT_BALANCE` | "Insufficient balance. Deposit or reduce the amount." |
-| `WALLET_FROZEN` | "Wallet frozen. Contact support." plus the hint, and the wallet is reloaded |
+| `WALLET_FROZEN` | "Wallet frozen. Contact support." plus the hint, and the wallet is reloaded; when it comes back frozen, the steps are replaced by the frozen notice with "Back to your wallet" (UI-B5, B5-Q4) |
 | `KYC_REQUIRED` | `KycRequiredNotice` |
 | `IDEMPOTENCY_KEY_REUSED` | "This confirmation no longer matches your request. Check the details and confirm again." |
 | 429 / 503 | wait text plus a countdown |
 | 5xx / network | unknown-outcome notice |
 
-All of these are shown in the confirm panel. A server error about the note is **not** marked on the field.
+All of these are shown in the confirm panel, except a `VALIDATION_ERROR` naming `amount` or the note (`reference`, deposit only), which returns to the form with that field marked and focused; the Idempotency-Key is kept (UI-B5, B5-Q2).
 
 ### 6.9 Transfer (`/transfer`): recipient lookup, details, confirm, result
 
@@ -1160,7 +1161,7 @@ Form submits are covered in §6. This section covers the other interactive eleme
 | Edit | click | not busy | Back to the form; values are kept | — | The form heading takes focus |
 | Change recipient | click | details or confirm step | Back to the recipient step; the number is kept | — | — |
 | Make another … | click | result step | Back to the first step (form, or recipient for a transfer). The inputs were already cleared on success; the step heading takes focus | — | — |
-| Transfer confirm after `409 WALLET_FROZEN` | — | — | The wallet is reloaded. When it comes back `FROZEN`, the whole step area (including the confirm panel and its alert) is replaced by the frozen explanation and "Back to your wallet". On deposit/withdraw the confirm panel stays with Confirm disabled, and "Edit" shows the explanation | `GET /wallet` | INFERRED from `TransferPage.tsx:140-141, 506-508`; `MoneyMovementPage.tsx:216-228`; tests `MoneyMovementPage.test.tsx:466-488` |
+| Money confirm after `409 WALLET_FROZEN` (all three pages since UI-B5, B5-Q4) | — | — | The wallet is reloaded. When it comes back `FROZEN`, the whole step area (including the confirm panel and its alert) and the stepper are replaced by the frozen notice (`pages/wallet/WalletNotActive.tsx`) and "Back to your wallet". If it comes back still active, the alert stays and Confirm is disabled | `GET /wallet` | `TransferPage.tsx`, `MoneyMovementPage.tsx`; tests in both page test files |
 | Open your transaction history / Open your transfers | click | after an unknown outcome | navigation | — | — |
 
 ```mermaid
