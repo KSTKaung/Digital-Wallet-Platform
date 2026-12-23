@@ -16,7 +16,7 @@ export function WalletNotActive({ status }: { status: string | undefined }) {
     <Notice tone="warning">
       <p>{explanation}</p>
       <p>
-        <Link to="/" className={LINK_CLASSES}>
+        <Link to="/wallet" className={LINK_CLASSES}>
           Back to your wallet
         </Link>
       </p>

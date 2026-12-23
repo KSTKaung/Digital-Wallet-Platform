@@ -7,17 +7,9 @@ import { useFocusOn } from '../../components/formHooks';
 import { Pager } from '../../components/Pager';
 import { RefreshFailed } from '../../components/RefreshFailed';
 import { SECONDARY_BUTTON_CLASSES } from '../../components/SubmitButton';
-import { formatMoney } from '../../format/money';
 import { LedgerStatusChip } from '../wallet/WalletChips';
 import { SIMULATED_MONEY_NOTE } from '../wallet/walletText';
-
-/** The documented item types (doc 02 §2.4 "MVP history"): a label and the side of the entry. */
-const TYPES: Readonly<Record<string, { label: string; flow: 'in' | 'out' }>> = {
-  DEPOSIT: { label: 'Deposit', flow: 'in' },
-  WITHDRAWAL: { label: 'Withdrawal', flow: 'out' },
-  TRANSFER_IN: { label: 'Transfer received', flow: 'in' },
-  TRANSFER_OUT: { label: 'Transfer sent', flow: 'out' },
-};
+import { signedAmount, transactionFlow, transactionTypeLabel } from './transactionText';
 
 /**
  * The caller's completed movements from the ledger, newest first (doc 02 §2.4 "MVP history";
@@ -119,18 +111,8 @@ function TransactionList({
   );
 }
 
-/** "+150.00 THB" for money in, "−150.00 THB" for money out; unknown types without a sign. */
-function signedAmount(item: Transaction): string {
-  const money = formatMoney(item.amount, item.currency);
-  const flow = item.type ? TYPES[item.type]?.flow : undefined;
-  if (flow === 'in') {
-    return `+${money}`;
-  }
-  return flow === 'out' ? `−${money}` : money;
-}
-
 function flowLabel(item: Transaction): string {
-  const flow = item.type ? TYPES[item.type]?.flow : undefined;
+  const flow = transactionFlow(item);
   if (flow === 'in') {
     return 'Money in';
   }
@@ -193,9 +175,7 @@ function TransactionTable({
               <td className="py-2 pr-4">
                 <BangkokTime value={item.postedAt} />
               </td>
-              <td className="py-2 pr-4">
-                {(item.type && TYPES[item.type]?.label) ?? item.type ?? 'Unknown'}
-              </td>
+              <td className="py-2 pr-4">{transactionTypeLabel(item)}</td>
               <td className="py-2 pr-4">{flowLabel(item)}</td>
               <td className="py-2 pr-4 whitespace-nowrap">{signedAmount(item)}</td>
               <td className="py-2 pr-4 break-all">{item.reference ?? '—'}</td>

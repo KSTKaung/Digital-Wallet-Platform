@@ -18,10 +18,13 @@ export type OverviewLoad =
 
 /**
  * The wallet, then its limits. Limits are asked for only once a wallet exists, and a failure to
- * load them does not hide the wallet.
+ * load them does not hide the wallet. Without `withLimits` (the Overview) they are not asked for.
  */
-async function fetchOverview(signal: AbortSignal): Promise<WalletOverview> {
+async function fetchOverview(signal: AbortSignal, withLimits: boolean): Promise<WalletOverview> {
   const wallet = await getWallet(signal);
+  if (!withLimits) {
+    return { wallet, limits: null, limitsError: null };
+  }
   try {
     return { wallet, limits: await getLimits(signal), limitsError: null };
   } catch (error) {
@@ -38,7 +41,7 @@ async function fetchOverview(signal: AbortSignal): Promise<WalletOverview> {
  * reports the error in `refreshError`; `404 WALLET_NOT_FOUND` / `403 KYC_REQUIRED` become
  * `kycRequired`.
  */
-export function useWalletOverview() {
+export function useWalletOverview({ withLimits = true }: { withLimits?: boolean } = {}) {
   const [load, setLoad] = useState<OverviewLoad>({ kind: 'loading' });
   const [version, setVersion] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
@@ -46,7 +49,7 @@ export function useWalletOverview() {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchOverview(controller.signal)
+    fetchOverview(controller.signal, withLimits)
       .then((overview) => {
         if (controller.signal.aborted) {
           return;
@@ -70,7 +73,7 @@ export function useWalletOverview() {
         setLoad((prev) => (prev.kind === 'loaded' ? prev : { kind: 'error', error: described }));
       });
     return () => controller.abort();
-  }, [version]);
+  }, [version, withLimits]);
 
   const reload = useCallback(() => {
     setRefreshing(true);

@@ -37,7 +37,7 @@ describe('LoginPage', () => {
     expect(screen.getByLabelText('Password')).toHaveAttribute('autocomplete', 'current-password');
     await signIn(user);
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/');
     expect(JSON.parse(http.callsTo('POST', '/api/v1/auth/login')[0]!.body!)).toEqual({
       email: 'a@example.com',
@@ -69,7 +69,9 @@ describe('LoginPage', () => {
 
       await signIn(user);
 
-      expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeInTheDocument();
+      expect(
+        await screen.findByRole('heading', { level: 1, name: 'Overview' }),
+      ).toBeInTheDocument();
       expect(router.state.location.pathname).toBe('/');
     },
   );
@@ -120,7 +122,7 @@ describe('LoginPage', () => {
 
     await signIn(user);
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/');
   });
 

@@ -28,6 +28,7 @@ import { TransferDetailPage } from '../pages/transfer/TransferDetailPage';
 import { TransferPage } from '../pages/transfer/TransferPage';
 import { TransfersPage } from '../pages/transfer/TransfersPage';
 import { MoneyMovementPage } from '../pages/wallet/MoneyMovementPage';
+import { MyWalletPage } from '../pages/wallet/MyWalletPage';
 import { RootLayout } from './RootLayout';
 import { titleHandle } from './routeHandle';
 
@@ -77,6 +78,7 @@ export const routes: RouteObject[] = [
         children: [
           { path: 'profile', element: <ProfilePage />, handle: titleHandle('Profile') },
           { path: 'kyc', element: <KycPage />, handle: titleHandle('KYC verification') },
+          { path: 'wallet', element: <MyWalletPage />, handle: titleHandle('My Wallet') },
           {
             path: 'deposit',
             element: <MoneyMovementPage key="deposit" kind="deposit" />,

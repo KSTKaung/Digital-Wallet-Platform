@@ -14,6 +14,7 @@ import {
   ShieldIcon,
   TransferIcon,
   UserIcon,
+  WalletIcon,
   type IconProps,
 } from '../components/icons';
 import { staffItemsFor } from '../pages/admin/staffNav';
@@ -36,6 +37,7 @@ export const CUSTOMER_SECTIONS: readonly NavSection[] = [
   {
     items: [
       { to: '/', label: 'Overview', icon: HomeIcon, end: true },
+      { to: '/wallet', label: 'My Wallet', icon: WalletIcon },
       { to: '/deposit', label: 'Deposit', icon: ArrowDownIcon },
       { to: '/withdraw', label: 'Withdrawal', icon: ArrowUpIcon },
       { to: '/transfer', label: 'Transfer', icon: TransferIcon, end: true },

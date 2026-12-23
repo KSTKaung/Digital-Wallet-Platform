@@ -207,7 +207,10 @@ describe('Transfer page: recipient lookup', () => {
 
     expect(await screen.findByText(FROZEN_EXPLANATION)).toBeInTheDocument();
     expect(screen.queryByLabelText("Recipient's wallet number")).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Back to your wallet' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'Back to your wallet' })).toHaveAttribute(
+      'href',
+      '/wallet',
+    );
     expect(http.callsTo('GET', LOOKUP_PATH)).toHaveLength(0);
   });
 
@@ -995,6 +998,9 @@ describe('Transfer page: UI-B5 RISK_BLOCKED link (B5-Q3) and frozen wallet (B5-Q
     expect(await screen.findByText(FROZEN_EXPLANATION)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Confirm transfer' })).not.toBeInTheDocument();
     expect(screen.queryByRole('list', { name: 'Transfer steps' })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Back to your wallet' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'Back to your wallet' })).toHaveAttribute(
+      'href',
+      '/wallet',
+    );
   });
 });

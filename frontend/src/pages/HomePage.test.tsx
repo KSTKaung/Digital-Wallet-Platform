@@ -11,7 +11,7 @@ const ADMIN = makeJwt({ sub: 'staff-1', roles: ['ADMIN'], sid: 's2' });
 const health = () => jsonResponse(200, { status: 'UP' });
 
 function walletRegion() {
-  return within(screen.getByRole('region', { name: 'Wallet' }));
+  return within(screen.getByRole('region', { name: 'Balance' }));
 }
 
 describe('HomePage', () => {
@@ -40,7 +40,7 @@ describe('HomePage', () => {
     expect(await screen.findByRole('heading', { name: 'Apply' })).toBeInTheDocument();
   });
 
-  it('shows the wallet dashboard once the wallet exists', async () => {
+  it('shows the Overview once the wallet exists', async () => {
     setSession(CUSTOMER, 900);
     stubFetch({
       'GET /actuator/health': health,
@@ -51,11 +51,16 @@ describe('HomePage', () => {
           availableBalance: 1500.5,
           currency: 'THB',
         }),
-      'GET /api/v1/wallet/limits': () => jsonResponse(200, { currency: 'THB' }),
+      'GET /api/v1/transactions': () =>
+        jsonResponse(200, {
+          items: [],
+          page: { page: 0, size: 100, totalElements: 0, totalPages: 0 },
+        }),
     });
     renderRoute('/');
 
-    expect(await walletRegion().findByText('12345678903')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument();
+    expect(await walletRegion().findByText('1,500.50 THB')).toBeInTheDocument();
     expect(walletRegion().getByText('Active')).toBeInTheDocument();
     expect(walletRegion().getByText('1,500.50 THB')).toBeInTheDocument();
     expect(walletRegion().getByText(/Simulated money/)).toBeInTheDocument();
@@ -81,7 +86,8 @@ describe('HomePage', () => {
     renderRoute('/');
 
     expect(await screen.findByText('Gateway is up')).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Wallet' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Home' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Balance' })).not.toBeInTheDocument();
     expect(http.callsTo('GET', '/api/v1/wallet')).toHaveLength(0);
   });
 });
