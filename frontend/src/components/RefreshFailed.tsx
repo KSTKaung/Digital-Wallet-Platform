@@ -12,7 +12,7 @@ export function RefreshFailed({
 }) {
   const described = describeError(error, overrides);
   return (
-    <p className="text-sm font-medium text-red-700 dark:text-red-400">
+    <p className="text-sm font-medium text-danger-700">
       The {what} could not be refreshed. {described.message}
       {described.correlationId && ` Reference: ${described.correlationId}`}
     </p>

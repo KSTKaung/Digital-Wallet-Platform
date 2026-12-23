@@ -19,6 +19,7 @@ export function ConfirmDialog({
   busy = false,
   busyText,
   error,
+  errorChildren,
   onConfirm,
   onCancel,
 }: {
@@ -31,6 +32,8 @@ export function ConfirmDialog({
   busy?: boolean;
   busyText?: string;
   error?: DescribedError | null;
+  /** Shown inside the error notice (for example a link to fix the cause). */
+  errorChildren?: ReactNode;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -52,7 +55,7 @@ export function ConfirmDialog({
         </>
       }
     >
-      {error && <ErrorNotice error={error} />}
+      {error && <ErrorNotice error={error}>{errorChildren}</ErrorNotice>}
     </Dialog>
   );
 }

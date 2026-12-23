@@ -76,7 +76,7 @@ export const routes: RouteObject[] = [
         element: <RequireRole roles={CUSTOMER_ROLES} />,
         children: [
           { path: 'profile', element: <ProfilePage />, handle: titleHandle('Profile') },
-          { path: 'kyc', element: <KycPage />, handle: titleHandle('Verification') },
+          { path: 'kyc', element: <KycPage />, handle: titleHandle('KYC verification') },
           {
             path: 'deposit',
             element: <MoneyMovementPage key="deposit" kind="deposit" />,

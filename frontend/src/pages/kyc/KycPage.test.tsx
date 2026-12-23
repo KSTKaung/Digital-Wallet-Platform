@@ -1,4 +1,4 @@
-import { act, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { setSession } from '../../auth/tokenStore';
@@ -20,6 +20,7 @@ import {
   NOT_CHANGEABLE_MESSAGE,
   SUBMITTED_MESSAGE,
 } from './KycPage';
+import { kycSteps } from './kycSteps';
 
 const CUSTOMER = makeJwt({ sub: 'cust-1', roles: ['CUSTOMER'], sid: 's1' });
 const STAFF = makeJwt({ sub: 'staff-1', roles: ['COMPLIANCE_OFFICER'], sid: 's2' });
@@ -376,8 +377,9 @@ describe('KycPage create, edit and submit', () => {
 
     // Confirm, step back, confirm again and submit with a double click.
     await user.click(screen.getByRole('button', { name: 'Submit for review' }));
-    expect(screen.getByRole('heading', { name: 'Submit your application?' })).toHaveFocus();
-    expect(screen.getByText(/cannot be changed/)).toBeInTheDocument();
+    const dialog = screen.getByRole('dialog', { name: 'Submit your application?' });
+    expect(within(dialog).getByRole('button', { name: 'Not yet' })).toHaveFocus();
+    expect(within(dialog).getByText(/cannot be changed/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Not yet' }));
     expect(screen.getByRole('button', { name: 'Submit for review' })).toHaveFocus();
     expect(http.callsTo('POST', '/api/v1/kyc/applications/app-1/submit')).toHaveLength(0);
@@ -701,5 +703,537 @@ describe('KycPage freshness (no polling)', () => {
       'Reference: srv-1',
     );
     expect(screen.getByRole('heading', { name: 'Waiting for review' })).toBeInTheDocument();
+  });
+});
+
+const ME = '/api/v1/customers/me';
+const PROFILE_FULL = { email: 'a***@example.com', dateOfBirth: '1990-05-01', countryCode: 'TH' };
+const PROFILE_PARTIAL = { email: 'a***@example.com', dateOfBirth: null, countryCode: 'TH' };
+const asProfile = (body: Record<string, unknown>) => ({
+  [`GET ${ME}`]: () => jsonResponse(200, body),
+});
+
+/** "Label|State" of each step of the stepper. */
+function stepTexts(): string[] {
+  const list = screen.getByRole('list', { name: 'KYC progress' });
+  return within(list)
+    .getAllByRole('listitem')
+    .map((item) => (item.querySelector('div')?.textContent ?? '').replace('State: ', '|'));
+}
+
+function currentStep(): string[] {
+  const list = screen.getByRole('list', { name: 'KYC progress' });
+  return within(list)
+    .getAllByRole('listitem')
+    .filter((item) => item.getAttribute('aria-current') === 'step')
+    .map((item) => item.querySelector('div')?.textContent ?? '');
+}
+
+const NS = 'Not started';
+const status_ = (s: string) => status(s);
+
+describe('KycPage stepper (step 1 from the profile, steps 2-4 from the status)', () => {
+  const CASES: [string, 'full' | 'partial' | 'unreadable', string[], string | null][] = [
+    [
+      'NONE',
+      'full',
+      ['Personal details|Done', `Application|Current`, `Submit|${NS}`, `Review and decision|${NS}`],
+      'Application',
+    ],
+    [
+      'NONE',
+      'partial',
+      [
+        'Personal details|Current',
+        `Application|${NS}`,
+        `Submit|${NS}`,
+        `Review and decision|${NS}`,
+      ],
+      'Personal details',
+    ],
+    [
+      'NONE',
+      'unreadable',
+      [
+        'Personal details|Unknown',
+        'Application|Current',
+        `Submit|${NS}`,
+        `Review and decision|${NS}`,
+      ],
+      'Application',
+    ],
+    [
+      'DRAFT',
+      'full',
+      ['Personal details|Done', 'Application|Done', 'Submit|Current', `Review and decision|${NS}`],
+      'Submit',
+    ],
+    [
+      'DRAFT',
+      'partial',
+      ['Personal details|Current', 'Application|Done', `Submit|${NS}`, `Review and decision|${NS}`],
+      'Personal details',
+    ],
+    [
+      'DRAFT',
+      'unreadable',
+      [
+        'Personal details|Unknown',
+        'Application|Done',
+        'Submit|Current',
+        `Review and decision|${NS}`,
+      ],
+      'Submit',
+    ],
+    [
+      'PENDING_REVIEW',
+      'full',
+      [
+        'Personal details|Done',
+        'Application|Done',
+        'Submit|Done',
+        'Review and decision|Under review',
+      ],
+      'Review and decision',
+    ],
+    [
+      'PENDING_REVIEW',
+      'partial',
+      [
+        'Personal details|Done',
+        'Application|Done',
+        'Submit|Done',
+        'Review and decision|Under review',
+      ],
+      'Review and decision',
+    ],
+    [
+      'PENDING_REVIEW',
+      'unreadable',
+      [
+        'Personal details|Done',
+        'Application|Done',
+        'Submit|Done',
+        'Review and decision|Under review',
+      ],
+      'Review and decision',
+    ],
+    [
+      'APPROVED',
+      'full',
+      ['Personal details|Done', 'Application|Done', 'Submit|Done', 'Review and decision|Approved'],
+      null,
+    ],
+    [
+      'APPROVED',
+      'unreadable',
+      ['Personal details|Done', 'Application|Done', 'Submit|Done', 'Review and decision|Approved'],
+      null,
+    ],
+    [
+      'REJECTED',
+      'full',
+      [
+        'Personal details|Done',
+        'Application|Current',
+        `Submit|${NS}`,
+        'Review and decision|Not approved',
+      ],
+      'Application',
+    ],
+    [
+      'REJECTED',
+      'partial',
+      [
+        'Personal details|Current',
+        `Application|${NS}`,
+        `Submit|${NS}`,
+        'Review and decision|Not approved',
+      ],
+      'Personal details',
+    ],
+    [
+      'REJECTED',
+      'unreadable',
+      [
+        'Personal details|Unknown',
+        'Application|Current',
+        `Submit|${NS}`,
+        'Review and decision|Not approved',
+      ],
+      'Application',
+    ],
+  ];
+
+  it.each(CASES)(
+    '%s with the profile %s: %j, current %s',
+    async (status, profile, texts, current) => {
+      setSession(CUSTOMER, 900);
+      const overrides =
+        profile === 'full'
+          ? asProfile(PROFILE_FULL)
+          : profile === 'partial'
+            ? asProfile(PROFILE_PARTIAL)
+            : { [`GET ${ME}`]: () => errorResponse(500, 'SYSTEM_ERROR') };
+      stubKyc(status_(status), overrides);
+      renderRoute('/kyc');
+
+      await screen.findByRole('region', { name: 'Current status' });
+      // Step 1 is filled in when the profile read settles, which may be after the status panel.
+      await waitFor(() => expect(stepTexts()).toEqual(texts));
+      expect(currentStep().map((t) => t.split('State:')[0])).toEqual(current ? [current] : []);
+    },
+  );
+
+  it('links step 1 to /profile only while it is not done', async () => {
+    setSession(CUSTOMER, 900);
+    stubKyc(status('NONE'), asProfile(PROFILE_PARTIAL));
+    renderRoute('/kyc');
+
+    const list = within(await screen.findByRole('list', { name: 'KYC progress' }));
+    expect(list.getByRole('link', { name: 'Personal details' })).toHaveAttribute(
+      'href',
+      '/profile',
+    );
+  });
+
+  it('has no link on step 1 when it is done, and no progressbar', async () => {
+    setSession(CUSTOMER, 900);
+    stubKyc(status('NONE'), asProfile(PROFILE_FULL));
+    renderRoute('/kyc');
+
+    const list = within(await screen.findByRole('list', { name: 'KYC progress' }));
+    await waitFor(() => expect(stepTexts()[0]).toBe('Personal details|Done'));
+    expect(list.queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+  });
+
+  it('an unknown KYC status shows no stepper', async () => {
+    setSession(CUSTOMER, 900);
+    stubKyc(status('ON_HOLD'), asProfile(PROFILE_FULL));
+    renderRoute('/kyc');
+
+    await screen.findByText('Your application status is ON_HOLD.');
+    expect(screen.queryByRole('list', { name: 'KYC progress' })).not.toBeInTheDocument();
+  });
+
+  it('shows step 1 as Unknown, and no error, when the profile cannot be read', async () => {
+    setSession(CUSTOMER, 900);
+    stubKyc(status('NONE'), { [`GET ${ME}`]: () => errorResponse(503, 'SERVICE_DEGRADED') });
+    renderRoute('/kyc');
+
+    expect(await screen.findByRole('heading', { name: 'Apply' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(stepTexts()[0]).toBe('Personal details|Unknown');
+  });
+
+  it('never waits for the profile: a read that does not answer blocks neither the page nor Refresh', async () => {
+    setSession(CUSTOMER, 900);
+    const user = userEvent.setup();
+    const never = deferred<Response>();
+    const { http } = stubKyc(status('PENDING_REVIEW'), { [`GET ${ME}`]: () => never.promise });
+    renderRoute('/kyc');
+
+    expect(await screen.findByRole('heading', { name: 'Waiting for review' })).toBeInTheDocument();
+    expect(statusPanel().getByText('Verification under review')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Refresh status' })).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: 'Refresh status' }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Refresh status' })).toBeEnabled(),
+    );
+    expect(http.callsTo('GET', '/api/v1/kyc/status')).toHaveLength(2);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    // Step 1 is Done after a submit whatever the profile read says.
+    expect(stepTexts()[0]).toBe('Personal details|Done');
+    never.resolve(jsonResponse(200, PROFILE_PARTIAL));
+  });
+
+  it('step 1 is Unknown while the profile read is pending, then follows it', async () => {
+    setSession(CUSTOMER, 900);
+    const late = deferred<Response>();
+    stubKyc(status('NONE'), { [`GET ${ME}`]: () => late.promise });
+    renderRoute('/kyc');
+
+    expect(await screen.findByRole('heading', { name: 'Apply' })).toBeInTheDocument();
+    expect(stepTexts()[0]).toBe('Personal details|Unknown');
+    late.resolve(jsonResponse(200, PROFILE_FULL));
+    await waitFor(() => expect(stepTexts()[0]).toBe('Personal details|Done'));
+  });
+
+  it('reads the profile again with the Refresh button and on focus', async () => {
+    setSession(CUSTOMER, 900);
+    const user = userEvent.setup();
+    const { http } = stubKyc(status('NONE'), {
+      [`GET ${ME}`]: [
+        () => jsonResponse(200, PROFILE_PARTIAL),
+        () => jsonResponse(200, PROFILE_FULL),
+      ],
+    });
+    renderRoute('/kyc');
+
+    await screen.findByRole('heading', { name: 'Apply' });
+    await waitFor(() => expect(stepTexts()[0]).toBe('Personal details|Current'));
+    await user.click(screen.getByRole('button', { name: 'Refresh status' }));
+
+    await waitFor(() => expect(stepTexts()[0]).toBe('Personal details|Done'));
+    expect(http.callsTo('GET', ME)).toHaveLength(2);
+    expect(http.callsTo('GET', '/api/v1/kyc/status')).toHaveLength(2);
+
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    await waitFor(() => expect(http.callsTo('GET', ME)).toHaveLength(3));
+    expect(http.callsTo('GET', '/api/v1/kyc/status')).toHaveLength(3);
+  });
+
+  it('moves on when a draft is saved: the application is done and submit is current', async () => {
+    setSession(CUSTOMER, 900);
+    const user = userEvent.setup();
+    stubKyc(status('NONE'), {
+      ...asProfile(PROFILE_FULL),
+      'POST /api/v1/kyc/applications': () => jsonResponse(201, DRAFT),
+    });
+    renderRoute('/kyc');
+
+    await screen.findByRole('heading', { name: 'Apply' });
+    await fillForm(user);
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+
+    await screen.findByText(DRAFT_SAVED_MESSAGE);
+    expect(stepTexts()).toEqual([
+      'Personal details|Done',
+      'Application|Done',
+      'Submit|Current',
+      `Review and decision|${NS}`,
+    ]);
+  });
+});
+
+describe('kycSteps', () => {
+  it('has no steps for a status it does not know, or none', () => {
+    expect(kycSteps('ON_HOLD', true)).toBeNull();
+    expect(kycSteps(undefined, true)).toBeNull();
+  });
+
+  it('keeps one current step at most, and the 4 steps in order', () => {
+    for (const status of ['NONE', 'DRAFT', 'PENDING_REVIEW', 'APPROVED', 'REJECTED']) {
+      for (const profile of [true, false, null]) {
+        const steps = kycSteps(status, profile)!;
+        expect(steps.map((step) => step.key)).toEqual([
+          'details',
+          'application',
+          'submit',
+          'review',
+        ]);
+        expect(steps.filter((step) => step.status === 'current').length).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+});
+
+describe('KycPage submit confirmation dialog (B4-Q3)', () => {
+  function closeWithEscape() {
+    fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true }));
+  }
+
+  it('opens a dialog with the same title and text, and Not yet returns focus', async () => {
+    setSession(CUSTOMER, 900);
+    const user = userEvent.setup();
+    const { http } = stubKyc(status('DRAFT'));
+    renderRoute('/kyc');
+
+    await user.click(await screen.findByRole('button', { name: 'Submit for review' }));
+    const dialog = screen.getByRole('dialog', { name: 'Submit your application?' });
+    expect(dialog).toHaveAccessibleDescription(
+      'After you submit, the application cannot be changed, and your date of birth and country are locked until a decision is made. Both must already be saved in your profile.',
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Not yet' }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Submit for review' })).toHaveFocus();
+    expect(http.callsTo('POST', `${DETAIL_PATH}/submit`)).toHaveLength(0);
+  });
+
+  it('Escape closes it and returns focus to Submit for review', async () => {
+    setSession(CUSTOMER, 900);
+    const user = userEvent.setup();
+    const { http } = stubKyc(status('DRAFT'));
+    renderRoute('/kyc');
+
+    await user.click(await screen.findByRole('button', { name: 'Submit for review' }));
+    closeWithEscape();
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Submit for review' })).toHaveFocus();
+    expect(http.callsTo('POST', `${DETAIL_PATH}/submit`)).toHaveLength(0);
+  });
+
+  it('is busy while submitting: both buttons disabled and Escape does not close it', async () => {
+    setSession(CUSTOMER, 900);
+    const user = userEvent.setup();
+    const pending = deferred<Response>();
+    stubKyc(status('DRAFT'), { [`POST ${DETAIL_PATH}/submit`]: () => pending.promise });
+    renderRoute('/kyc');
+
+    await user.click(await screen.findByRole('button', { name: 'Submit for review' }));
+    await user.click(screen.getByRole('button', { name: 'Yes, submit' }));
+
+    const busy = screen.getByRole('button', { name: 'Submitting…' });
+    expect(busy).toBeDisabled();
+    expect(busy).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('button', { name: 'Not yet' })).toBeDisabled();
+    closeWithEscape();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    pending.resolve(jsonResponse(200, PENDING));
+    expect(await screen.findByRole('heading', { name: 'Waiting for review' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('shows the profile error and its link inside the open dialog, and can be retried', async () => {
+    setSession(CUSTOMER, 900);
+    const user = userEvent.setup();
+    stubKyc(status('DRAFT'), {
+      [`POST ${DETAIL_PATH}/submit`]: () =>
+        errorResponse(
+          400,
+          'VALIDATION_ERROR',
+          'countryCode: must be set in the profile before submitting',
+        ),
+    });
+    renderRoute('/kyc');
+
+    await user.click(await screen.findByRole('button', { name: 'Submit for review' }));
+    await user.click(screen.getByRole('button', { name: 'Yes, submit' }));
+
+    const dialog = within(screen.getByRole('dialog'));
+    const alert = await dialog.findByRole('alert');
+    expect(alert).toHaveTextContent('Country must be set in the profile before submitting.');
+    expect(within(alert).getByRole('link', { name: 'Update your profile' })).toHaveAttribute(
+      'href',
+      '/profile',
+    );
+    expect(dialog.getByRole('button', { name: 'Yes, submit' })).toBeEnabled();
+
+    // The error is dropped when the dialog is closed and opened again.
+    await user.click(dialog.getByRole('button', { name: 'Not yet' }));
+    await user.click(screen.getByRole('button', { name: 'Submit for review' }));
+    expect(within(screen.getByRole('dialog')).queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('a refused submit closes the dialog, explains it on the page and reloads', async () => {
+    setSession(CUSTOMER, 900);
+    const user = userEvent.setup();
+    const { state } = stubKyc(status('DRAFT'), {
+      [`POST ${DETAIL_PATH}/submit`]: () => {
+        state.status = status('PENDING_REVIEW');
+        state.application = PENDING;
+        return errorResponse(409, 'INVALID_KYC_STATE', 'KYC application is PENDING_REVIEW');
+      },
+    });
+    renderRoute('/kyc');
+
+    await user.click(await screen.findByRole('button', { name: 'Submit for review' }));
+    await user.click(screen.getByRole('button', { name: 'Yes, submit' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(NOT_CHANGEABLE_MESSAGE);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() => expect(alert).toHaveFocus());
+    expect(await screen.findByRole('heading', { name: 'Waiting for review' })).toBeInTheDocument();
+    expect(alert).toHaveFocus();
+  });
+});
+
+describe('KycPage legends, hint, title and chip', () => {
+  it('names each form by its panel heading and describes it with the required legend', async () => {
+    setSession(CUSTOMER, 900);
+    stubKyc(status('NONE'));
+    renderRoute('/kyc');
+
+    const form = await screen.findByRole('form', { name: 'Apply' });
+    expect(form).toHaveAccessibleDescription('Fields marked * are required.');
+  });
+
+  it('the apply-again form and the draft edit form have the legend too', async () => {
+    setSession(CUSTOMER, 900);
+    const user = userEvent.setup();
+    stubKyc(status('REJECTED'));
+    renderRoute('/kyc');
+
+    expect(await screen.findByRole('form', { name: 'Apply again' })).toHaveAccessibleDescription(
+      'Fields marked * are required.',
+    );
+    await user.click(screen.getByRole('link', { name: 'profile' }));
+  });
+
+  it('the draft edit form is named by the draft heading and has the legend', async () => {
+    setSession(CUSTOMER, 900);
+    const user = userEvent.setup();
+    stubKyc(status('DRAFT'));
+    renderRoute('/kyc');
+
+    await user.click(await screen.findByRole('button', { name: 'Edit draft' }));
+    expect(
+      screen.getByRole('form', { name: 'Your draft application' }),
+    ).toHaveAccessibleDescription('Fields marked * are required.');
+  });
+
+  it('explains what the Full level gives, without amounts, and keeps the older sentence', async () => {
+    setSession(CUSTOMER, 900);
+    stubKyc(status('NONE'));
+    renderRoute('/kyc');
+
+    const select = await screen.findByLabelText('Verification level');
+    expect(select).toHaveAccessibleDescription(/The level sets your wallet limits\./);
+    expect(select).toHaveAccessibleDescription(
+      /Full gives the "Verified" wallet tier, with higher transfer limits\./,
+    );
+    expect(select.getAttribute('aria-describedby')).toBeTruthy();
+    expect(select).not.toHaveAccessibleDescription(/\d/);
+  });
+
+  it('sets the page title to "KYC verification"', async () => {
+    setSession(CUSTOMER, 900);
+    stubKyc(status('NONE'));
+    renderRoute('/kyc');
+
+    await screen.findByRole('heading', { level: 1, name: 'KYC verification' });
+    await waitFor(() => expect(document.title).toBe('KYC verification · Digital Wallet'));
+    expect(
+      within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', {
+        name: 'Verification',
+      }),
+    ).toHaveAttribute('href', '/kyc');
+  });
+
+  it('shows the status as a chip and a failed refresh in the danger colour', async () => {
+    setSession(CUSTOMER, 900);
+    const user = userEvent.setup();
+    stubKyc(status('PENDING_REVIEW'), {
+      'GET /api/v1/kyc/status': [
+        () => jsonResponse(200, status('PENDING_REVIEW')),
+        () => errorResponse(500, 'SYSTEM_ERROR'),
+      ],
+    });
+    renderRoute('/kyc');
+
+    await screen.findByRole('heading', { name: 'Waiting for review' });
+    expect(statusPanel().getByText('Verification under review').className).toMatch(/rounded-full/);
+    await user.click(screen.getByRole('button', { name: 'Refresh status' }));
+    expect((await screen.findByText(/The status could not be refreshed/)).className).toContain(
+      'text-danger-700',
+    );
+  });
+
+  it('has no dark: classes on the page, including one that shows times', async () => {
+    setSession(CUSTOMER, 900);
+    stubKyc(status('REJECTED'), asProfile(PROFILE_FULL));
+    renderRoute('/kyc');
+
+    await screen.findByText('Decided');
+    expect(screen.getByRole('main').innerHTML).not.toMatch(/dark:/);
   });
 });

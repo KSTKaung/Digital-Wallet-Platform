@@ -13,3 +13,18 @@ export function countryName(code: string | null | undefined): string | undefined
     return code;
   }
 }
+
+/**
+ * The browser's name for what the customer typed, "Thailand (TH)", or '' while the trimmed,
+ * upper-cased value is not 2 letters or the browser does not know the code. Display only: the
+ * server checks the code against its own ISO list.
+ */
+export function typedCountryName(typed: string): string {
+  const code = typed.trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(code)) {
+    return '';
+  }
+  const name = countryName(code);
+  // countryName returns the bare code when Intl has no name; "Unknown Region" is Intl's ZZ.
+  return name === undefined || name === code || name.startsWith('Unknown') ? '' : name;
+}

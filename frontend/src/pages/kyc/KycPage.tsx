@@ -1,6 +1,15 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { Link } from 'react-router';
 import { ApiError } from '../../api/client';
+import { getProfile } from '../../api/customer';
 import { describeError, validationErrorField, type DescribedError } from '../../api/errorMessages';
 import {
   createApplication,
@@ -13,16 +22,26 @@ import {
   type KycStatusResponse,
 } from '../../api/kyc';
 import { BangkokTime } from '../../components/BangkokTime';
+import { Button } from '../../components/Button';
+import { Card } from '../../components/Card';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { useRefetchOnFocus } from '../../components/dataHooks';
 import { ErrorNotice, InfoNotice } from '../../components/ErrorNotice';
 import { useFocusOn, useSubmitGuard } from '../../components/formHooks';
-import {
-  LINK_CLASSES,
-  PRIMARY_BUTTON_CLASSES,
-  SECONDARY_BUTTON_CLASSES,
-} from '../../components/SubmitButton';
+import { RefreshIcon } from '../../components/icons';
+import { LoadingSkeleton } from '../../components/Skeleton';
+import { Stepper } from '../../components/Stepper';
+import { StatusChip } from '../../components/StatusChip';
+import { LINK_CLASSES } from '../../components/SubmitButton';
 import { KycApplicationForm } from './KycApplicationForm';
-import { DOCUMENT_OPTIONS, LEVEL_OPTIONS, optionLabel as label, statusLabel } from './kycText';
+import { kycSteps, STEPPER_LABEL, type ProfileReady } from './kycSteps';
+import {
+  DOCUMENT_OPTIONS,
+  LEVEL_OPTIONS,
+  optionLabel as label,
+  statusLabel,
+  statusTone,
+} from './kycText';
 
 export const ALREADY_ACTIVE_MESSAGE =
   'You already have an active KYC application. The latest status is shown below.';
@@ -51,13 +70,25 @@ interface View {
   application: KycApplication | null;
   /** Why the detail could not be loaded; the status is still shown. */
   detailError: DescribedError | null;
+  /** Step 1 of the stepper: has the profile a date of birth and a country? null = not read. */
+  profileReady: ProfileReady;
 }
 
 type Load =
   { kind: 'loading' } | { kind: 'error'; error: DescribedError } | { kind: 'loaded'; view: View };
 
+/** Only the stepper's step 1 needs the profile: a failed read is "unknown", never an error. */
+async function readProfileReady(signal: AbortSignal): Promise<ProfileReady> {
+  try {
+    const profile = await getProfile(signal);
+    return Boolean(profile.dateOfBirth) && Boolean(profile.countryCode);
+  } catch {
+    return null;
+  }
+}
+
 /** The status, then the detail of the application it reports (documentations/08 §4D D11). */
-async function fetchView(signal: AbortSignal): Promise<View> {
+async function fetchStatusAndDetail(signal: AbortSignal): Promise<Omit<View, 'profileReady'>> {
   const status = await getKycStatus(signal);
   const id = status.applicationId ?? null;
   if (id === null || status.status === undefined || !STATUSES_WITH_DETAILS.has(status.status)) {
@@ -83,8 +114,9 @@ async function fetchView(signal: AbortSignal): Promise<View> {
  * from GET /kyc/status, refreshed by a button and when the window regains focus (no polling,
  * documentations/08 §4D D7). The application it reports (`applicationId`, D11) is loaded from
  * GET /kyc/applications/{id} for its details, so a draft or a rejection reason is reachable after a
- * reload. The server decides every transition; a refused one reloads the status. KYC content stays
- * in component state and the masked reference is shown as returned.
+ * reload. GET /customers/me is read alongside it, without blocking it, for the stepper's first step (see kycSteps). The server
+ * decides every transition; a refused one reloads the status. KYC content stays in component
+ * state and the masked reference is shown as returned.
  */
 export function KycPage() {
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
@@ -95,6 +127,7 @@ export function KycPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [focusKey, setFocusKey] = useState(0);
   const statusHeadingRef = useRef<HTMLHeadingElement>(null);
+  const conflictRef = useRef<HTMLDivElement>(null);
   useFocusOn(statusHeadingRef, focusKey);
   // The status load in flight, so a mutation answer can cancel it (see applyApplication).
   const inFlight = useRef<AbortController | null>(null);
@@ -102,12 +135,40 @@ export function KycPage() {
   useEffect(() => {
     const controller = new AbortController();
     inFlight.current = controller;
-    fetchView(controller.signal)
-      .then((view) => {
+    // The profile only feeds step 1 of the stepper, so it never blocks the status: the page is
+    // shown when the status is read, and step 1 says "Unknown" (also the text while the profile
+    // is still being read, or when the read failed) until the profile read settles. The same
+    // abort controller cancels both reads.
+    let profileReady: ProfileReady | undefined;
+    void readProfileReady(controller.signal).then((ready) => {
+      if (controller.signal.aborted) {
+        return;
+      }
+      profileReady = ready;
+      setLoad((prev) =>
+        prev.kind === 'loaded'
+          ? { kind: 'loaded', view: { ...prev.view, profileReady: ready } }
+          : prev,
+      );
+    });
+    fetchStatusAndDetail(controller.signal)
+      .then((rest) => {
         if (controller.signal.aborted) {
           return;
         }
-        setLoad({ kind: 'loaded', view });
+        setLoad((prev) => ({
+          kind: 'loaded',
+          view: {
+            ...rest,
+            // The profile read of this load if it has settled, else the last one (a refresh).
+            profileReady:
+              profileReady !== undefined
+                ? profileReady
+                : prev.kind === 'loaded'
+                  ? prev.view.profileReady
+                  : null,
+          },
+        }));
         setRefreshError(null);
         setRefreshing(false);
       })
@@ -122,6 +183,14 @@ export function KycPage() {
       });
     return () => controller.abort();
   }, [version]);
+
+  // A refused transition closes the confirm dialog, which hands focus back to its opener; this
+  // effect runs after that, so the explanation is what the user lands on.
+  useEffect(() => {
+    if (conflict) {
+      conflictRef.current?.querySelector<HTMLElement>('[role="alert"]')?.focus();
+    }
+  }, [conflict]);
 
   const reload = useCallback(() => {
     setRefreshing(true);
@@ -155,6 +224,7 @@ export function KycPage() {
               },
               application,
               detailError: null,
+              profileReady: prev.view.profileReady,
             },
           },
     );
@@ -201,34 +271,42 @@ export function KycPage() {
     [applyApplication, handleConflict],
   );
 
+  const steps =
+    load.kind === 'loaded' ? kycSteps(load.view.status.status, load.view.profileReady) : null;
+
   return (
-    <section aria-labelledby="kyc-heading" className="mx-auto max-w-2xl space-y-5">
-      <h1 id="kyc-heading" className="text-xl font-semibold">
+    <section aria-labelledby="kyc-heading" className="mx-auto max-w-2xl space-y-4">
+      <h1 id="kyc-heading" className="text-xl font-semibold text-slate-900">
         KYC verification
       </h1>
-      <p className="text-slate-700 dark:text-slate-300">
+      <p className="text-slate-700">
         Your wallet is created when your KYC application is approved. This demo asks for a document
         type and reference only, with no upload and no selfie. It is a basic review, not an identity
         check: use a made-up document reference.
       </p>
-      {conflict && <ErrorNotice error={conflict} />}
-      {load.kind === 'loading' && (
-        <p role="status" className="text-sm text-slate-600 dark:text-slate-400">
-          Loading your KYC status…
-        </p>
+      {steps && (
+        <Card aria-labelledby="kyc-progress-heading">
+          <h2 id="kyc-progress-heading" className="sr-only">
+            Your progress
+          </h2>
+          <Stepper label={STEPPER_LABEL} steps={steps} />
+        </Card>
       )}
+      <div ref={conflictRef}>{conflict && <ErrorNotice error={conflict} />}</div>
+      {load.kind === 'loading' && <LoadingSkeleton label="Loading your KYC status…" lines={4} />}
       {load.kind === 'error' && (
         <ErrorNotice error={load.error}>
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
+            className="mt-2"
             onClick={() => {
               setLoad({ kind: 'loading' });
               reload();
             }}
-            className={`${SECONDARY_BUTTON_CLASSES} mt-2`}
           >
             Try again
-          </button>
+          </Button>
         </ErrorNotice>
       )}
       {load.kind === 'loaded' && (
@@ -269,32 +347,32 @@ function StatusPanel({
   headingRef: RefObject<HTMLHeadingElement | null>;
 }) {
   return (
-    <section
-      aria-labelledby="kyc-status-heading"
-      className="space-y-3 rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900"
-    >
+    <Card aria-labelledby="kyc-status-heading" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2
           id="kyc-status-heading"
           ref={headingRef}
           tabIndex={-1}
-          className="text-lg font-medium focus:outline-none"
+          className="text-lg font-semibold text-slate-900 focus:outline-none"
         >
           Current status
         </h2>
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="sm"
+          busy={refreshing}
+          busyText="Refreshing…"
           onClick={onRefresh}
-          disabled={refreshing}
-          aria-busy={refreshing}
-          className={SECONDARY_BUTTON_CLASSES}
         >
-          {refreshing ? 'Refreshing…' : 'Refresh status'}
-        </button>
+          <RefreshIcon className="h-4 w-4" />
+          Refresh status
+        </Button>
       </div>
       <dl className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-[auto_1fr]">
         <dt className="font-medium">Status</dt>
-        <dd>{statusLabel(status.status)}</dd>
+        <dd>
+          <StatusChip tone={statusTone(status.status)}>{statusLabel(status.status)}</StatusChip>
+        </dd>
         {status.verificationLevel && (
           <>
             <dt className="font-medium">Verification level</dt>
@@ -305,12 +383,12 @@ function StatusPanel({
         <dd>{status.walletCreated ? 'Created' : 'Not created yet'}</dd>
       </dl>
       {refreshError && (
-        <p className="text-sm font-medium text-red-700 dark:text-red-400">
+        <p className="text-sm font-medium text-danger-700">
           The status could not be refreshed. {refreshError.message}
           {refreshError.correlationId && ` Reference: ${refreshError.correlationId}`}
         </p>
       )}
-    </section>
+    </Card>
   );
 }
 
@@ -338,7 +416,12 @@ function StatusBody({
       return (
         <Panel id="kyc-apply" title="Apply">
           <p>Fill in your details and save them as a draft. You submit the draft in a next step.</p>
-          <KycApplicationForm submitLabel="Save draft" busyText="Saving…" save={create} />
+          <KycApplicationForm
+            headingId="kyc-apply-heading"
+            submitLabel="Save draft"
+            busyText="Saving…"
+            save={create}
+          />
         </Panel>
       );
     case 'DRAFT':
@@ -408,7 +491,12 @@ function StatusBody({
             </p>
           </Panel>
           <Panel id="kyc-reapply" title="Apply again">
-            <KycApplicationForm submitLabel="Save draft" busyText="Saving…" save={create} />
+            <KycApplicationForm
+              headingId="kyc-reapply-heading"
+              submitLabel="Save draft"
+              busyText="Saving…"
+              save={create}
+            />
           </Panel>
         </>
       );
@@ -436,34 +524,37 @@ function MissingDetails({
   }
   return (
     <ErrorNotice error={view.detailError}>
-      <button
-        type="button"
+      <Button
+        variant="secondary"
+        size="sm"
+        className="mt-2"
+        busy={refreshing}
+        busyText="Trying again…"
         onClick={onRetry}
-        disabled={refreshing}
-        aria-busy={refreshing}
-        className={`${SECONDARY_BUTTON_CLASSES} mt-2`}
       >
-        {refreshing ? 'Trying again…' : 'Try again'}
-      </button>
+        Try again
+      </Button>
     </ErrorNotice>
   );
 }
 
 function Panel({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
-    <section aria-labelledby={`${id}-heading`} className="space-y-3">
-      <h2 id={`${id}-heading`} className="text-lg font-medium">
-        {title}
-      </h2>
-      {children}
-    </section>
+    <Card aria-labelledby={`${id}-heading`}>
+      <div className="space-y-3">
+        <h2 id={`${id}-heading`} className="text-lg font-semibold text-slate-900">
+          {title}
+        </h2>
+        {children}
+      </div>
+    </Card>
   );
 }
 
 function ApplicationDetails({ application }: { application: KycApplication }) {
   const name = [application.firstName, application.lastName].filter(Boolean).join(' ');
   return (
-    <dl className="grid grid-cols-1 gap-x-4 gap-y-1 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-[auto_1fr] dark:border-slate-700 dark:bg-slate-900">
+    <dl className="grid grid-cols-1 gap-x-4 gap-y-1 rounded-md border border-slate-200 bg-slate-50 p-4 sm:grid-cols-[auto_1fr]">
       <dt className="font-medium">Verification level</dt>
       <dd>{label(LEVEL_OPTIONS, application.verificationLevel)}</dd>
       <dt className="font-medium">Document type</dt>
@@ -498,6 +589,8 @@ function ApplicationDetails({ application }: { application: KycApplication }) {
 
 type DraftMode = 'view' | 'edit' | 'confirm';
 
+export const SUBMIT_CONFIRM_TITLE = 'Submit your application?';
+
 function DraftSection({
   id,
   application,
@@ -515,11 +608,7 @@ function DraftSection({
     needsProfile: boolean;
   } | null>(null);
   const { busy, run } = useSubmitGuard();
-  const confirmHeadingRef = useRef<HTMLHeadingElement>(null);
-  const submitButtonRef = useRef<HTMLButtonElement>(null);
-  const [returnFocus, setReturnFocus] = useState(0);
-  useFocusOn(confirmHeadingRef, mode === 'confirm');
-  useFocusOn(submitButtonRef, returnFocus);
+  const headingId = useId();
 
   const save = async (request: KycApplicationRequest) => {
     try {
@@ -551,104 +640,74 @@ function DraftSection({
       }
     });
 
+  // Closing the dialog (Not yet, Escape) hands focus back to "Submit for review", which opened it.
   const cancelConfirm = () => {
-    setSubmitError(null);
-    setMode('view');
-    setReturnFocus((n) => n + 1);
+    if (!busy) {
+      setSubmitError(null);
+      setMode('view');
+    }
   };
 
   return (
-    <Panel id="kyc-draft" title="Your draft application">
-      {mode === 'edit' ? (
-        <KycApplicationForm
-          key="edit"
-          editing
-          initial={{
-            verificationLevel:
-              application.verificationLevel as KycApplicationRequest['verificationLevel'],
-            documentType: application.documentType as KycApplicationRequest['documentType'],
-            firstName: application.firstName,
-            lastName: application.lastName,
-          }}
-          submitLabel="Save changes"
-          busyText="Saving…"
-          save={save}
-          onCancel={() => setMode('view')}
-        />
-      ) : (
-        <>
-          <ApplicationDetails application={application} />
-          {mode === 'view' && (
+    <Card aria-labelledby={headingId}>
+      <div className="space-y-3">
+        <h2 id={headingId} className="text-lg font-semibold text-slate-900">
+          Your draft application
+        </h2>
+        {mode === 'edit' ? (
+          <KycApplicationForm
+            key="edit"
+            headingId={headingId}
+            editing
+            initial={{
+              verificationLevel:
+                application.verificationLevel as KycApplicationRequest['verificationLevel'],
+              documentType: application.documentType as KycApplicationRequest['documentType'],
+              firstName: application.firstName,
+              lastName: application.lastName,
+            }}
+            submitLabel="Save changes"
+            busyText="Saving…"
+            save={save}
+            onCancel={() => setMode('view')}
+          />
+        ) : (
+          <>
+            <ApplicationDetails application={application} />
             <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => setMode('edit')}
-                className={SECONDARY_BUTTON_CLASSES}
-              >
+              <Button variant="secondary" onClick={() => setMode('edit')}>
                 Edit draft
-              </button>
-              <button
-                ref={submitButtonRef}
-                type="button"
-                onClick={() => setMode('confirm')}
-                className={PRIMARY_BUTTON_CLASSES}
-              >
-                Submit for review
-              </button>
+              </Button>
+              <Button onClick={() => setMode('confirm')}>Submit for review</Button>
             </div>
-          )}
-          {mode === 'confirm' && (
-            <section
-              aria-labelledby="kyc-confirm-heading"
-              className="space-y-3 rounded-lg border border-amber-400 bg-amber-50 p-4 text-amber-950 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100"
-            >
-              <h3
-                id="kyc-confirm-heading"
-                ref={confirmHeadingRef}
-                tabIndex={-1}
-                className="font-semibold focus:outline-none"
-              >
-                Submit your application?
-              </h3>
-              <p>
-                After you submit, the application cannot be changed, and your date of birth and
-                country are locked until a decision is made. Both must already be saved in your
-                profile.
-              </p>
-              {submitError && (
-                <ErrorNotice error={submitError.error}>
-                  {submitError.needsProfile && (
-                    <p>
-                      <Link to="/profile" className={LINK_CLASSES}>
-                        Update your profile
-                      </Link>
-                    </p>
-                  )}
-                </ErrorNotice>
-              )}
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={submit}
-                  disabled={busy}
-                  aria-busy={busy}
-                  className={PRIMARY_BUTTON_CLASSES}
-                >
-                  {busy ? 'Submitting…' : 'Yes, submit'}
-                </button>
-                <button
-                  type="button"
-                  onClick={cancelConfirm}
-                  disabled={busy}
-                  className={SECONDARY_BUTTON_CLASSES}
-                >
-                  Not yet
-                </button>
-              </div>
-            </section>
-          )}
-        </>
-      )}
-    </Panel>
+          </>
+        )}
+      </div>
+      <ConfirmDialog
+        open={mode === 'confirm'}
+        title={SUBMIT_CONFIRM_TITLE}
+        confirmLabel="Yes, submit"
+        busyText="Submitting…"
+        cancelLabel="Not yet"
+        busy={busy}
+        error={submitError?.error}
+        errorChildren={
+          submitError?.needsProfile && (
+            <p>
+              <Link to="/profile" className={LINK_CLASSES}>
+                Update your profile
+              </Link>
+            </p>
+          )
+        }
+        onConfirm={submit}
+        onCancel={cancelConfirm}
+      >
+        <p>
+          After you submit, the application cannot be changed, and your date of birth and country
+          are locked until a decision is made. Both must already be saved in your profile.
+        </p>
+      </ConfirmDialog>
+    </Card>
   );
 }

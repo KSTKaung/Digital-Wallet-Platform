@@ -17,7 +17,7 @@ export function BangkokTime({
   }
   return (
     <time dateTime={value ?? undefined}>
-      {text} <span className="text-slate-600 dark:text-slate-400">({BANGKOK_TIME_LABEL})</span>
+      {text} <span className="text-slate-600">({BANGKOK_TIME_LABEL})</span>
     </time>
   );
 }
