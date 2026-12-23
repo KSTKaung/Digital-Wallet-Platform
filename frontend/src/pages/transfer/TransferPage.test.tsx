@@ -545,7 +545,7 @@ describe('Transfer page: confirm and result', () => {
     expect(second !== first).toBe(newKey);
   });
 
-  it('shows the server validation message naming the field', async () => {
+  it('shows the server validation message on the description field (B5-Q2)', async () => {
     const user = userEvent.setup();
     await open({
       [`POST ${TRANSFERS}`]: () =>
@@ -555,9 +555,13 @@ describe('Transfer page: confirm and result', () => {
     const confirm = await toConfirm(user);
     await user.click(confirm.getByRole('button', { name: 'Confirm transfer' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Description must be at most 140 characters.',
+    const field = await screen.findByLabelText('Description (optional)');
+    expect(field).toHaveAccessibleDescription(
+      expect.stringContaining('Description must be at most 140 characters.'),
     );
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    await waitFor(() => expect(field).toHaveFocus());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('on 409 WALLET_FROZEN blocks confirm, says only staff unfreeze and reloads the wallet', async () => {
@@ -763,5 +767,234 @@ describe('Transfer page: confirm and result', () => {
     await screen.findByRole('region', { name: 'Transfer completed' });
     const [first, second] = keysOf(http);
     expect(second).not.toBe(first);
+  });
+});
+
+function stepTexts() {
+  const items = within(screen.getByRole('list', { name: 'Transfer steps' })).getAllByRole(
+    'listitem',
+  );
+  return {
+    texts: items.map((item) => item.querySelector('div')?.textContent ?? null),
+    current: items.map((item) => item.getAttribute('aria-current')),
+  };
+}
+
+describe('Transfer page: UI-B5 step indicator, legend and review block', () => {
+  it('the Stepper shows Recipient, Details, Review, Done with the current step on every step', async () => {
+    const user = userEvent.setup();
+    await open();
+
+    expect(stepTexts()).toEqual({
+      texts: [
+        'RecipientState: Current',
+        'DetailsState: Not started',
+        'ReviewState: Not started',
+        'DoneState: Not started',
+      ],
+      current: ['step', null, null, null],
+    });
+
+    await findRecipient(user);
+    await screen.findByRole('heading', { name: 'Amount' });
+    expect(stepTexts().current).toEqual([null, 'step', null, null]);
+    expect(stepTexts().texts[0]).toBe('RecipientState: Done');
+
+    await enterAmount(user, '1500');
+    expect(stepTexts()).toEqual({
+      texts: [
+        'RecipientState: Done',
+        'DetailsState: Done',
+        'ReviewState: Current',
+        'DoneState: Not started',
+      ],
+      current: [null, null, 'step', null],
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Confirm transfer' }));
+    await screen.findByRole('region', { name: 'Transfer completed' });
+    expect(stepTexts()).toEqual({
+      texts: ['RecipientState: Done', 'DetailsState: Done', 'ReviewState: Done', 'DoneState: Done'],
+      current: [null, null, null, null],
+    });
+  });
+
+  it('both forms are named by the page heading and described by the required legend', async () => {
+    const user = userEvent.setup();
+    await open();
+
+    expect(screen.getByRole('form', { name: 'Transfer' })).toHaveAccessibleDescription(
+      'Fields marked * are required.',
+    );
+    await findRecipient(user);
+    await screen.findByRole('heading', { name: 'Amount' });
+    const form = screen.getByRole('form', { name: 'Transfer' });
+    expect(form).toHaveAccessibleDescription('Fields marked * are required.');
+    expect(within(form).getByLabelText('Amount (THB)')).toBeRequired();
+    expect(within(form).getByLabelText('Description (optional)')).not.toBeRequired();
+  });
+
+  it('the review shows the amount prominently and the masked recipient, with no bank line', async () => {
+    const user = userEvent.setup();
+    await open();
+
+    const confirm = await toConfirm(user, '1500');
+
+    expect(confirm.getByText('1,500.00 THB')).toHaveClass('text-3xl', 'tabular-nums');
+    expect(confirm.queryByText('Simulated bank (demo)')).not.toBeInTheDocument();
+    expect(confirm.getByText('Somchai J.')).toBeInTheDocument();
+    expect(confirm.getByText('*******2109')).toBeInTheDocument();
+  });
+});
+
+describe('Transfer page: UI-B5 Escape on the review step (B5-Q1)', () => {
+  it('goes back to the details like Edit, with the values kept and the same key for the same draft', async () => {
+    const user = userEvent.setup();
+    const { http } = await open({
+      [`POST ${TRANSFERS}`]: [
+        () => errorResponse(500, 'SYSTEM_ERROR'),
+        () => jsonResponse(201, COMPLETED_TRANSFER),
+      ],
+    });
+
+    const confirm = await toConfirm(user, '1500', 'Rent');
+    await user.click(confirm.getByRole('button', { name: 'Confirm transfer' }));
+    await screen.findByRole('alert');
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByRole('region', { name: 'Confirm your transfer' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Amount' })).toHaveFocus();
+    expect(screen.getByLabelText('Amount (THB)')).toHaveValue('1500');
+    expect(screen.getByLabelText('Description (optional)')).toHaveValue('Rent');
+    await user.click(screen.getByRole('button', { name: 'Review' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm transfer' }));
+    await screen.findByRole('region', { name: 'Transfer completed' });
+    const [first, second] = keysOf(http);
+    expect(second).toBe(first);
+  });
+
+  it('is ignored while the confirm request is in flight', async () => {
+    const user = userEvent.setup();
+    const answer = deferred<Response>();
+    const { http } = await open({ [`POST ${TRANSFERS}`]: () => answer.promise });
+
+    const confirm = await toConfirm(user);
+    await user.click(confirm.getByRole('button', { name: 'Confirm transfer' }));
+    expect(screen.getByRole('button', { name: 'Sending…' })).toBeDisabled();
+    await user.keyboard('{Escape}');
+
+    expect(screen.getByRole('region', { name: 'Confirm your transfer' })).toBeInTheDocument();
+    answer.resolve(jsonResponse(201, COMPLETED_TRANSFER));
+    await screen.findByRole('region', { name: 'Transfer completed' });
+    expect(http.callsTo('POST', TRANSFERS)).toHaveLength(1);
+  });
+});
+
+describe('Transfer page: UI-B5 server field error returns to the details (B5-Q2)', () => {
+  const DESCRIPTION_ERROR = () =>
+    errorResponse(400, 'VALIDATION_ERROR', 'description: must be at most 140 characters');
+
+  it('keeps the key for the unchanged draft', async () => {
+    const user = userEvent.setup();
+    const { http } = await open({
+      [`POST ${TRANSFERS}`]: [DESCRIPTION_ERROR, () => jsonResponse(201, COMPLETED_TRANSFER)],
+    });
+
+    const confirm = await toConfirm(user, '1500', 'Rent');
+    await user.click(confirm.getByRole('button', { name: 'Confirm transfer' }));
+    await screen.findByLabelText('Description (optional)');
+    expect(stepTexts().current).toEqual([null, 'step', null, null]);
+    expect(screen.getByLabelText('Amount (THB)')).toHaveValue('1500');
+
+    await user.click(screen.getByRole('button', { name: 'Review' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm transfer' }));
+    await screen.findByRole('region', { name: 'Transfer completed' });
+    const [first, second] = keysOf(http);
+    expect(first).toMatch(UUID_V4);
+    expect(second).toBe(first);
+  });
+
+  it('sends a new key once the description is edited', async () => {
+    const user = userEvent.setup();
+    const { http } = await open({
+      [`POST ${TRANSFERS}`]: [DESCRIPTION_ERROR, () => jsonResponse(201, COMPLETED_TRANSFER)],
+    });
+
+    const confirm = await toConfirm(user, '1500', 'Rent');
+    await user.click(confirm.getByRole('button', { name: 'Confirm transfer' }));
+    const field = await screen.findByLabelText('Description (optional)');
+    await user.clear(field);
+    await user.type(field, 'Rent June');
+    await user.click(screen.getByRole('button', { name: 'Review' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm transfer' }));
+
+    await screen.findByRole('region', { name: 'Transfer completed' });
+    const [first, second] = keysOf(http);
+    expect(second).toMatch(UUID_V4);
+    expect(second).not.toBe(first);
+  });
+
+  it('an amount error from the server goes to the amount field', async () => {
+    const user = userEvent.setup();
+    await open({
+      [`POST ${TRANSFERS}`]: () =>
+        errorResponse(400, 'VALIDATION_ERROR', 'amount: must not be null'),
+    });
+
+    const confirm = await toConfirm(user);
+    await user.click(confirm.getByRole('button', { name: 'Confirm transfer' }));
+
+    const field = await screen.findByLabelText('Amount (THB)');
+    expect(field).toHaveAccessibleDescription(expect.stringContaining('Amount must not be null.'));
+    await waitFor(() => expect(field).toHaveFocus());
+  });
+});
+
+describe('Transfer page: UI-B5 RISK_BLOCKED link (B5-Q3) and frozen wallet (B5-Q4)', () => {
+  it('RISK_BLOCKED keeps the plain message and links to the transfers list', async () => {
+    const user = userEvent.setup();
+    await open({ [`POST ${TRANSFERS}`]: () => errorResponse(403, 'RISK_BLOCKED') });
+
+    const confirm = await toConfirm(user);
+    await user.click(confirm.getByRole('button', { name: 'Confirm transfer' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('The transfer was refused.');
+    expect(alert).not.toHaveTextContent(/support|reason|score|rule/i);
+    expect(within(alert).getByRole('link', { name: 'See your transfers' })).toHaveAttribute(
+      'href',
+      '/transfers',
+    );
+    expect(screen.queryByText(TRANSFER_UNKNOWN_OUTCOME_MESSAGE)).not.toBeInTheDocument();
+  });
+
+  it('no other error shows the link', async () => {
+    const user = userEvent.setup();
+    await open({ [`POST ${TRANSFERS}`]: () => errorResponse(409, 'INSUFFICIENT_BALANCE') });
+
+    const confirm = await toConfirm(user);
+    await user.click(confirm.getByRole('button', { name: 'Confirm transfer' }));
+
+    await screen.findByRole('alert');
+    expect(screen.queryByRole('link', { name: 'See your transfers' })).not.toBeInTheDocument();
+  });
+
+  it('409 WALLET_FROZEN with a frozen reload replaces the steps with the explanation', async () => {
+    const user = userEvent.setup();
+    await open({
+      [`POST ${TRANSFERS}`]: () => errorResponse(409, 'WALLET_FROZEN'),
+      'GET /api/v1/wallet': [
+        () => jsonResponse(200, ACTIVE_WALLET),
+        () => jsonResponse(200, FROZEN_WALLET),
+      ],
+    });
+
+    const confirm = await toConfirm(user);
+    await user.click(confirm.getByRole('button', { name: 'Confirm transfer' }));
+
+    expect(await screen.findByText(FROZEN_EXPLANATION)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Confirm transfer' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Transfer steps' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to your wallet' })).toHaveAttribute('href', '/');
   });
 });

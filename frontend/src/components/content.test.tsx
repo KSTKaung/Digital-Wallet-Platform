@@ -37,6 +37,27 @@ describe('Card', () => {
     expect(screen.getByTestId('c')).not.toHaveClass('p-5');
   });
 
+  it.each([
+    ['success', 'bg-success-50', 'border-success-600'],
+    ['warning', 'bg-warning-50', 'border-warning-500'],
+    ['danger', 'bg-danger-50', 'border-danger-600'],
+  ] as const)('a %s tone replaces the surface background and border', (tone, bg, border) => {
+    render(
+      <Card tone={tone} data-testid="c">
+        x
+      </Card>,
+    );
+    const card = screen.getByTestId('c');
+    expect(card).toHaveClass(bg, border);
+    expect(card).not.toHaveClass('bg-surface');
+    expect(card).not.toHaveClass('border-slate-200');
+  });
+
+  it('the default tone is the white surface', () => {
+    render(<Card data-testid="c">x</Card>);
+    expect(screen.getByTestId('c')).toHaveClass('bg-surface', 'border-slate-200');
+  });
+
   it('CardHeader uses the requested heading level and shows description and actions', () => {
     render(
       <CardHeader

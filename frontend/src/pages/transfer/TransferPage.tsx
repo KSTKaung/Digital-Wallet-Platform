@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { ApiError } from '../../api/client';
 import { describeError, isKycRequired, type DescribedError } from '../../api/errorMessages';
@@ -11,14 +11,21 @@ import {
 import { createTransfer, getTransfer, type Transfer } from '../../api/transfers';
 import { lookupWallet } from '../../api/wallet';
 import { BangkokTime } from '../../components/BangkokTime';
+import { Button } from '../../components/Button';
+import { Card } from '../../components/Card';
 import { ErrorNotice, InfoNotice } from '../../components/ErrorNotice';
 import {
   useCountdown,
+  useEscapeKey,
   useFocusFirstInvalid,
   useFocusOn,
   useSubmitGuard,
 } from '../../components/formHooks';
+import { CheckIcon } from '../../components/icons';
 import { KycRequiredNotice } from '../../components/KycRequiredNotice';
+import { MoneyReview } from '../../components/MoneyReview';
+import { RequiredLegend } from '../../components/RequiredLegend';
+import { Stepper } from '../../components/Stepper';
 import {
   LINK_CLASSES,
   PRIMARY_BUTTON_CLASSES,
@@ -27,9 +34,12 @@ import {
 } from '../../components/SubmitButton';
 import { TextField } from '../../components/TextField';
 import { checkAmount, CURRENCY, formatMoney } from '../../format/money';
+import { serverFieldError } from '../auth/serverFieldError';
 import { FROZEN_HINT } from '../wallet/MoneyMovementPage';
+import { moneySteps } from '../wallet/moneySteps';
 import { useWalletOverview } from '../wallet/useWalletOverview';
 import { OperationLimits } from '../wallet/WalletLimitsView';
+import { WalletNotActive } from '../wallet/WalletNotActive';
 import { notActiveExplanation, SIMULATED_MONEY_NOTE } from '../wallet/walletText';
 import { CancelTransfer } from './CancelTransfer';
 import { TransferSummary } from './TransferParts';
@@ -56,18 +66,30 @@ interface Draft {
   description: string;
 }
 
+/** A server `VALIDATION_ERROR` that names a form field: shown on that field, not in a notice. */
+type FieldName = 'amount' | 'description';
+interface FieldError {
+  field: FieldName;
+  message: string;
+}
+
 type Step =
   | { kind: 'recipient' }
-  | { kind: 'details'; recipient: Recipient }
+  | { kind: 'details'; recipient: Recipient; fieldError?: FieldError }
   | { kind: 'confirm'; draft: Draft }
   | { kind: 'done'; transfer: Transfer };
+
+const STEP_LABELS = ['Recipient', 'Details', 'Review', 'Done'] as const;
+const STEP_INDEX: Readonly<Record<Step['kind'], number>> = {
+  recipient: 0,
+  details: 1,
+  confirm: 2,
+  done: 4,
+};
 
 /** After a network error or a 5xx: the transfer may have been created (the key is kept). */
 export const TRANSFER_UNKNOWN_OUTCOME_MESSAGE =
   'We could not confirm whether this transfer went through. Check your transfers before trying again. While you stay on this page, confirming the same details again is safe.';
-
-const PANEL_CLASSES =
-  'space-y-2 rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900';
 
 /**
  * Transfer to another wallet (doc 02 §2.3 lookup, §2.4; doc 05 §5.2): recipient → amount →
@@ -98,17 +120,18 @@ export function TransferPage() {
     goTo({ kind: 'recipient' });
   };
 
+  const walletStatus = load.kind === 'loaded' ? load.overview.wallet.status : undefined;
+  const active = load.kind === 'loaded' && notActiveExplanation(walletStatus) === null;
+
   return (
-    <section aria-labelledby="transfer-heading" className="mx-auto max-w-xl space-y-5">
-      <h1 id="transfer-heading" className="text-xl font-semibold">
+    <section aria-labelledby="transfer-heading" className="mx-auto max-w-4xl space-y-5">
+      <h1 id="transfer-heading" className="text-xl font-semibold text-slate-900">
         Transfer
       </h1>
-      <p className="text-slate-700 dark:text-slate-300">
-        Send simulated money to another wallet by its wallet number.
-      </p>
-      <p className="text-sm text-slate-600 dark:text-slate-400">{SIMULATED_MONEY_NOTE}</p>
+      <p className="text-slate-700">Send simulated money to another wallet by its wallet number.</p>
+      <p className="text-sm text-slate-600">{SIMULATED_MONEY_NOTE}</p>
       {load.kind === 'loading' && (
-        <p role="status" className="text-sm text-slate-600 dark:text-slate-400">
+        <p role="status" className="text-sm text-slate-600">
           Loading your wallet…
         </p>
       )}
@@ -121,14 +144,16 @@ export function TransferPage() {
         </ErrorNotice>
       )}
       {load.kind === 'loaded' && (
-        <>
-          <section aria-labelledby="transfer-wallet-heading" className={PANEL_CLASSES}>
-            <h2 id="transfer-wallet-heading" className="text-lg font-medium">
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
+          <Card aria-labelledby="transfer-wallet-heading" className="space-y-2 lg:order-2">
+            <h2 id="transfer-wallet-heading" className="text-lg font-semibold text-slate-900">
               Your wallet
             </h2>
             <p>
               <span className="font-medium">Available balance:</span>{' '}
-              {formatMoney(load.overview.wallet.availableBalance, load.overview.wallet.currency)}
+              <span className="text-lg font-semibold tabular-nums">
+                {formatMoney(load.overview.wallet.availableBalance, load.overview.wallet.currency)}
+              </span>
             </p>
             <h3 className="font-medium">Transfer limits</h3>
             <OperationLimits
@@ -136,82 +161,70 @@ export function TransferPage() {
               limits={load.overview.limits}
               error={load.overview.limitsError}
             />
-          </section>
-          <NotActive status={load.overview.wallet.status} />
-          {notActiveExplanation(load.overview.wallet.status) === null && (
-            <>
-              {step.kind === 'recipient' && (
-                <RecipientStep
-                  value={numberInput}
-                  onChange={setNumberInput}
-                  focusHeading={moved}
-                  onFound={(recipient) => goTo({ kind: 'details', recipient })}
-                  onWalletChanged={reload}
+          </Card>
+          <div className="space-y-5 lg:order-1">
+            <WalletNotActive status={walletStatus} />
+            {active && (
+              <Card as="div" padding="none" className="p-4">
+                <Stepper
+                  label="Transfer steps"
+                  steps={moneySteps(STEP_LABELS, STEP_INDEX[step.kind])}
                 />
-              )}
-              {step.kind === 'details' && (
-                <DetailsStep
-                  recipient={step.recipient}
-                  amount={amountInput}
-                  description={descriptionInput}
-                  onAmount={setAmountInput}
-                  onDescription={setDescriptionInput}
-                  onChangeRecipient={() => goTo({ kind: 'recipient' })}
-                  onReview={(draft) => {
-                    idempotency.open(
-                      draftFingerprint(
-                        draft.recipient.walletNumber,
-                        draft.amount,
-                        draft.description,
-                      ),
-                    );
-                    goTo({ kind: 'confirm', draft });
-                  }}
-                />
-              )}
-              {step.kind === 'confirm' && idempotency.key !== null && (
-                <ConfirmStep
-                  draft={step.draft}
-                  idempotencyKey={idempotency.key}
-                  onKeySpent={idempotency.renew}
-                  onEdit={() => goTo({ kind: 'details', recipient: step.draft.recipient })}
-                  onChangeRecipient={() => goTo({ kind: 'recipient' })}
-                  onDone={(transfer) => {
-                    goTo({ kind: 'done', transfer });
-                    setNumberInput('');
-                    setAmountInput('');
-                    setDescriptionInput('');
-                    reload();
-                  }}
-                  onWalletChanged={reload}
-                />
-              )}
-            </>
-          )}
-          {step.kind === 'done' && (
-            <ResultStep transfer={step.transfer} onAgain={startAgain} onChanged={reload} />
-          )}
-        </>
+              </Card>
+            )}
+            {active && step.kind === 'recipient' && (
+              <RecipientStep
+                value={numberInput}
+                onChange={setNumberInput}
+                focusHeading={moved}
+                onFound={(recipient) => goTo({ kind: 'details', recipient })}
+                onWalletChanged={reload}
+              />
+            )}
+            {active && step.kind === 'details' && (
+              <DetailsStep
+                recipient={step.recipient}
+                amount={amountInput}
+                description={descriptionInput}
+                onAmount={setAmountInput}
+                onDescription={setDescriptionInput}
+                fieldError={step.fieldError}
+                onChangeRecipient={() => goTo({ kind: 'recipient' })}
+                onReview={(draft) => {
+                  idempotency.open(
+                    draftFingerprint(draft.recipient.walletNumber, draft.amount, draft.description),
+                  );
+                  goTo({ kind: 'confirm', draft });
+                }}
+              />
+            )}
+            {active && step.kind === 'confirm' && idempotency.key !== null && (
+              <ConfirmStep
+                draft={step.draft}
+                idempotencyKey={idempotency.key}
+                onKeySpent={idempotency.renew}
+                onEdit={() => goTo({ kind: 'details', recipient: step.draft.recipient })}
+                onFieldError={(fieldError) =>
+                  goTo({ kind: 'details', recipient: step.draft.recipient, fieldError })
+                }
+                onChangeRecipient={() => goTo({ kind: 'recipient' })}
+                onDone={(transfer) => {
+                  goTo({ kind: 'done', transfer });
+                  setNumberInput('');
+                  setAmountInput('');
+                  setDescriptionInput('');
+                  reload();
+                }}
+                onWalletChanged={reload}
+              />
+            )}
+            {step.kind === 'done' && (
+              <ResultStep transfer={step.transfer} onAgain={startAgain} onChanged={reload} />
+            )}
+          </div>
+        </div>
       )}
     </section>
-  );
-}
-
-/** For a wallet that is not active: why no transfer is possible, and a way back. */
-function NotActive({ status }: { status: string | undefined }) {
-  const explanation = notActiveExplanation(status);
-  if (explanation === null) {
-    return null;
-  }
-  return (
-    <div className="space-y-2 rounded-md border border-amber-400 bg-amber-50 p-3 text-amber-950 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
-      <p>{explanation}</p>
-      <p>
-        <Link to="/" className={LINK_CLASSES}>
-          Back to your wallet
-        </Link>
-      </p>
-    </div>
   );
 }
 
@@ -235,6 +248,7 @@ function RecipientStep({
 }) {
   const formRef = useRef<HTMLFormElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const legendId = useId();
   const focusFirstInvalid = useFocusFirstInvalid(formRef);
   const { busy, run } = useSubmitGuard();
   const { seconds: waitSeconds, start: startWait } = useCountdown(0);
@@ -296,16 +310,24 @@ function RecipientStep({
   };
 
   return (
-    <section aria-labelledby="transfer-recipient-heading" className="space-y-3">
+    <Card aria-labelledby="transfer-recipient-heading" className="space-y-3">
       <h2
         id="transfer-recipient-heading"
         ref={headingRef}
         tabIndex={-1}
-        className="text-lg font-medium focus:outline-none"
+        className="text-lg font-semibold text-slate-900 focus:outline-none"
       >
         Recipient
       </h2>
-      <form ref={formRef} noValidate onSubmit={onSubmit} className="space-y-4">
+      <form
+        ref={formRef}
+        noValidate
+        onSubmit={onSubmit}
+        aria-labelledby="transfer-heading"
+        aria-describedby={legendId}
+        className="space-y-4"
+      >
+        <RequiredLegend id={legendId} />
         <TextField
           label="Recipient's wallet number"
           name="walletNumber"
@@ -336,7 +358,7 @@ function RecipientStep({
           </Link>
         </div>
       </form>
-    </section>
+    </Card>
   );
 }
 
@@ -358,6 +380,7 @@ function DetailsStep({
   description,
   onAmount,
   onDescription,
+  fieldError,
   onChangeRecipient,
   onReview,
 }: {
@@ -366,14 +389,24 @@ function DetailsStep({
   description: string;
   onAmount: (value: string) => void;
   onDescription: (value: string) => void;
+  fieldError: FieldError | undefined;
   onChangeRecipient: () => void;
   onReview: (draft: Draft) => void;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const legendId = useId();
   const focusFirstInvalid = useFocusFirstInvalid(formRef);
-  const [errors, setErrors] = useState<{ amount?: string; description?: string }>({});
-  useFocusOn(headingRef, true);
+  const [errors, setErrors] = useState<{ amount?: string; description?: string }>(() =>
+    fieldError ? { [fieldError.field]: fieldError.message } : {},
+  );
+  // Coming back from a server field error, the marked field takes the focus, not the heading.
+  useFocusOn(headingRef, !fieldError);
+  useEffect(() => {
+    if (fieldError) {
+      focusFirstInvalid();
+    }
+  }, [fieldError, focusFirstInvalid]);
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -391,22 +424,30 @@ function DetailsStep({
   };
 
   return (
-    <section aria-labelledby="transfer-details-heading" className="space-y-3">
+    <Card aria-labelledby="transfer-details-heading" className="space-y-3">
       <h2
         id="transfer-details-heading"
         ref={headingRef}
         tabIndex={-1}
-        className="text-lg font-medium focus:outline-none"
+        className="text-lg font-semibold text-slate-900 focus:outline-none"
       >
         Amount
       </h2>
-      <dl className="grid grid-cols-1 gap-x-4 gap-y-1 rounded-md border border-slate-200 p-3 sm:grid-cols-[auto_1fr] dark:border-slate-700">
+      <dl className="grid grid-cols-1 gap-x-4 gap-y-1 rounded-md border border-slate-200 bg-slate-50 p-3 sm:grid-cols-[auto_1fr]">
         <RecipientDetails recipient={recipient} />
       </dl>
       <button type="button" onClick={onChangeRecipient} className={SECONDARY_BUTTON_CLASSES}>
         Change recipient
       </button>
-      <form ref={formRef} noValidate onSubmit={onSubmit} className="space-y-4">
+      <form
+        ref={formRef}
+        noValidate
+        onSubmit={onSubmit}
+        aria-labelledby="transfer-heading"
+        aria-describedby={legendId}
+        className="space-y-4"
+      >
+        <RequiredLegend id={legendId} />
         <TextField
           label={`Amount (${CURRENCY})`}
           name="amount"
@@ -436,7 +477,7 @@ function DetailsStep({
           </Link>
         </div>
       </form>
-    </section>
+    </Card>
   );
 }
 
@@ -453,6 +494,7 @@ function ConfirmStep({
   idempotencyKey,
   onKeySpent,
   onEdit,
+  onFieldError,
   onChangeRecipient,
   onDone,
   onWalletChanged,
@@ -461,6 +503,7 @@ function ConfirmStep({
   idempotencyKey: string;
   onKeySpent: () => void;
   onEdit: () => void;
+  onFieldError: (error: FieldError) => void;
   onChangeRecipient: () => void;
   onDone: (transfer: Transfer) => void;
   onWalletChanged: () => void;
@@ -475,6 +518,8 @@ function ConfirmStep({
   const [kycRequired, setKycRequired] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   useFocusOn(headingRef, true);
+  // Escape goes back to the details like [Edit]; it is ignored while a request is in flight.
+  useEscapeKey(onEdit, busy || kycRequired);
 
   const confirm = () =>
     void run(async () => {
@@ -499,6 +544,14 @@ function ConfirmStep({
           setKycRequired(true);
           return;
         }
+        const named = serverFieldError<FieldName>(caught, {
+          amount: 'amount',
+          description: 'description',
+        });
+        if (named) {
+          onFieldError(named);
+          return;
+        }
         if (caught instanceof ApiError) {
           if (caught.status === 429 || caught.status === 503) {
             startWait(caught.retryAfterSeconds ?? 0);
@@ -521,39 +574,41 @@ function ConfirmStep({
 
   const waiting = waitSeconds > 0;
   // A frozen wallet refuses every new key too; only staff can change that (UI only, the server
-  // decides).
+  // decides). The reload that follows replaces the steps with the frozen explanation.
   const frozen = error?.code === 'WALLET_FROZEN';
   const recipientProblem = error?.code === 'NOT_FOUND' || error?.code === 'SELF_TRANSFER';
 
   return (
-    <section
-      aria-labelledby="transfer-confirm-heading"
-      className="space-y-3 rounded-lg border border-amber-400 bg-amber-50 p-4 text-amber-950 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100"
-    >
+    <Card aria-labelledby="transfer-confirm-heading" className="space-y-4">
       <h2
         id="transfer-confirm-heading"
         ref={headingRef}
         tabIndex={-1}
-        className="text-lg font-semibold focus:outline-none"
+        className="text-lg font-semibold text-slate-900 focus:outline-none"
       >
         Confirm your transfer
       </h2>
       <p>Check the recipient's name and number before you confirm.</p>
-      <dl className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-[auto_1fr]">
+      <MoneyReview amount={draft.amount}>
         <RecipientDetails recipient={draft.recipient} />
-        <dt className="font-medium">Amount</dt>
-        <dd>{formatMoney(draft.amount, CURRENCY)}</dd>
         {draft.description !== '' && (
           <>
             <dt className="font-medium">Description</dt>
             <dd className="break-words whitespace-pre-wrap">{draft.description}</dd>
           </>
         )}
-      </dl>
-      <p className="text-sm">{SIMULATED_MONEY_NOTE}</p>
+      </MoneyReview>
+      <p className="text-sm text-slate-600">{SIMULATED_MONEY_NOTE}</p>
       {error && (
         <ErrorNotice error={error.described}>
           {frozen && <p className="text-sm">{FROZEN_HINT}</p>}
+          {error.code === 'RISK_BLOCKED' && (
+            <p className="text-sm">
+              <Link to="/transfers" className={LINK_CLASSES}>
+                See your transfers
+              </Link>
+            </p>
+          )}
         </ErrorNotice>
       )}
       {error?.unknownOutcome && (
@@ -567,28 +622,21 @@ function ConfirmStep({
         </InfoNotice>
       )}
       <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={confirm}
-          disabled={busy || waiting || frozen}
-          aria-busy={busy}
-          className={PRIMARY_BUTTON_CLASSES}
-        >
-          {busy ? 'Sending…' : waiting ? `Wait ${waitSeconds} s` : 'Confirm transfer'}
-        </button>
-        <button type="button" onClick={onEdit} disabled={busy} className={SECONDARY_BUTTON_CLASSES}>
+        <Button onClick={confirm} disabled={waiting || frozen} busy={busy} busyText="Sending…">
+          {waiting ? `Wait ${waitSeconds} s` : 'Confirm transfer'}
+        </Button>
+        <Button variant="secondary" onClick={onEdit} disabled={busy}>
           Edit
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant={recipientProblem ? 'primary' : 'secondary'}
           onClick={onChangeRecipient}
           disabled={busy}
-          className={recipientProblem ? PRIMARY_BUTTON_CLASSES : SECONDARY_BUTTON_CLASSES}
         >
           Change recipient
-        </button>
+        </Button>
       </div>
-    </section>
+    </Card>
   );
 }
 
@@ -623,10 +671,7 @@ function ResultStep({
   useFocusOn(headingRef, true);
   const title = resultTitle(transfer.status);
   const held = transfer.status === 'PENDING_REVIEW';
-  const tone =
-    transfer.status === 'COMPLETED'
-      ? 'border-green-600 bg-green-50 text-green-950 dark:border-green-700 dark:bg-green-950 dark:text-green-100'
-      : 'border-amber-400 bg-amber-50 text-amber-950 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100';
+  const tone = transfer.status === 'COMPLETED' ? 'success' : 'warning';
 
   const reloadTransfer = () => {
     onChanged();
@@ -637,16 +682,14 @@ function ResultStep({
   };
 
   return (
-    <section
-      aria-labelledby="transfer-result-heading"
-      className={`space-y-3 rounded-lg border p-4 ${tone}`}
-    >
+    <Card aria-labelledby="transfer-result-heading" tone={tone} className="space-y-4">
       <h2
         id="transfer-result-heading"
         ref={headingRef}
         tabIndex={-1}
-        className="text-lg font-semibold focus:outline-none"
+        className="flex items-center gap-2 text-lg font-semibold text-slate-900 focus:outline-none"
       >
+        {transfer.status === 'COMPLETED' && <CheckIcon className="h-5 w-5 text-success-700" />}
         {title}
       </h2>
       {held && (
@@ -663,7 +706,7 @@ function ResultStep({
         }}
         onStale={reloadTransfer}
       />
-      <p className="text-sm">{SIMULATED_MONEY_NOTE}</p>
+      <p className="text-sm text-slate-700">{SIMULATED_MONEY_NOTE}</p>
       <div className="flex flex-wrap gap-2">
         {transfer.id !== undefined && (
           <Link
@@ -680,6 +723,6 @@ function ResultStep({
           Make another transfer
         </button>
       </div>
-    </section>
+    </Card>
   );
 }

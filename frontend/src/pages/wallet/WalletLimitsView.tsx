@@ -29,7 +29,7 @@ export const LIMITS_NOTE =
 
 function LimitsUnavailable({ error }: { error: DescribedError | null }) {
   return (
-    <p className="text-sm text-slate-700 dark:text-slate-300">
+    <p className="text-sm text-slate-700">
       Your limits could not be loaded.{error ? ` ${error.message}` : ''}
       {error?.correlationId ? ` Reference: ${error.correlationId}` : ''}
     </p>
@@ -54,7 +54,7 @@ export function LimitsTable({
         <table className="w-full text-left text-sm">
           <caption className="sr-only">Your limits</caption>
           <thead>
-            <tr className="border-b border-slate-300 dark:border-slate-600">
+            <tr className="border-b border-slate-300">
               <th scope="col" className="py-2 pr-4 font-medium">
                 Operation
               </th>
@@ -73,10 +73,7 @@ export function LimitsTable({
             {operations.map((operation) => {
               const keys = KEYS[operation];
               return (
-                <tr
-                  key={operation}
-                  className="border-b border-slate-200 last:border-0 dark:border-slate-700"
-                >
+                <tr key={operation} className="border-b border-slate-200 last:border-0">
                   <th scope="row" className="py-2 pr-4 font-medium">
                     {keys.label}
                   </th>
@@ -89,7 +86,7 @@ export function LimitsTable({
           </tbody>
         </table>
       </div>
-      <p className="text-sm text-slate-600 dark:text-slate-400">{LIMITS_NOTE}</p>
+      <p className="text-sm text-slate-600">{LIMITS_NOTE}</p>
     </>
   );
 }
@@ -118,7 +115,7 @@ export function OperationLimits({
         <dt className="font-medium">Per day</dt>
         <dd>{formatMoney(limits[keys.daily], limits.currency)}</dd>
       </dl>
-      <p className="text-sm text-slate-600 dark:text-slate-400">{LIMITS_NOTE}</p>
+      <p className="text-sm text-slate-600">{LIMITS_NOTE}</p>
     </>
   );
 }

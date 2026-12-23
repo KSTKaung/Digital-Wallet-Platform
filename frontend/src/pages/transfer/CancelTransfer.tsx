@@ -91,7 +91,7 @@ export function CancelTransfer({
           ref={doneRef}
           role="status"
           tabIndex={-1}
-          className="rounded-md border border-blue-300 bg-blue-50 p-3 font-medium text-blue-950 focus:outline-2 focus:outline-offset-2 focus:outline-blue-600 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-100"
+          className="rounded-md border border-l-4 border-primary-600 bg-primary-50 p-3 font-medium text-slate-900 focus:outline-2 focus:outline-offset-2 focus:outline-primary-600"
         >
           {CANCELLED_MESSAGE}
         </p>
@@ -116,7 +116,7 @@ export function CancelTransfer({
         <section
           aria-labelledby="cancel-transfer-heading"
           onKeyDown={onKeyDown}
-          className="space-y-3 rounded-lg border border-amber-400 bg-amber-50 p-4 text-amber-950 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100"
+          className="space-y-3 rounded-lg border border-warning-500 bg-warning-50 p-4 text-slate-900"
         >
           <h3
             id="cancel-transfer-heading"

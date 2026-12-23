@@ -55,6 +55,36 @@ export function useFocusOn(ref: RefObject<HTMLElement | null>, key: unknown) {
 }
 
 /**
+ * Calls `onEscape` when Escape is pressed anywhere on the page (unless something else already
+ * handled the key, or a dialog is open). Nothing is listened for while `disabled`, e.g. while a request is in flight.
+ */
+export function useEscapeKey(onEscape: () => void, disabled: boolean) {
+  const latest = useRef(onEscape);
+  useEffect(() => {
+    latest.current = onEscape;
+  });
+
+  useEffect(() => {
+    if (disabled) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) {
+        return;
+      }
+      // Escape that closes a dialog (the mobile navigation drawer) is not ours.
+      const target = event.target as Element | null;
+      if (target?.closest?.('dialog[open]') || document.querySelector('dialog[open]')) {
+        return;
+      }
+      latest.current();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [disabled]);
+}
+
+/**
  * Seconds left before a resend is offered again (client UX only; the server enforces the real
  * cooldown and answers 202 either way). `start(seconds)` restarts the countdown.
  */

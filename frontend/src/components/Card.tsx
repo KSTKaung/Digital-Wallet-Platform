@@ -1,8 +1,19 @@
 import type { HTMLAttributes, ReactNode } from 'react';
 
+export type CardTone = 'surface' | 'success' | 'warning' | 'danger';
+
+const TONE_CLASSES: Readonly<Record<CardTone, string>> = {
+  surface: 'border-slate-200 bg-surface',
+  success: 'border-success-600 bg-success-50',
+  warning: 'border-warning-500 bg-warning-50',
+  danger: 'border-danger-600 bg-danger-50',
+};
+
 export interface CardProps extends HTMLAttributes<HTMLElement> {
   as?: 'section' | 'div' | 'article';
   padding?: 'md' | 'none';
+  /** Surface colours; a tone replaces the default background and border (never appended). */
+  tone?: CardTone;
   children?: ReactNode;
 }
 
@@ -10,12 +21,13 @@ export interface CardProps extends HTMLAttributes<HTMLElement> {
 export function Card({
   as: Tag = 'section',
   padding = 'md',
+  tone = 'surface',
   className,
   children,
   ...rest
 }: CardProps) {
   const classes = [
-    'rounded-card border border-slate-200 bg-surface shadow-card',
+    `rounded-card border ${TONE_CLASSES[tone]} shadow-card`,
     padding === 'md' ? 'p-5 sm:p-6' : '',
     className ?? '',
   ]
