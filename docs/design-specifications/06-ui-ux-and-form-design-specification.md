@@ -4,7 +4,7 @@
 | --- | --- |
 | Document | 06 — UI/UX and Form Design Specification |
 | Version | 0.2 |
-| Baseline commit | `d7d904a7f4f7cbd55342cbbb3def445dbd38a152` (`main`); updated for UI-B3 (auth screens, doc 08 §4H.5), 2026-12-22 |
+| Baseline commit | `d7d904a7f4f7cbd55342cbbb3def445dbd38a152` (`main`); updated for UI-B3 (auth screens, doc 08 §4H.5) and UI-B4 (Profile and KYC, §4H.6), 2026-12-22 |
 | Date | 2026-12-22 |
 | Status | Draft (as-built specification) |
 | Previous version | 0.1 at `27dca4b`, archived in [revisions/2026-11-27-27dca4b](revisions/2026-11-27-27dca4b/06-ui-ux-and-form-design-specification.md) |
@@ -61,7 +61,7 @@ Evidence: `auth/RequireAuth.tsx:21-38`, `auth/RequireRole.tsx:11-32`, `auth/Redi
 | `/reset-password` | `PasswordResetPage start="code"` | Reset password | `RedirectSignedIn` |
 | `/settings/password` | `ChangePasswordPage` | Change password | `RequireAuth` (any role) |
 | `/profile` | `ProfilePage` | Profile | `RequireRole [CUSTOMER]` |
-| `/kyc` | `KycPage` | Verification | `RequireRole [CUSTOMER]` |
+| `/kyc` | `KycPage` | KYC verification | `RequireRole [CUSTOMER]` |
 | `/deposit`, `/withdraw` | `MoneyMovementPage kind="deposit"` / `"withdrawal"` | Deposit / Withdrawal | `RequireRole [CUSTOMER]` |
 | `/transfer` | `TransferPage` | Transfer | `RequireRole [CUSTOMER]` |
 | `/transfers`, `/transfers/:id` | `TransfersPage`, `TransferDetailPage` | Transfers / Transfer details | `RequireRole [CUSTOMER]` |
@@ -413,8 +413,9 @@ General text stays on Tailwind's slate scale (`slate-900` primary, `slate-600` s
 | `StatusChip` | tones success, warning, danger, info, neutral | meaning carried by text; border as a non-colour cue | `StatusChip.tsx` |
 | `Notice` | tones info, success, warning, danger; optional title and icon | `role="alert"` for danger, `role="status"` otherwise | `components/Notice.tsx` |
 | `Card`, `CardHeader` | `as` section, div or article; `padding="none"`; header with title, description, actions and heading level | real heading element | `components/Card.tsx` |
-| `Skeleton`, `LoadingSkeleton` | grey blocks; a labelled loading region. Used only by the Audit log ("Loading audit entries…") | blocks `aria-hidden`; `role="status"` with a visually hidden "Loading…" | `components/Skeleton.tsx` |
+| `Skeleton`, `LoadingSkeleton` | grey blocks; a labelled loading region. Used by the Audit log and (UI-B4) Profile ("Loading audit entries…") | blocks `aria-hidden`; `role="status"` with a visually hidden "Loading…" | `components/Skeleton.tsx` |
 | `EmptyState` | icon, title, description, action; text `max-w-sm`. Used only by the Audit log | — | `components/EmptyState.tsx` |
+| `Stepper` (UI-B4) | ordered list with an accessible name; each step a label and a text state (Done, Current, Not started, Unknown, or a custom text such as "Approved", "Not approved"); decorative markers; vertical on small screens. Used by the KYC page | `aria-current="step"` on the current step; no progress bar role | `components/Stepper.tsx` |
 | Icons | 25 original line icons | `aria-hidden` unless titled (then `role="img"`) | `components/icons.tsx` |
 | `Dialog`, `ConfirmDialog` | native `<dialog>`; title, description, footer; `dismissible`; `variant` `center` (`max-w-md`) or `drawer` (left, navy, full height); ConfirmDialog tone primary or danger, `busy` (Cancel disabled, not dismissible), `error` shown inside. Used by the mobile nav (drawer), Wallet management freeze/unfreeze and Investigation close (center) | modal, focus moves in and returns to the opener; Escape closes unless busy; errors inside as `role="alert"` | `components/Dialog.tsx`, `ConfirmDialog.tsx` |
 | `ToastProvider`, `useToast` | tones info, success, warning, danger; at most 3; auto-dismiss after 5 s. Mounted in `App.tsx`, but **no page uses it yet** | polite `aria-live="polite"` region (deliberately not `role="status"`); "Dismiss notification" button. Never used for a money result or as the only error feedback (U8) | `components/Toast.tsx`, mounted in `App.tsx` |
@@ -463,8 +464,8 @@ All pages share the shell from §1.1.
 | S06 Sign in | `AuthPage` card; router-state notices above the form; links in the footer | — | `POST /auth/login` | every 401: `LOGIN_FAILED_MESSAGE` |
 | S07/S08 Reset | `AuthPage`; title changes per step | — | forgot-password, verify-otp, reset-password, resend-otp | expired: "Start again" |
 | S09 Change password | `AuthPage`; text "signs you out everywhere" | — | `POST /auth/change-password` | success: back to /login with a notice |
-| S10 Profile | `AuthPage`; detail card, then the form | Email and Mobile number (masked), Legal name (`firstName lastName`, or "Not set yet…"), Date of birth, Country ("Thailand (TH)") | `GET`/`PUT /customers/me` | "Loading your profile…"; "Profile saved."; 409 lock text. **No Refresh button and no refetch on focus** |
-| S11 KYC | `max-w-2xl`; "Current status" panel (Status, Verification level, Wallet created) plus a body per status: NONE → Apply; DRAFT → draft with Edit/Submit; PENDING_REVIEW → waiting; APPROVED → "Go to your wallet"; REJECTED → reason and "Apply again" | `GET /kyc/status` (`status`, `verificationLevel`, `walletCreated`, `applicationId`); `GET /kyc/applications/{id}` (level, type, masked `documentReference`, names, `createdAt`, `submittedAt`, `decidedAt`, `rejectionReason`) | status, detail, create, update, submit | conflicts: notice and reload |
+| S10 Profile | h1 "Profile" with a Refresh button; "Your details" card, then the "Date of birth and country" card (form with the required legend, or, while the KYC status is `PENDING_REVIEW` or `APPROVED`, the lock text and a "See your KYC status" link) (UI-B4) | Email and Mobile number (masked), Legal name (`firstName lastName`, or "Not set yet…"), Date of birth, Country ("Thailand (TH)") | `GET`/`PUT /customers/me`, `GET /kyc/status` | loading skeleton; "Profile saved."; 409 lock text; Refresh and refetch on focus (the form is re-initialised only if neither field was edited; a failed refresh keeps the data) |
+| S11 KYC | `max-w-2xl`; a four-step progress stepper (1 Personal details, 2 Application, 3 Submit, 4 Review and decision; `components/Stepper.tsx`, mapping in `pages/kyc/kycSteps.tsx`; step 1 from `GET /customers/me`, read alongside the status without delaying it: "Unknown" while that read is pending or if it fails, "Done" after a submit whatever it says; UI-B4), then the "Current status" card (Status, Verification level, Wallet created) plus a body per status: NONE → Apply; DRAFT → draft with Edit/Submit; PENDING_REVIEW → waiting; APPROVED → "Go to your wallet"; REJECTED → reason and "Apply again" | `GET /kyc/status` (`status`, `verificationLevel`, `walletCreated`, `applicationId`); `GET /kyc/applications/{id}` (level, type, masked `documentReference`, names, `createdAt`, `submittedAt`, `decidedAt`, `rejectionReason`) | status, detail, create, update, submit | conflicts: notice and reload |
 | S12/S13 Deposit / Withdraw | `max-w-xl`; "Your wallet" panel (balance plus operation limits); then form → confirm → result | Result: Amount (`amount`), Reference (`reference`), Status (`status`), Ledger chip (`ledgerStatus`). `id` and `walletNumber` are not shown | `GET /wallet`, `GET /wallet/limits`, `POST /wallet/deposits` or `/withdrawals` | not active: amber box instead of the form; unknown outcome: history link |
 | S14 Transfer | `max-w-xl`; steps recipient → details → confirm → result | Recipient (`maskedName`, `maskedWalletNumber`); result `TransferSummary` (Status, Reason, Direction, To, Amount, Reference, Created, Review deadline, Ledger) | lookup, `POST /transfers`, `GET /transfers/{id}`, cancel | held: amber with deadline; blocked: "The transfer was refused." |
 | S15 Transfers | full width; table and Pager | Created, Direction, Other party (masked), Amount (signed), Status chip with category, Ledger, Details link | `GET /transfers?page&size` | empty: "No transfers yet." |
@@ -723,10 +724,10 @@ The same component is used on the reset-password code step.
 
 | Field Name | Display Label | Input Component | Data Type | Required | Placeholder | Default Value | Editable | Read Only | Validation | Min/Max | Conditional Visibility | Helper Text | Error Message | API Mapping | Sensitive |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| dateOfBirth | Date of birth | TextField `type=date`, `bday` | date | Yes | none | from the profile, or "" | Yes (**the UI never locks it**) | No | Client: a real date, not after Bangkok today. Server: `@NotNull`, not in the future (business day); `409 INVALID_KYC_STATE` once locked | `max=today` | Always | — | "Enter your date of birth." / "Enter a real date." / "Date of birth cannot be in the future." / 409: "Your date of birth and country cannot be changed while your KYC application is under review or after it is approved." | `dateOfBirth` | PII |
-| countryCode | Country code | TextField `country`, `maxLength=2` | string | Yes | none | from the profile, or "" | Yes | No | Client: trimmed and upper-cased, then `^[A-Z]{2}$`. Server: `[A-Z]{2}` **plus the ISO 3166-1 list** | 2 | Always | "The 2-letter ISO country code, for example TH for Thailand." | "Enter your country code." / "Enter 2 letters, for example TH." / server: "Country must be an ISO 3166-1 alpha-2 code." | `countryCode` | PII |
+| dateOfBirth | Date of birth | TextField `type=date`, `bday` | date | Yes | none | from the profile, or "" | Yes, except while the KYC status is `PENDING_REVIEW` or `APPROVED` (UI-B4: the form is replaced by the lock text) | No | Client: a real date, not after Bangkok today. Server: `@NotNull`, not in the future (business day); `409 INVALID_KYC_STATE` once locked | `max=today` | Always | — | "Enter your date of birth." / "Enter a real date." / "Date of birth cannot be in the future." / 409: "Your date of birth and country cannot be changed while your KYC application is under review or after it is approved." | `dateOfBirth` | PII |
+| countryCode | Country code | TextField `country`, `maxLength=2`, upper-case styling, with the browser's country name beside it once 2 known letters are typed ("Thailand (TH)", polite live text; UI-B4) | string | Yes | none | from the profile, or "" | Yes | No | Client: trimmed and upper-cased, then `^[A-Z]{2}$`. Server: `[A-Z]{2}` **plus the ISO 3166-1 list** | 2 | Always | "The 2-letter ISO country code, for example TH for Thailand." | "Enter your country code." / "Enter 2 letters, for example TH." / server: "Country must be an ISO 3166-1 alpha-2 code." | `countryCode` | PII |
 
-**Actions:** "Save" ("Saving…"). A server field error is shown on the field and in the top notice. Success: "Profile saved."
+**Actions:** "Save" ("Saving…"). A server field error is shown on the field and in the top notice. Success: "Profile saved." The form has the required legend. If the KYC status read fails (first load or refresh), the form stays editable, a line says "The KYC status could not be refreshed…" with the reference, and the server's 409 decides. A save refused with `409 INVALID_KYC_STATE` keeps the lock alert and reloads both reads, so the lock card replaces the form.
 
 ### 6.7 KYC application (`/kyc`: create, apply again, edit draft) and submit
 
@@ -737,7 +738,7 @@ The same component is used on the reset-password code step.
 
 | Field Name | Display Label | Input Component | Data Type | Required | Placeholder | Default Value | Editable | Read Only | Validation | Min/Max | Conditional Visibility | Helper Text | Error Message | API Mapping | Sensitive |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| verificationLevel | Verification level | SelectField Basic/Full | enum | Yes | — | `BASIC` or the draft value | Yes | No | Server: `BASIC\|FULL` | — | Always | "The level sets your wallet limits. Both levels need only a document type and reference: no upload and no selfie." | server message on the field | `verificationLevel` | KYC |
+| verificationLevel | Verification level | SelectField Basic/Full | enum | Yes | — | `BASIC` or the draft value | Yes | No | Server: `BASIC\|FULL` | — | Always | "The level sets your wallet limits. Both levels need only a document type and reference: no upload and no selfie. Full gives the "Verified" wallet tier, with higher transfer limits." (UI-B4) | server message on the field | `verificationLevel` | KYC |
 | documentType | Document type | SelectField ID card/Passport | enum | Yes | — | `ID_CARD` or the draft value | Yes | No | Server: `ID_CARD\|PASSPORT` | — | Always | — | server message | `documentType` | KYC |
 | documentReference | Document reference | TextField `autoComplete=off`, `maxLength=50` | string | Yes | none | **always ""** (the server returns it masked) | Yes | No | Client: not blank, ≤ 50. Server: `@NotBlank @Size(50)`, no Cc/Cs/Cf, NFC/trim | 50 | Always | Create: "The number on your document, up to 50 characters. It is only shown masked after saving." Edit: "Enter the reference again: it is only shown masked after saving. Up to 50 characters." | "Enter the document reference." / "Use at most 50 characters." / server on the field | `documentReference` | KYC |
 | firstName | First name | TextField `given-name`, `maxLength=100` | string | Yes | none | "" or the draft value | Yes | No | Client: not blank, ≤ 100 (UTF-16 units). Server: `@NotBlank @Size(100) @LegalNamePart` (must contain a letter; no control or format characters, except ZWJ/ZWNJ between letters; length counted in code points) | 100 | Always | "As on your document." | "Enter the first name." / server: "First name must contain a letter." | `firstName` | PII |
@@ -754,8 +755,9 @@ The same component is used on the reset-password code step.
 **Success:** "Draft saved. Check it, then submit it for review." Focus moves to the "Current status" heading.
 
 **Submit confirmation:**
-- An amber panel "Submit your application?" with [Yes, submit] ("Submitting…") and [Not yet]. It does **not** close on Escape.
-- A 400 naming `dateOfBirth` or `countryCode` shows "Date of birth must be set in the profile before submitting." with an "Update your profile" link.
+- A `ConfirmDialog` (UI-B4) "Submit your application?" with [Yes, submit] ("Submitting…") and [Not yet]. Escape and Not yet close it and return focus to "Submit for review"; Escape is ignored while submitting.
+- A 400 naming `dateOfBirth` or `countryCode` shows "Date of birth must be set in the profile before submitting." inside the dialog with an "Update your profile" link.
+- A conflict closes the dialog, shows the page-level notice (focused) and reloads the status.
 - Success: "Application submitted for review."
 
 ### 6.8 Deposit and withdrawal (`/deposit`, `/withdraw` → `POST /wallet/deposits` or `POST /wallet/withdrawals`, with `Idempotency-Key`)
@@ -1135,7 +1137,7 @@ Form submits are covered in §6. This section covers the other interactive eleme
 | --- | --- | --- | --- | --- | --- |
 | Page mount | load | role passes the guard | `useLoad(fetcher)` | the screen's GET calls (§5) | Loading text, then data, or `LoadErrorNotice` with [Try again] |
 | Refresh | click | Available only once loaded; disabled while refreshing | `reload()` | same | "Refreshing…". On failure `RefreshFailed` ("The {what} could not be refreshed. {message} Reference: …") and the old data stays on screen |
-| Window focus | `focus` event | only once loaded | Refetch, no polling (D7). **Not wired on Profile, Wallet management or Audit log** (the audit log on purpose: every read is audited, `AuditLogPage.tsx:74-77`) | same | same as Refresh |
+| Window focus | `focus` event | only once loaded | Refetch, no polling (D7). **Not wired on Wallet management or Audit log** (Profile since UI-B4) (the audit log on purpose: every read is audited, `AuditLogPage.tsx:74-77`) | same | same as Refresh |
 | Try again | click | first load failed | `retry()` | same | loading text |
 | Pager "Previous page" / "Next page" (`nav aria-label` "Transfer pages" / "History pages") | click | Previous is disabled on page 1; Next is disabled on the last page; the pager is hidden when there is only one page | Writes `?page=` to the URL and focuses the list heading | GET with `page-1` | "Page N of M" |
 | Go to the first page | click | an empty page beyond page 1 | `onPage(1)` | GET page 0 | — |
@@ -1407,8 +1409,8 @@ Every item here is PROPOSED. None replaces an as-built decision without the owne
 | # | Observation (location) | Recommendation | Benefit | Needs backend? |
 | --- | --- | --- | --- | --- |
 | R1 | **Done in UI-B3:** client check `^\+[0-9]{8,15}$` with the error on the field (`validation.ts` `phoneNumberError`) | — | Saves a round trip | No |
-| R2 | Country is free text (`ProfilePage.tsx:196-206`) | Native `<select>` of ISO countries; `format/country.ts` already exists | No invalid codes | No |
-| R3 | Profile stays editable when locked | Disable it when the KYC status is PENDING_REVIEW or APPROVED, or a legal name is set; a server lock flag later | No wasted edits | Optional |
+| R2 | **Decided in UI-B4 (B4-Q1): no select.** The country stays a 2-letter input with the browser's country name shown beside it; a shipped list could drift from the server's ISO list | — | Fewer invalid codes | No |
+| R3 | **Done in UI-B4 (B4-Q2):** the date of birth and country are read-only while the KYC status is `PENDING_REVIEW` or `APPROVED`. A server lock flag stays a later option | — | No wasted edits | Optional |
 | R4 | Money forms show server field errors only at the top (auth forms done in UI-B3) | Use `validationErrorField` everywhere. For a refused note or description, return to the form step with the field marked and keep the key | Error appears next to its cause | No |
 | R5 | **Done in UI-B3:** change password clears the current password only on a 401 | — | Less retyping | No |
 | R6 | Every staff text (KYC and transfer reasons, freeze reason, investigation outcome) uses a 3-row textarea (`TextAreaField.tsx:15`), but line breaks are refused | Single-line input, or convert newlines, plus a live "N / 500" counter | Input type matches the rule | No |

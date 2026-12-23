@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import {
   describeError,
   validationErrorField,
@@ -8,12 +8,14 @@ import {
 import type { DocumentType, KycApplicationRequest, VerificationLevel } from '../../api/kyc';
 import { ErrorNotice } from '../../components/ErrorNotice';
 import { useFocusFirstInvalid, useSubmitGuard } from '../../components/formHooks';
+import { Button } from '../../components/Button';
+import { RequiredLegend } from '../../components/RequiredLegend';
 import { SelectField } from '../../components/SelectField';
-import { SECONDARY_BUTTON_CLASSES, SubmitButton } from '../../components/SubmitButton';
+import { SubmitButton } from '../../components/SubmitButton';
 import { TextField } from '../../components/TextField';
 import { FORM_CLASSES } from '../auth/AuthPage';
 import { collectErrors } from '../auth/validation';
-import { DOCUMENT_OPTIONS, LEVEL_OPTIONS } from './kycText';
+import { DOCUMENT_OPTIONS, LEVEL_HINT, LEVEL_OPTIONS } from './kycText';
 
 type Field = 'verificationLevel' | 'documentType' | 'documentReference' | 'firstName' | 'lastName';
 const FIELDS: readonly string[] = [
@@ -58,7 +60,10 @@ export function KycApplicationForm({
   overrides,
   save,
   onCancel,
+  headingId,
 }: {
+  /** Id of the heading that names the form (the panel's title). */
+  headingId: string;
   initial?: KycFormInitial;
   editing?: boolean;
   submitLabel: string;
@@ -68,6 +73,7 @@ export function KycApplicationForm({
   onCancel?: () => void;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
+  const legendId = useId();
   const focusFirstInvalid = useFocusFirstInvalid(formRef);
   const { busy, run } = useSubmitGuard();
   const [verificationLevel, setVerificationLevel] = useState<VerificationLevel>(
@@ -122,7 +128,15 @@ export function KycApplicationForm({
   };
 
   return (
-    <form ref={formRef} noValidate onSubmit={onSubmit} className={FORM_CLASSES}>
+    <form
+      ref={formRef}
+      noValidate
+      onSubmit={onSubmit}
+      aria-labelledby={headingId}
+      aria-describedby={legendId}
+      className={FORM_CLASSES}
+    >
+      <RequiredLegend id={legendId} />
       {error && <ErrorNotice error={error} />}
       <SelectField
         label="Verification level"
@@ -130,7 +144,7 @@ export function KycApplicationForm({
         value={verificationLevel}
         onChange={setVerificationLevel}
         options={LEVEL_OPTIONS}
-        hint="The level sets your wallet limits. Both levels need only a document type and reference: no upload and no selfie."
+        hint={LEVEL_HINT}
         error={fieldErrors.verificationLevel}
         required
       />
@@ -184,14 +198,9 @@ export function KycApplicationForm({
           {submitLabel}
         </SubmitButton>
         {onCancel && (
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={busy}
-            className={SECONDARY_BUTTON_CLASSES}
-          >
+          <Button variant="secondary" onClick={onCancel} disabled={busy}>
             Cancel
-          </button>
+          </Button>
         )}
       </div>
     </form>
