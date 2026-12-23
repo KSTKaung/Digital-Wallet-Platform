@@ -50,6 +50,7 @@ describe('navigation items by role', () => {
 
     expect(linkNames(sidebar())).toEqual([
       'Overview',
+      'My Wallet',
       'Deposit',
       'Withdrawal',
       'Transfer',
@@ -220,7 +221,7 @@ describe('mobile drawer', () => {
 
     const dialog = screen.getByRole('dialog', { name: 'Menu' });
     const mobile = within(dialog).getByRole('navigation', { name: 'Mobile' });
-    expect(within(mobile).getAllByRole('link')).toHaveLength(9);
+    expect(within(mobile).getAllByRole('link')).toHaveLength(10);
     expect(dialog.contains(document.activeElement)).toBe(true);
     // The sidebar stays the only "Main" navigation.
     expect(screen.getAllByRole('navigation', { name: 'Main' })).toHaveLength(1);

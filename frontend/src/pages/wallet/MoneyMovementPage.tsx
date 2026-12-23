@@ -518,7 +518,7 @@ function ResultStep({
       </dl>
       <p className="text-sm text-slate-700">{SIMULATED_MONEY_NOTE}</p>
       <div className="flex flex-wrap gap-2">
-        <Link to="/" className={PRIMARY_BUTTON_CLASSES}>
+        <Link to="/wallet" className={PRIMARY_BUTTON_CLASSES}>
           Back to your wallet
         </Link>
         <button type="button" onClick={onAgain} className={SECONDARY_BUTTON_CLASSES}>

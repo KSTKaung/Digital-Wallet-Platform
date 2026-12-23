@@ -38,10 +38,10 @@ How to read the columns:
 | FR-PROF-01/02 Profile | `usr.customers` | #10, #11 | §10.1 | S10 / §6.6 | IMPLEMENTED |
 | FR-KYC-01–05 KYC customer | `usr.kyc_applications`, `usr.customers` | #12–#16 | §10.1 | S11 / §6.7 | IMPLEMENTED |
 | FR-KYC-06 KYC review and wallet creation | `kyc_applications`, `customers`, `wallet.wallets`, `ledger.ledger_accounts`, `notification.notifications` | #33–#36 | §10.2 | S19, S20 / §6.11.1–2 | IMPLEMENTED |
-| FR-WAL-01/02 Wallet reads | `wallet.wallets` | #17–#20 | — | S02 | IMPLEMENTED (#18 and #19 unused by the UI) |
+| FR-WAL-01/02 Wallet reads | `wallet.wallets` | #17–#20 | — | S02, S31 | IMPLEMENTED (#18 and #19 unused by the UI) |
 | FR-WAL-03 Deposit | `wallets`, `daily_limit_usage`, `idempotency_records`, `deposits`, ledger tables, `audit_logs`, `notifications` | #22 | §1, §2 | S12 / §6.8 | IMPLEMENTED |
 | FR-WAL-04 Withdrawal | as deposit, using `withdrawals` | #23 | §1, §2 | S13 / §6.8 | IMPLEMENTED |
-| FR-WAL-05 Self-freeze | `wallets`, `ledger_accounts`, `audit_logs` | #21 | §9 | S02 / §6.10 | IMPLEMENTED |
+| FR-WAL-05 Self-freeze | `wallets`, `ledger_accounts`, `audit_logs` | #21 | §9 | S31 / §6.10 | IMPLEMENTED |
 | FR-WAL-06 Admin freeze and unfreeze | as above, plus `notifications` | #31, #32 (customer found with #41, status re-read with #42) | §9, §17 | S23 / §6.11.4 | IMPLEMENTED (the 0.1 status-read GAP is closed by PR 12) |
 | FR-LKP-01 Lookup | `lookup_attempts`, `wallets`, `audit_logs` | #24 | §3 | S14 / §6.9 | IMPLEMENTED |
 | FR-TRF-01 Transfer | `transfers`, `transfer.idempotency_records`, risk tables, wallet and ledger tables | #25 | §4, §5 | S14 / §6.9 | IMPLEMENTED |
@@ -53,7 +53,7 @@ How to read the columns:
 | FR-INV-03 Close an investigation | `investigations`, `audit_logs` | #45 | §15.2 | S29 / §6.11.6 | IMPLEMENTED (PR 10) |
 | FR-REV-01/02 Transfer review | `transfers`, `risk_reviews`, wallet and ledger tables | #37–#40 | §6.2 | S21, S22 / §6.11.3 | IMPLEMENTED |
 | FR-REV-03 Expiry and reminder | `transfers`, `notifications` | — | §6.3, §6.4 | — | IMPLEMENTED |
-| FR-HIST-01 History | `ledger.ledger_entries`, `ledger_accounts` | #30 | §8 | S17 | IMPLEMENTED |
+| FR-HIST-01 History | `ledger.ledger_entries`, `ledger_accounts` | #30 | §8 | S17; S02 activity (UI-B6) | IMPLEMENTED |
 | FR-NOTIF-01/02 Email | `notification.notifications` | — | §12 | — | IMPLEMENTED |
 | FR-NOTIF-03 Outbox retention purge | `notification.notifications` (V13 delete guard) | — | §12.1 | — | IMPLEMENTED (PR 9) |
 | FR-AUD-01 Audit | `audit.audit_logs` | — | 05 §5.7 row 19 | — | IMPLEMENTED |
@@ -101,8 +101,8 @@ These are GAPs: functionality that a document or an ADR requires or targets, but
 | U10 | No in-app notice when a KYC decision or a held transfer is decided; email only | UX | D7 rules out polling | Optional |
 | U11 | No "* Required field" legend (WCAG 3.3.2); no placeholders | UX | **Partly closed by UI-B1:** `Field` shows an `aria-hidden` `*` on required fields (`Field.tsx:29-38`); legend on the auth forms since UI-B3 (`RequiredLegend.tsx`); other forms in B4–B8 | No |
 | U12 | No idle-session warning, although doc 05 §4 states a 30 min session expiry | doc 05 §4 | none | No |
-| U13 | No copy action for the wallet number or IDs (a `CopyIcon` exists, unused) | UX | `WalletDashboard.tsx` | No |
-| U14 | `ToastProvider` is mounted but no page calls `useToast` (a gap only if a toast use is wanted; never for money results) | doc 08 §4H U8 | `Toast.tsx`; `App.tsx` | No |
+| U13 | No copy action for the wallet number or IDs | UX | **Partly closed** 2026-12-23 by UI-B6: Copy for the wallet number on My Wallet (B6-Q7); staff IDs still open (06 R19) | No |
+| U14 | `ToastProvider` is mounted but no page calls `useToast` | doc 08 §4H U8 | **Closed** 2026-12-23 by UI-B6: the wallet-number Copy uses it; money results never do | No |
 | U15 | The staff 429 countdown exists only on the customer search; other staff forms show the wait in the error notice | 06 R7 | `CustomerWalletPage.tsx:134-151` | No |
 | U16 | Staff list totals are never shown, although the API returns `totalElements` | 06 R9 | staff list pages | No |
 | U17 | Wallet management has no Refresh and no focus refetch; the status can go stale until the next search or action (INFERRED deliberate: each read is audited as `CUSTOMER_WALLET_READ`) | — | `CustomerWalletPage.tsx` | No |

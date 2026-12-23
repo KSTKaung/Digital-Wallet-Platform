@@ -1,12 +1,17 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setSession } from '../../auth/tokenStore';
 import { KYC_REQUIRED_MESSAGE } from '../../components/KycRequiredNotice';
 import { deferred, errorResponse, jsonResponse, makeJwt, stubFetch } from '../../test/http';
 import { renderRoute } from '../../test/render';
 import { ACTIVE_WALLET, FROZEN_WALLET, LIMITS } from '../../test/walletFixtures';
-import { FREEZE_WARNING, FROZEN_DONE_MESSAGE } from './WalletDashboard';
+import {
+  FREEZE_WARNING,
+  FROZEN_DONE_MESSAGE,
+  WALLET_NUMBER_COPIED,
+  WALLET_NUMBER_NOT_COPIED,
+} from './WalletDashboard';
 import { LIMITS_NOTE } from './WalletLimitsView';
 import { FROZEN_EXPLANATION } from './walletText';
 
@@ -25,13 +30,13 @@ function stubs(routes: Record<string, Handler | Handler[]> = {}) {
 }
 
 function walletRegion() {
-  return within(screen.getByRole('region', { name: 'Wallet' }));
+  return within(screen.getByRole('region', { name: 'Wallet details' }));
 }
 
 async function renderLoaded(routes: Record<string, Handler | Handler[]> = {}) {
   setSession(CUSTOMER, 900);
   const http = stubs(routes);
-  const router = renderRoute('/');
+  const router = renderRoute('/wallet');
   await walletRegion().findByText('12345678903');
   return { http, router };
 }
@@ -40,7 +45,7 @@ describe('WalletDashboard', () => {
   it('shows balance, number, status, tier, Bangkok creation time and the limits', async () => {
     setSession(CUSTOMER, 900);
     stubs();
-    renderRoute('/');
+    renderRoute('/wallet');
 
     expect(walletRegion().getByRole('status')).toHaveTextContent('Loading your wallet…');
     expect(await walletRegion().findByText('1,500.50 THB')).toBeInTheDocument();
@@ -73,7 +78,7 @@ describe('WalletDashboard', () => {
   it('does not ask for limits before KYC and shows the KYC notice on 403 KYC_REQUIRED', async () => {
     setSession(CUSTOMER, 900);
     const http = stubs({ 'GET /api/v1/wallet': () => errorResponse(403, 'KYC_REQUIRED') });
-    renderRoute('/');
+    renderRoute('/wallet');
 
     expect(await walletRegion().findByText(KYC_REQUIRED_MESSAGE)).toBeInTheDocument();
     expect(walletRegion().getByRole('link', { name: 'Go to KYC' })).toHaveAttribute('href', '/kyc');
@@ -90,7 +95,7 @@ describe('WalletDashboard', () => {
         () => jsonResponse(200, ACTIVE_WALLET),
       ],
     });
-    renderRoute('/');
+    renderRoute('/wallet');
 
     const alert = await walletRegion().findByRole('alert');
     expect(alert).toHaveTextContent('Something went wrong on our side.');
@@ -113,7 +118,7 @@ describe('WalletDashboard', () => {
   it('for a frozen wallet hides deposit, withdraw, transfer and freeze and says only staff unfreeze', async () => {
     setSession(CUSTOMER, 900);
     stubs({ 'GET /api/v1/wallet': () => jsonResponse(200, FROZEN_WALLET) });
-    renderRoute('/');
+    renderRoute('/wallet');
 
     expect(await walletRegion().findByText('Frozen')).toBeInTheDocument();
     expect(walletRegion().getByText(FROZEN_EXPLANATION)).toBeInTheDocument();
@@ -229,7 +234,7 @@ describe('WalletDashboard freeze', () => {
     expect(http.callsTo('POST', '/api/v1/wallet/freeze')).toHaveLength(1);
     await waitFor(() => expect(http.callsTo('GET', '/api/v1/wallet')).toHaveLength(2));
     // Freezing does not end the session.
-    expect(router.state.location.pathname).toBe('/');
+    expect(router.state.location.pathname).toBe('/wallet');
     // Sign out now lives in the profile menu.
     await user.click(screen.getByRole('button', { name: 'Customer' }));
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
@@ -263,5 +268,63 @@ describe('WalletDashboard freeze', () => {
     fireEvent.click(walletRegion().getByRole('button', { name: 'Yes, freeze my wallet' }));
 
     expect(await walletRegion().findByText(KYC_REQUIRED_MESSAGE)).toBeInTheDocument();
+  });
+});
+
+describe('My Wallet (UI-B6)', () => {
+  function setClipboard(writeText: ((text: string) => Promise<void>) | undefined) {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: writeText ? { writeText } : undefined,
+    });
+  }
+
+  const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+
+  afterEach(() => {
+    if (original) {
+      Object.defineProperty(navigator, 'clipboard', original);
+    } else {
+      Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
+  it('has its own page heading and is the current navigation item', async () => {
+    await renderLoaded();
+
+    expect(screen.getByRole('heading', { level: 1, name: 'My Wallet' })).toBeInTheDocument();
+    const sidebar = within(screen.getByRole('navigation', { name: 'Main' }));
+    expect(sidebar.getByRole('link', { name: 'My Wallet' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(sidebar.getByRole('link', { name: 'Overview' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('copies the wallet number and says so', async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    setClipboard(writeText);
+    await renderLoaded();
+
+    fireEvent.click(walletRegion().getByRole('button', { name: 'Copy wallet number' }));
+
+    expect(await screen.findByText(WALLET_NUMBER_COPIED)).toBeInTheDocument();
+    expect(writeText).toHaveBeenCalledWith('12345678903');
+  });
+
+  it('says when the wallet number could not be copied', async () => {
+    setClipboard(() => Promise.reject(new Error('denied')));
+    await renderLoaded();
+
+    fireEvent.click(walletRegion().getByRole('button', { name: 'Copy wallet number' }));
+
+    expect(await screen.findByText(WALLET_NUMBER_NOT_COPIED)).toBeInTheDocument();
+  });
+
+  it('offers no Copy button without a clipboard', async () => {
+    setClipboard(undefined);
+    await renderLoaded();
+
+    expect(walletRegion().queryByRole('button', { name: /Copy/ })).not.toBeInTheDocument();
   });
 });

@@ -4,7 +4,7 @@
 | --- | --- |
 | Document | 06 — UI/UX and Form Design Specification |
 | Version | 0.2 |
-| Baseline commit | `d7d904a7f4f7cbd55342cbbb3def445dbd38a152` (`main`); updated for UI-B3 (auth screens, doc 08 §4H.5) UI-B4 (Profile and KYC, §4H.6) and UI-B5 (money forms, §4H.7), 2026-12-23 |
+| Baseline commit | `d7d904a7f4f7cbd55342cbbb3def445dbd38a152` (`main`); updated for UI-B3 (auth screens, doc 08 §4H.5) UI-B4 (Profile and KYC, §4H.6), UI-B5 (money forms, §4H.7) and UI-B6 (Overview and My Wallet, §4H.8), 2026-12-23 |
 | Date | 2026-12-22 |
 | Status | Draft (as-built specification) |
 | Previous version | 0.1 at `27dca4b`, archived in [revisions/2026-11-27-27dca4b](revisions/2026-11-27-27dca4b/06-ui-ux-and-form-design-specification.md) |
@@ -53,7 +53,7 @@ Evidence: `auth/RequireAuth.tsx:21-38`, `auth/RequireRole.tsx:11-32`, `auth/Redi
 
 | Route | Element | Tab title (`handle.title`) | Guard |
 | --- | --- | --- | --- |
-| `/` | `HomePage` (content depends on role) | Home | none |
+| `/` | `HomePage` (content depends on role; h1 "Overview" for a customer, "Home" otherwise) | Home | none |
 | `/register` | `RegisterPage` | Create account | `RedirectSignedIn` |
 | `/verify` | `VerifyPage` | Verify your account | `RedirectSignedIn` |
 | `/login` | `LoginPage` (says "You are signed in" when already signed in) | Sign in | none |
@@ -62,6 +62,7 @@ Evidence: `auth/RequireAuth.tsx:21-38`, `auth/RequireRole.tsx:11-32`, `auth/Redi
 | `/settings/password` | `ChangePasswordPage` | Change password | `RequireAuth` (any role) |
 | `/profile` | `ProfilePage` | Profile | `RequireRole [CUSTOMER]` |
 | `/kyc` | `KycPage` | KYC verification | `RequireRole [CUSTOMER]` |
+| `/wallet` | `MyWalletPage` (UI-B6) | My Wallet | `RequireRole [CUSTOMER]` |
 | `/deposit`, `/withdraw` | `MoneyMovementPage kind="deposit"` / `"withdrawal"` | Deposit / Withdrawal | `RequireRole [CUSTOMER]` |
 | `/transfer` | `TransferPage` | Transfer | `RequireRole [CUSTOMER]` |
 | `/transfers`, `/transfers/:id` | `TransfersPage`, `TransferDetailPage` | Transfers / Transfer details | `RequireRole [CUSTOMER]` |
@@ -92,7 +93,7 @@ Updated 2026-12-14 (UI-B2, doc 08 §4H.4). The frame is chosen by the session in
 | --- | --- |
 | Restoring | Brand and demo badge only (avoids flicker) |
 | Signed out | Sign in · Register |
-| `CUSTOMER` | Overview · Deposit · Withdrawal · Transfer; *Activity:* Transactions · Transfers; *Account:* Profile · Verification · Security |
+| `CUSTOMER` | Overview · My Wallet (UI-B6) · Deposit · Withdrawal · Transfer; *Activity:* Transactions · Transfers; *Account:* Profile · Verification · Security |
 | `COMPLIANCE_OFFICER` | *Reviews:* KYC reviews · Transfer reviews · Investigations; *Oversight:* Audit log; *Account:* Account settings |
 | `ADMIN` | *Wallets:* Wallet management; *Oversight:* Audit log; *Account:* Account settings |
 
@@ -131,7 +132,7 @@ flowchart TD
   B -->|"Send a new code"| B
   B -->|"200"| C["Account verified: Sign in button"]
   C --> D["/login"]
-  D -->|"200"| E["/ Home: Complete KYC to continue"]
+  D -->|"200"| E["/ Overview: Complete KYC to continue"]
   E --> F["/profile: save date of birth and country"]
   F --> G["/kyc: Apply, Save draft (DRAFT)"]
   G --> H["Edit draft or Submit for review"]
@@ -140,7 +141,7 @@ flowchart TD
   J -->|"APPROVED"| K["Approved: Go to your wallet"]
   J -->|"REJECTED"| L["Not approved: reason shown, Apply again"]
   L --> G
-  K --> M["/ Home: wallet with balance and limits"]
+  K --> M["/ Overview: balance, this month, activity; /wallet: details and limits"]
 ```
 
 Break points:
@@ -218,7 +219,7 @@ Break point: the customer gets no in-app notice when a held transfer is decided.
 
 ```mermaid
 flowchart TD
-  A["Dashboard: Freeze wallet"] --> B["Inline confirm: Freeze your wallet?"]
+  A["/wallet My Wallet: Freeze wallet"] --> B["Inline confirm: Freeze your wallet?"]
   B -->|"Yes, freeze my wallet"| C["POST /wallet/freeze, 200 FROZEN"]
   C --> D["Money actions replaced by frozen explanation: contact support"]
   D --> E["ADMIN /admin/customers: Search by Email or Wallet number"]
@@ -304,7 +305,7 @@ Reading the log is itself audited, so the page never refetches on window focus (
 | # | Screen | Route | Role | Guard | Purpose | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | S01 | Home (anonymous) | `/` | anonymous | none | Landing page and platform status | IMPLEMENTED |
-| S02 | Wallet dashboard | `/` | CUSTOMER | none (content by role) | Balance, status, limits, entry points, self-freeze | IMPLEMENTED |
+| S02 | Overview | `/` | CUSTOMER | none (content by role) | Balance, status, money actions, this month, activity chart, latest transactions (UI-B6) | IMPLEMENTED |
 | S03 | Staff home | `/` | staff | none | "Staff area" links to the role's staff screens (from `staffItemsFor`) | IMPLEMENTED |
 | S04 | Create an account | `/register` | anonymous | none | Registration | IMPLEMENTED |
 | S05 | Verify your account | `/verify` | anonymous | none | OTP verification and resend | IMPLEMENTED |
@@ -333,6 +334,7 @@ Reading the log is itself audited, so the page never refetches on window focus (
 | S28 | Investigations | `/admin/investigations` | COMPLIANCE_OFFICER | staff + compliance | Paged list filtered by status (Open, All, Closed) | IMPLEMENTED (PR 10) |
 | S29 | Investigation | `/admin/investigations/:investigationId` | COMPLIANCE_OFFICER | staff + compliance | Details, risk assessment, transfer, sender; close with a staff-only outcome | IMPLEMENTED (PR 10) |
 | S30 | Audit log | `/admin/audit-log` | ADMIN, COMPLIANCE_OFFICER | staff + audit-log roles | Read-only audit entries of the role's category in a Bangkok day range | IMPLEMENTED (PR 11) |
+| S31 | My Wallet | `/wallet` | CUSTOMER | RequireRole | Wallet details with Copy, limits, entry points, self-freeze (moved from `/` in UI-B6) | IMPLEMENTED |
 
 ## 4. Design system (as built)
 
@@ -383,7 +385,7 @@ General text stays on Tailwind's slate scale (`slate-900` primary, `slate-600` s
 | Width | Used by |
 | --- | --- |
 | `max-w-5xl` | Public frame `<main>` and header; `RouteErrorPage`. The shells' `<main>` has no max width, so list pages use the whole content area |
-| `max-w-4xl` | Deposit, Withdrawal, Transfer (UI-B5: main column plus a 20rem wallet card from `lg`) |
+| `max-w-4xl` | Deposit, Withdrawal, Transfer (UI-B5: main column plus a 20rem wallet card from `lg`); My Wallet (UI-B6) |
 | `max-w-3xl` | Transfer review detail, Investigation detail |
 | `max-w-2xl` | KYC (customer), Profile (UI-B4), KYC review detail, Wallet management |
 | `max-w-xl` | Transfer details |
@@ -458,7 +460,8 @@ All pages share the shell from §1.1.
 | Screen | Layout | Data displayed (response field) | APIs | States |
 | --- | --- | --- | --- | --- |
 | S01 Home (anonymous) | h1 "Home", then Platform status | `status` from health: "Gateway is up", "Gateway returned {code} ({errorCode})" or "Gateway is unreachable" | `GET /actuator/health` | checking / ok / bad |
-| S02 Wallet dashboard | h1 "Home". **Wallet** panel (with Refresh), **Limits** panel, Platform status | Available balance (`availableBalance`, `currency`), Reserved (`reservedBalance`), Wallet number (`walletNumber`), Status chip (`status`), Tier (`tier`), Created (`createdAt`). Limits table: Minimum, Per transaction and Per day for Deposit, Withdrawal and Transfer (`min*`, `single*`, `daily*`) | `GET /wallet`, then `GET /wallet/limits`; `POST /wallet/freeze` | Loading "Loading your wallet…". No wallet: KycRequiredNotice. Error: "Try again". Limits error: wallet still shown. Not active: amber explanation replaces the actions. Freeze done: "Your wallet is now frozen." |
+| S02 Overview | h1 "Overview" (UI-B6, `pages/wallet/OverviewDashboard.tsx`). **Balance** card (with Refresh, which reloads the wallet and the history), then a grid from `lg`: **This month** and **Activity** (2 columns), then **Latest transactions**; Platform status | Available balance (`text-4xl`, R18), Reserved, Status chip, "View wallet details" (`/wallet`), Deposit / Withdraw / Transfer. This month: Money in (`DEPOSIT` + `TRANSFER_IN`) and Money out (`WITHDRAWAL` + `TRANSFER_OUT`) of the Bangkok month, summed exactly in satang (`pages/wallet/activity.ts`). Activity: grouped columns for the last 6 Bangkok months, hand-written SVG (`ActivityChart.tsx`; U3). Latest: 5 items with type, Bangkok time and signed amount, "See all transactions" | `GET /wallet` (no limits), and in parallel `GET /transactions?page=0&size=100` (U5) | Loading skeletons. No wallet: KycRequiredNotice and no activity. Wallet error: "Try again". History error: an alert in the Activity card with "Try again"; the balance stays (B6-Q5). Not active: the warning explanation replaces the actions. History longer than the 100 items: the oldest loaded month is "at least" (with a note), older months "Not covered" (B6-Q3, B6-Q4). Empty: "No transactions yet." |
+| S31 My Wallet | `max-w-4xl`; h1 "My Wallet" (`MyWalletPage.tsx`). **Wallet details** card (with Refresh), **Limits** card, Platform status not shown | Available balance (`text-3xl`), Reserved, Wallet number with **Copy** (`aria-label` "Copy wallet number"; toast "Wallet number copied." or "The wallet number could not be copied."; hidden without `navigator.clipboard`, B6-Q7), Status chip, Tier, Created. Limits table as before | `GET /wallet`, then `GET /wallet/limits`; `POST /wallet/freeze` | As the former S02: Loading, KycRequiredNotice, Try again, limits error with the wallet still shown, not-active explanation, "Your wallet is now frozen." |
 | S03 Staff home | h1 "Home", "Staff area" list (`AdminHome.tsx:17-36`), Platform status | Links per role: KYC reviews, Transfer reviews, Investigations, Wallet management, Audit log | health | — |
 | S04 Register | `AuthPage`: centred B1 `Card` (`max-w-md`) with the `h1`, an intro line, the form with the required legend, and the secondary links in a card footer (UI-B3) | — | `POST /auth/register` | "Creating account…"; a field `VALIDATION_ERROR` on its field, other errors in the top notice |
 | S05 Verify | `AuthPage` card; one code input (`font-mono tabular-nums tracking-widest`); resend block (ghost button, countdown beside it); "Register again" in the footer | email in the intro, if handed over | `POST /auth/verify-otp`, `POST /auth/resend-otp` | done: "Account verified" with a Sign in link |
@@ -852,7 +855,7 @@ sequenceDiagram
 | Action | Where | Panel | Endpoint | Success | Errors |
 | --- | --- | --- | --- | --- | --- |
 | Cancel held transfer | Transfer result step; `/transfers/:id`. Shown only when `SENT` and `PENDING_REVIEW` | "Cancel this transfer?" with [Yes, cancel the transfer] ("Cancelling…") and [Keep the transfer]. Escape closes it | `POST /transfers/{id}/cancel` (no key) | "The transfer was cancelled. The held amount is back in your available balance." | 409: "This transfer can no longer be cancelled: it has already been decided or has expired." plus a reload; 404: "We could not find this transfer." |
-| Self-freeze | Dashboard; shown only when the wallet is ACTIVE | "Freeze your wallet?" with a warning, [Yes, freeze my wallet] ("Freezing…") and [Cancel]. Escape closes it | `POST /wallet/freeze` | "Your wallet is now frozen." (focused); the wallet is reloaded | 404/403: reload; other errors are shown in the panel |
+| Self-freeze | My Wallet (`/wallet`, since UI-B6); shown only when the wallet is ACTIVE | "Freeze your wallet?" with a warning, [Yes, freeze my wallet] ("Freezing…") and [Cancel]. Escape closes it | `POST /wallet/freeze` | "Your wallet is now frozen." (focused); the wallet is reloaded | 404/403: reload; other errors are shown in the panel |
 
 ### 6.11 Staff forms
 
@@ -1149,7 +1152,11 @@ Form submits are covered in §6. This section covers the other interactive eleme
 | Audit log Refresh | click | shown once loaded; no busy state | Same filters, with `to` recomputed from the end of the To day (so newer rows appear); the list remounts and shows the skeleton. A failure **replaces** the table (no `RefreshFailed`) | same | — (`AuditLogPage.tsx:201-208,268-272`) |
 | Audit log pager | click | as other pagers | The page is kept in component state, **not** in `?page=`; focuses "Entries, page N" | GET with `page-1` | "Page N of M" |
 | Back links ("Back to …") | click | — | `Link`. The queue filter and page are **not** kept | — | — |
-| Deposit / Withdraw / Transfer (dashboard) | click | wallet `ACTIVE` | `Link` | — | When the wallet is not active, an amber explanation is shown instead |
+| Deposit / Withdraw / Transfer (Overview, My Wallet) | click | wallet `ACTIVE` | `Link` | — | When the wallet is not active, a warning explanation is shown instead |
+| Overview Refresh | click | wallet loaded; disabled while either read runs | Reloads `GET /wallet` and `GET /transactions` | both | "Refreshing…"; a failed history refresh keeps the data and shows `RefreshFailed` ("The activity could not be refreshed. …") |
+| Activity month column | mouse enter / leave | — | Shows a tooltip with the month, Money in and Money out ("at least" or "Not covered" when so) | — | Mouse only; the drawing is `aria-hidden` |
+| "Show the figures" | toggle (`<details>`) | — | Opens a table with the same figures per month | — | Keyboard and screen readers; also the contrast relief for the orange series |
+| Copy wallet number | click | `navigator.clipboard` exists | `navigator.clipboard.writeText` | — | Toast (success or danger); never for a money result (U8) |
 | `/admin` | route entry | staff guard passes | `<Navigate replace>` to the first allowed screen | — | — |
 
 ### 7.3 Multi-step money flows
@@ -1286,12 +1293,13 @@ sequenceDiagram
 | Session | `POST /auth/refresh`, `POST /auth/logout` | cookie; `X-Requested-With` | accessToken | 401 or 403 means signed out |
 | Profile | `GET` / `PUT /customers/me` | dateOfBirth, countryCode | email and phoneNumber (masked), firstName, lastName, dateOfBirth, countryCode | VALIDATION_ERROR (on the field), INVALID_KYC_STATE |
 | KYC | `GET /kyc/status`, `GET /kyc/applications/{id}`, `POST /kyc/applications`, `PUT /kyc/applications/{id}`, `POST …/submit` | level, type, documentReference, names | status, level, walletCreated, applicationId; masked reference, names, rejectionReason, timestamps | KYC_ALREADY_ACTIVE, INVALID_KYC_STATE, 404, VALIDATION_ERROR |
-| Dashboard and money pages | `GET /wallet`, `GET /wallet/limits` | — | balances, walletNumber, status, tier, createdAt; all nine limit values | WALLET_NOT_FOUND / KYC_REQUIRED |
+| My Wallet and money pages (Overview: `GET /wallet` only) | `GET /wallet`, `GET /wallet/limits` | — | balances, walletNumber, status, tier, createdAt; all nine limit values | WALLET_NOT_FOUND / KYC_REQUIRED |
 | Self-freeze | `POST /wallet/freeze` | — | status | WALLET_NOT_FOUND |
 | Deposit / withdraw | `POST /wallet/deposits`, `/withdrawals` (Idempotency-Key) | amount, currency, reference (deposit only) | amount, reference, status, ledgerStatus (not `id` or `walletNumber`) | full list in §6.8 |
 | Transfer | `GET /wallets/lookup`; `POST /transfers` (Idempotency-Key); `GET /transfers/{id}` | walletNumber; receiverWalletNumber, amount, currency, description | maskedName, maskedWalletNumber; the full Transfer | NOT_FOUND, SELF_TRANSFER, RISK_BLOCKED, WALLET_FROZEN, KYC_REQUIRED, 429, plus the money codes |
 | Transfers / detail / cancel | `GET /transfers`, `GET /transfers/{id}`, `POST /transfers/{id}/cancel` | page, size | Transfer fields (never the description) | 404/400 (not found), INVALID_TRANSFER_STATE |
 | History | `GET /transactions` | page, size | reference, type, amount, currency, postedAt, ledgerStatus | — |
+| Overview activity | `GET /transactions?page=0&size=100` | — | type, amount, postedAt (sums and chart); reference, type, amount, currency, postedAt (latest 5) | any error: alert in the Activity card |
 | KYC queue / detail / decisions | `GET /admin/kyc/applications`, `GET …/{id}`, `POST …/approve`, `POST …/reject` | status, page, size; reason | §5 S19/S20 (not shown: `createdAt` in the list, `page.totalElements`) | INVALID_KYC_STATE, VALIDATION_ERROR (reason), FORBIDDEN, NOT_FOUND |
 | Transfer queue / detail / decisions | `GET /admin/transfer-reviews`, `GET …/{transferId}`, `POST …/approve`, `POST …/reject` | page, size; reason | §5 S21/S22 | INVALID_TRANSFER_STATE, 403, VALIDATION_ERROR (reason), NOT_FOUND |
 | Wallet management: search | `POST /admin/customers/search` | email or walletNumber (body, exactly one) | maskedLegalName, maskedEmail, accountStatus, kycStatus, wallet.{maskedWalletNumber, status, tier, createdAt}; `customerId` used only in later paths | 404 (one text), VALIDATION_ERROR (`email`/`walletNumber` on the field), RATE_LIMITED with Retry-After (countdown) |
@@ -1338,17 +1346,17 @@ sequenceDiagram
 | 30 | updateKycApplication | PUT /kyc/applications/{id} | `updateApplication` (`api/kyc.ts:47`) → KYC |
 | 31 | submitKycApplication | POST /kyc/applications/{id}/submit | `submitApplication` (`api/kyc.ts:66`) → KYC |
 | 32 | getKycStatus | GET /kyc/status | `getKycStatus` (`api/kyc.ts:74`) → KYC, Home |
-| 33 | listTransactions | GET /transactions | `listTransactions` (`api/transactions.ts:14`) → History |
+| 33 | listTransactions | GET /transactions | `listTransactions` (`api/transactions.ts:14`) → History, Overview |
 | 34 | listTransfers | GET /transfers | `listTransfers` (`api/transfers.ts:63`) → Transfers |
 | 35 | createTransfer | POST /transfers | `createTransfer` (`api/transfers.ts:49`) → Transfer |
 | 36 | getTransfer | GET /transfers/{id} | `getTransfer` (`api/transfers.ts:68`) → Transfer detail and result |
 | 37 | cancelTransfer | POST /transfers/{id}/cancel | `cancelTransfer` (`api/transfers.ts:76`) → Transfer result and detail |
 | 38 | getTransferStatus | GET /transfers/{id}/status | **Not called.** `getTransfer` returns the status and more |
-| 39 | getWallet | GET /wallet | `getWallet` (`api/wallet.ts:42`) → Dashboard, money pages |
+| 39 | getWallet | GET /wallet | `getWallet` (`api/wallet.ts:42`) → Overview, My Wallet, money pages |
 | 40 | getWalletBalance | GET /wallet/balance | **Not called.** `getWallet` returns the balances |
 | 41 | createDeposit | POST /wallet/deposits | `deposit` (`api/wallet.ts:68`) → Deposit |
-| 42 | freezeWallet | POST /wallet/freeze | `freezeWallet` (`api/wallet.ts:64`) → Dashboard self-freeze |
-| 43 | getWalletLimits | GET /wallet/limits | `getLimits` (`api/wallet.ts:47`) → Dashboard, money pages |
+| 42 | freezeWallet | POST /wallet/freeze | `freezeWallet` (`api/wallet.ts:64`) → My Wallet self-freeze |
+| 43 | getWalletLimits | GET /wallet/limits | `getLimits` (`api/wallet.ts:47`) → My Wallet, money pages |
 | 44 | getWalletStatus | GET /wallet/status | **Not called.** `getWallet` returns the status |
 | 45 | createWithdrawal | POST /wallet/withdrawals | `withdraw` (`api/wallet.ts:77`) → Withdrawal |
 | 46 | lookupWallet | GET /wallets/lookup | `lookupWallet` (`api/wallet.ts:58`) → Transfer recipient step |
@@ -1364,7 +1372,7 @@ Not in `openapi.json`: `GET /actuator/health` → `getGatewayHealth` (`api/healt
 | Server field errors | Only one is returned (the first `FieldError`). It is placed on the field in Profile, KYC and the staff forms (customer search, reasons, investigation outcome), and only in the top notice elsewhere. Exception: the audit-log filters show a server 400 in the results area, without Try again (`AuditLogPage.tsx:275-287`) |
 | Identical not-found | A 404 and a 400 for a malformed id both show the same "We could not find …" text |
 | Never echoed | Only `VALIDATION_ERROR` uses server text. Every other code shows a fixed text; unknown codes show "Something went wrong. Please try again." |
-| Limits | Displayed in a table on the dashboard and as a per-operation list on the money pages, together with the Bangkok-day note |
+| Limits | Displayed in a table on My Wallet and as a per-operation list on the money pages, together with the Bangkok-day note |
 
 Client and server rules differ in these places (details in [07](07-traceability-and-open-questions.md#frontendbackend-inconsistencies-and-technical-risks)):
 - phone format;
@@ -1396,6 +1404,7 @@ All IMPLEMENTED.
 - Sections use `aria-labelledby`.
 - `role="status"` for loading and success, `role="alert"` (focused) for errors.
 - `aria-invalid` and `aria-describedby` on fields; `aria-busy` on busy buttons.
+- The activity chart (UI-B6) is `aria-hidden`; its legend names both series and "Show the figures" opens the same numbers as a table.
 - Tables have sr-only captions. Chips carry their meaning in text. Money signs ("+"/"−") are written out.
 - Escape closes the freeze, cancel and staff panels, and focus returns to the opening button.
 
@@ -1423,8 +1432,8 @@ Every item here is PROPOSED. None replaces an as-built decision without the owne
 | R13 | Remaining daily limit is not shown | Show used and remaining amounts next to "Per day" | Explains `DAILY_LIMIT_EXCEEDED` before it happens | **Yes** |
 | R16 | "Gateway" wording and raw error codes in the health panel (`HealthStatus.tsx:21-22,52`) | Rename to "Service status", show plain text, show it only when signed out | Accurate, no technical codes | No |
 | R17 | Money columns are aligned differently across tables, and none uses `tabular-nums` (for example `InvestigationsPage.tsx:235`) | Right-align them and use `tabular-nums` | Easier scanning | No |
-| R18 | The available balance has the same visual weight as a heading | Make it the dominant element | Dashboard hierarchy | No |
-| R19 | No copy action for the wallet number or IDs (also the IDs in the investigation detail and audit log). A `Toast` for "Copied" now exists (`components/Toast.tsx:52`, mounted in `App.tsx:9`) | A Copy button that uses the existing Toast | Easier hand-off | No |
+| R18 | **Done in UI-B6:** the available balance is the dominant element of the Overview (`text-4xl`) and of My Wallet (`text-3xl`) | — | Dashboard hierarchy | No |
+| R19 | **Done in UI-B6 for the wallet number** (My Wallet, B6-Q7). Still no copy action for the IDs in the investigation detail and audit log | A Copy button with the same toast for those IDs | Easier hand-off | No |
 | R20 | No unsaved-changes guard anywhere (no `beforeunload` or `useBlocker`), including staff reasons and the investigation outcome | Warn before leaving a form with unsent input | No lost input | No |
 | R21 | Confirm steps repeat few key facts: KYC and transfer approve repeat none; the freeze dialog shows only the masked wallet number (`CustomerWalletPage.tsx:477-486`) | Repeat the name and level (KYC), the amount, reference and parties (transfer), and the masked name and email (freeze) | Fewer decisions on the wrong record | No |
 | R22 | `RISK_BLOCKED` gives a bare refusal | Add a "See it in your transfers" link and a support hint, without a reason | A clear next step | No |

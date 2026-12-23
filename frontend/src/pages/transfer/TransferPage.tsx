@@ -716,7 +716,7 @@ function ResultStep({
             View transfer details
           </Link>
         )}
-        <Link to="/" className={PRIMARY_BUTTON_CLASSES}>
+        <Link to="/wallet" className={PRIMARY_BUTTON_CLASSES}>
           Back to your wallet
         </Link>
         <button type="button" onClick={onAgain} className={SECONDARY_BUTTON_CLASSES}>

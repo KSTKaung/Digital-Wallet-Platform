@@ -1,12 +1,16 @@
 import { useRef, useState, type KeyboardEvent } from 'react';
-import { Link } from 'react-router';
 import { describeError, isKycRequired, type DescribedError } from '../../api/errorMessages';
 import { freezeWallet, type Wallet } from '../../api/wallet';
 import { BangkokTime } from '../../components/BangkokTime';
+import { Button, buttonClasses, ButtonLink } from '../../components/Button';
+import { Card, CardHeader } from '../../components/Card';
 import { ErrorNotice } from '../../components/ErrorNotice';
 import { useFocusOn, useSubmitGuard } from '../../components/formHooks';
+import { CopyIcon } from '../../components/icons';
 import { KycRequiredNotice } from '../../components/KycRequiredNotice';
-import { PRIMARY_BUTTON_CLASSES, SECONDARY_BUTTON_CLASSES } from '../../components/SubmitButton';
+import { LoadingSkeleton } from '../../components/Skeleton';
+import { Notice } from '../../components/Notice';
+import { useToast } from '../../components/Toast';
 import { formatMoney } from '../../format/money';
 import { useWalletOverview } from './useWalletOverview';
 import { WalletStatusChip } from './WalletChips';
@@ -16,101 +20,99 @@ import { canMoveMoney, notActiveExplanation, SIMULATED_MONEY_NOTE, tierLabel } f
 export const FREEZE_WARNING =
   'A frozen wallet cannot move money: no deposits, withdrawals or transfers. You cannot unfreeze it yourself; only our staff can, so you will need to contact support.';
 export const FROZEN_DONE_MESSAGE = 'Your wallet is now frozen.';
-
-const PANEL_CLASSES =
-  'space-y-3 rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900';
+export const WALLET_NUMBER_COPIED = 'Wallet number copied.';
+export const WALLET_NUMBER_NOT_COPIED = 'The wallet number could not be copied.';
 
 /**
- * The customer's wallet (doc 02 §2.3; doc 05 §5.2): balance, number, status, tier, creation time
- * in Bangkok time, limits as information, the deposit, withdrawal and transfer entry points and the
- * self-service freeze. Before KYC approval the KYC notice is shown instead. Refreshed by a button
- * and on window focus (documentations/08 §4D D7).
+ * The customer's wallet on My Wallet (`/wallet`; doc 02 §2.3; doc 05 §5.2; documentations/08
+ * §4H.8 B6-Q1): balance, number (with Copy, B6-Q7), status, tier, creation time in Bangkok time,
+ * limits as information, the deposit, withdrawal and transfer entry points and the self-service
+ * freeze. Before KYC approval the KYC notice is shown instead. Refreshed by a button and on window
+ * focus (documentations/08 §4D D7).
  */
 export function WalletDashboard() {
   const { load, refreshing, refreshError, reload, retry, patchWallet } = useWalletOverview();
 
   return (
-    <>
-      <section aria-labelledby="wallet-heading" className={PANEL_CLASSES}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="wallet-heading" className="text-lg font-medium">
-            Wallet
-          </h2>
+    <div className="space-y-6">
+      <Card aria-labelledby="wallet-heading">
+        <CardHeader
+          id="wallet-heading"
+          title="Wallet details"
+          actions={
+            load.kind === 'loaded' && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={reload}
+                busy={refreshing}
+                busyText="Refreshing…"
+              >
+                Refresh
+              </Button>
+            )
+          }
+        />
+        <div className="space-y-4">
+          {load.kind === 'loading' && <LoadingSkeleton label="Loading your wallet…" />}
+          {load.kind === 'kycRequired' && <KycRequiredNotice />}
+          {load.kind === 'error' && (
+            <ErrorNotice error={load.error}>
+              <Button variant="secondary" size="sm" onClick={retry} className="mt-2">
+                Try again
+              </Button>
+            </ErrorNotice>
+          )}
           {load.kind === 'loaded' && (
-            <button
-              type="button"
-              onClick={reload}
-              disabled={refreshing}
-              aria-busy={refreshing}
-              className={SECONDARY_BUTTON_CLASSES}
-            >
-              {refreshing ? 'Refreshing…' : 'Refresh'}
-            </button>
+            <>
+              <WalletDetails wallet={load.overview.wallet} />
+              {refreshError && (
+                <p className="text-sm font-medium text-danger-700">
+                  The wallet could not be refreshed. {refreshError.message}
+                  {refreshError.correlationId && ` Reference: ${refreshError.correlationId}`}
+                </p>
+              )}
+              <MoneyActions status={load.overview.wallet.status} />
+              <FreezeSection
+                status={load.overview.wallet.status}
+                onFrozen={(status) => {
+                  patchWallet({ status });
+                  reload();
+                }}
+                onNoWallet={reload}
+              />
+            </>
           )}
         </div>
-        {load.kind === 'loading' && (
-          <p role="status" className="text-sm text-slate-600 dark:text-slate-400">
-            Loading your wallet…
-          </p>
-        )}
-        {load.kind === 'kycRequired' && <KycRequiredNotice />}
-        {load.kind === 'error' && (
-          <ErrorNotice error={load.error}>
-            <button type="button" onClick={retry} className={`${SECONDARY_BUTTON_CLASSES} mt-2`}>
-              Try again
-            </button>
-          </ErrorNotice>
-        )}
-        {load.kind === 'loaded' && (
-          <>
-            <WalletDetails wallet={load.overview.wallet} />
-            {refreshError && (
-              <p className="text-sm font-medium text-red-700 dark:text-red-400">
-                The wallet could not be refreshed. {refreshError.message}
-                {refreshError.correlationId && ` Reference: ${refreshError.correlationId}`}
-              </p>
-            )}
-            <MoneyActions status={load.overview.wallet.status} />
-            <FreezeSection
-              status={load.overview.wallet.status}
-              onFrozen={(status) => {
-                patchWallet({ status });
-                reload();
-              }}
-              onNoWallet={reload}
-            />
-          </>
-        )}
-      </section>
+      </Card>
       {load.kind === 'loaded' && (
-        <section aria-labelledby="limits-heading" className={PANEL_CLASSES}>
-          <h2 id="limits-heading" className="text-lg font-medium">
-            Limits
-          </h2>
+        <Card aria-labelledby="limits-heading">
+          <CardHeader id="limits-heading" title="Limits" />
           <LimitsTable limits={load.overview.limits} error={load.overview.limitsError} />
-        </section>
+        </Card>
       )}
-    </>
+    </div>
   );
 }
 
 function WalletDetails({ wallet }: { wallet: Wallet }) {
   return (
     <>
-      <dl className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-[auto_1fr]">
-        <dt className="font-medium">Available balance</dt>
-        <dd className="text-lg font-semibold">
+      <dl className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-[auto_1fr]">
+        <dt className="text-sm font-medium text-slate-600 sm:pt-1.5">Available balance</dt>
+        <dd className="text-3xl font-semibold text-slate-900 tabular-nums">
           {formatMoney(wallet.availableBalance, wallet.currency)}
         </dd>
         <dt className="font-medium">Reserved</dt>
-        <dd>
+        <dd className="tabular-nums">
           {formatMoney(wallet.reservedBalance, wallet.currency)}{' '}
-          <span className="text-sm text-slate-600 dark:text-slate-400">
-            (held for transfers under review)
-          </span>
+          <span className="text-sm text-slate-600">(held for transfers under review)</span>
         </dd>
         <dt className="font-medium">Wallet number</dt>
-        <dd>{wallet.walletNumber ?? '—'}</dd>
+        <dd className="flex flex-wrap items-center gap-2">
+          <span className="tabular-nums">{wallet.walletNumber ?? '—'}</span>
+          <CopyWalletNumber value={wallet.walletNumber} />
+        </dd>
         <dt className="font-medium">Status</dt>
         <dd>
           <WalletStatusChip status={wallet.status} />
@@ -122,32 +124,53 @@ function WalletDetails({ wallet }: { wallet: Wallet }) {
           <BangkokTime value={wallet.createdAt} />
         </dd>
       </dl>
-      <p className="text-sm text-slate-600 dark:text-slate-400">{SIMULATED_MONEY_NOTE}</p>
+      <p className="text-sm text-slate-600">{SIMULATED_MONEY_NOTE}</p>
     </>
   );
 }
 
+function clipboardAvailable(): boolean {
+  return typeof navigator !== 'undefined' && typeof navigator.clipboard?.writeText === 'function';
+}
+
+/**
+ * Copies the wallet number (spec 06 R19; B6-Q7) and says so in a toast, which is not a money
+ * result (U8). Not shown when the browser offers no clipboard (e.g. an insecure origin).
+ */
+function CopyWalletNumber({ value }: { value: string | undefined }) {
+  const toast = useToast();
+  if (!value || !clipboardAvailable()) {
+    return null;
+  }
+  const copy = () => {
+    navigator.clipboard.writeText(value).then(
+      () => toast.show({ tone: 'success', message: WALLET_NUMBER_COPIED }),
+      () => toast.show({ tone: 'danger', message: WALLET_NUMBER_NOT_COPIED }),
+    );
+  };
+  return (
+    <Button variant="ghost" size="sm" onClick={copy} aria-label="Copy wallet number">
+      <CopyIcon className="h-4 w-4" />
+      Copy
+    </Button>
+  );
+}
+
 /** Deposit, withdraw and transfer entry points; for a wallet that is not active, why they are missing. */
-function MoneyActions({ status }: { status: string | undefined }) {
+export function MoneyActions({ status }: { status: string | undefined }) {
   const explanation = notActiveExplanation(status);
   if (explanation !== null) {
     return (
-      <p className="rounded-md border border-amber-400 bg-amber-50 p-3 text-amber-950 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
-        {explanation}
-      </p>
+      <Notice tone="warning">
+        <p>{explanation}</p>
+      </Notice>
     );
   }
   return (
     <div className="flex flex-wrap gap-2">
-      <Link to="/deposit" className={PRIMARY_BUTTON_CLASSES}>
-        Deposit
-      </Link>
-      <Link to="/withdraw" className={PRIMARY_BUTTON_CLASSES}>
-        Withdraw
-      </Link>
-      <Link to="/transfer" className={PRIMARY_BUTTON_CLASSES}>
-        Transfer
-      </Link>
+      <ButtonLink to="/deposit">Deposit</ButtonLink>
+      <ButtonLink to="/withdraw">Withdraw</ButtonLink>
+      <ButtonLink to="/transfer">Transfer</ButtonLink>
     </div>
   );
 }
@@ -184,7 +207,7 @@ function FreezeSection({
         ref={doneRef}
         role="status"
         tabIndex={-1}
-        className="rounded-md border border-blue-300 bg-blue-50 p-3 font-medium text-blue-950 focus:outline-2 focus:outline-offset-2 focus:outline-blue-600 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-100"
+        className="rounded-md border border-l-4 border-primary-600 bg-primary-50 p-3 font-medium text-slate-900 focus:outline-2 focus:outline-offset-2 focus:outline-primary-600"
       >
         {FROZEN_DONE_MESSAGE}
       </p>
@@ -229,12 +252,12 @@ function FreezeSection({
 
   if (!confirming) {
     return (
-      <div>
+      <div className="border-t border-slate-200 pt-4">
         <button
           ref={freezeButtonRef}
           type="button"
           onClick={() => setConfirming(true)}
-          className={SECONDARY_BUTTON_CLASSES}
+          className={buttonClasses({ variant: 'secondary' })}
         >
           Freeze wallet
         </button>
@@ -246,31 +269,25 @@ function FreezeSection({
     <section
       aria-labelledby="freeze-confirm-heading"
       onKeyDown={onKeyDown}
-      className="space-y-3 rounded-lg border border-amber-400 bg-amber-50 p-4 text-amber-950 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100"
+      className="space-y-3 rounded-md border border-l-4 border-warning-500 bg-warning-50 p-4 text-slate-900"
     >
       <h3
         id="freeze-confirm-heading"
         ref={confirmHeadingRef}
         tabIndex={-1}
-        className="font-semibold focus:outline-none"
+        className="font-semibold text-warning-800 focus:outline-none"
       >
         Freeze your wallet?
       </h3>
       <p>{FREEZE_WARNING}</p>
       {error && <ErrorNotice error={error} />}
       <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={confirm}
-          disabled={busy}
-          aria-busy={busy}
-          className={PRIMARY_BUTTON_CLASSES}
-        >
-          {busy ? 'Freezing…' : 'Yes, freeze my wallet'}
-        </button>
-        <button type="button" onClick={cancel} disabled={busy} className={SECONDARY_BUTTON_CLASSES}>
+        <Button variant="danger" onClick={confirm} busy={busy} busyText="Freezing…">
+          Yes, freeze my wallet
+        </Button>
+        <Button variant="secondary" onClick={cancel} disabled={busy}>
           Cancel
-        </button>
+        </Button>
       </div>
     </section>
   );

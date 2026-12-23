@@ -483,7 +483,10 @@ describe('Withdraw page', () => {
       screen.queryByRole('region', { name: 'Confirm your withdrawal' }),
     ).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Amount (THB)')).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Back to your wallet' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'Back to your wallet' })).toHaveAttribute(
+      'href',
+      '/wallet',
+    );
   });
 
   it('shows the server validation message on the amount field', async () => {
@@ -508,7 +511,10 @@ describe('Withdraw page', () => {
 
     expect(await screen.findByText(FROZEN_EXPLANATION)).toBeInTheDocument();
     expect(screen.queryByLabelText('Amount (THB)')).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Back to your wallet' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'Back to your wallet' })).toHaveAttribute(
+      'href',
+      '/wallet',
+    );
     expect(http.callsTo('POST', WITHDRAWALS)).toHaveLength(0);
   });
 
@@ -786,7 +792,10 @@ describe('UI-B5: 409 WALLET_FROZEN on a deposit (B5-Q4)', () => {
     expect(await screen.findByText(FROZEN_EXPLANATION)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Confirm deposit' })).not.toBeInTheDocument();
     expect(screen.queryByRole('list', { name: 'Deposit steps' })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Back to your wallet' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'Back to your wallet' })).toHaveAttribute(
+      'href',
+      '/wallet',
+    );
   });
 
   it('until the reload says otherwise, the alert explains it and Confirm stays disabled', async () => {
