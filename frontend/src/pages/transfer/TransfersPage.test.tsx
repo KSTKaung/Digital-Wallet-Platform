@@ -109,7 +109,7 @@ describe('Transfers list', () => {
   });
 
   it('pages forward and back through ?page= and asks the server for the 0-based page', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup({
       [`GET ${LIST}`]: [
         () => jsonResponse(200, page([COMPLETED_TRANSFER], 0, 21, 2)),
@@ -153,7 +153,7 @@ describe('Transfers list', () => {
   });
 
   it('a page past the end offers the first page', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     setup({
       [`GET ${LIST}`]: [
         () => jsonResponse(200, page([], 4, 3, 1)),
@@ -169,7 +169,7 @@ describe('Transfers list', () => {
   });
 
   it('shows a load error with its reference and loads again on Try again', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     setup({
       [`GET ${LIST}`]: [
         () => errorResponse(500, 'SYSTEM_ERROR'),
@@ -200,7 +200,7 @@ describe('Transfers list', () => {
   });
 
   it('refreshes on the button and on window focus, keeping the data when a refresh fails', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup({
       [`GET ${LIST}`]: [
         () => jsonResponse(200, page([HELD_TRANSFER])),
@@ -277,7 +277,7 @@ describe('Transfer detail', () => {
   });
 
   it('shows another load error with a retry', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     setup({
       [`GET ${DETAIL}`]: [
         () => errorResponse(500, 'SYSTEM_ERROR'),
@@ -305,7 +305,7 @@ describe('Transfer detail', () => {
   });
 
   it('asks for confirmation; "Keep the transfer" sends nothing and returns focus', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup({ [`GET ${DETAIL}`]: () => jsonResponse(200, HELD_TRANSFER) });
     renderRoute(`/transfers/${HELD_TRANSFER.id}`);
 
@@ -320,7 +320,7 @@ describe('Transfer detail', () => {
   });
 
   it('closes the confirmation on Escape', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     setup({ [`GET ${DETAIL}`]: () => jsonResponse(200, HELD_TRANSFER) });
     renderRoute(`/transfers/${HELD_TRANSFER.id}`);
 
@@ -332,7 +332,7 @@ describe('Transfer detail', () => {
   });
 
   it('cancels once on a double click and shows the cancelled transfer', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const answer = deferred<Response>();
     const http = setup({
       [`GET ${DETAIL}`]: () => jsonResponse(200, HELD_TRANSFER),
@@ -355,7 +355,7 @@ describe('Transfer detail', () => {
   });
 
   it('a refetch still in flight when the cancel answers cannot bring the old state back', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const stale = deferred<Response>();
     const http = setup({
       [`GET ${DETAIL}`]: [() => jsonResponse(200, HELD_TRANSFER), () => stale.promise],
@@ -380,7 +380,7 @@ describe('Transfer detail', () => {
   });
 
   it('on 409 INVALID_TRANSFER_STATE explains it and reloads the detail', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup({
       [`GET ${DETAIL}`]: [
         () => jsonResponse(200, HELD_TRANSFER),
@@ -404,7 +404,7 @@ describe('Transfer detail', () => {
   });
 
   it('shows another cancel error inside the confirmation and allows a retry', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup({
       [`GET ${DETAIL}`]: () => jsonResponse(200, HELD_TRANSFER),
       [`POST ${CANCEL}`]: [
@@ -425,7 +425,7 @@ describe('Transfer detail', () => {
   });
 
   it('refreshes on the button and refetches when the window regains focus', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup({
       [`GET ${DETAIL}`]: [
         () => jsonResponse(200, HELD_TRANSFER),

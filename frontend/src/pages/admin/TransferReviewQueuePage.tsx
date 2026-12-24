@@ -3,13 +3,16 @@ import { Link } from 'react-router';
 import { listTransferReviews, type TransferReviewSummary } from '../../api/admin';
 import { STAFF_ERROR_OVERRIDES } from '../../api/errorMessages';
 import { BangkokTime } from '../../components/BangkokTime';
+import { Button } from '../../components/Button';
+import { Card } from '../../components/Card';
 import { useLoad, usePageParam } from '../../components/dataHooks';
 import { LoadErrorNotice } from '../../components/ErrorNotice';
 import { useFocusOn } from '../../components/formHooks';
 import { Pager } from '../../components/Pager';
 import { RefreshFailed } from '../../components/RefreshFailed';
+import { LoadingSkeleton } from '../../components/Skeleton';
 import { StatusChip } from '../../components/StatusChip';
-import { LINK_CLASSES, SECONDARY_BUTTON_CLASSES } from '../../components/SubmitButton';
+import { LINK_CLASSES } from '../../components/SubmitButton';
 import { formatMoney } from '../../format/money';
 import {
   EMPTY_TRANSFER_QUEUE_MESSAGE,
@@ -33,7 +36,7 @@ export function TransferReviewQueuePage() {
       <h1 id="transfer-queue-heading" className="text-xl font-semibold">
         Transfer reviews
       </h1>
-      <div className="space-y-1 text-sm text-slate-700 dark:text-slate-300">
+      <div className="space-y-1 text-sm text-slate-700">
         <p>{QUEUE_PAGING_NOTE}</p>
         <p>{QUEUE_OVERDUE_NOTE}</p>
       </div>
@@ -73,38 +76,34 @@ function TransferQueue({
   useFocusOn(headingRef, focusHeading);
 
   return (
-    <section aria-labelledby="transfer-queue-list-heading" className="space-y-3">
+    <Card aria-labelledby="transfer-queue-list-heading" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2
           id="transfer-queue-list-heading"
           ref={headingRef}
           tabIndex={-1}
-          className="text-lg font-medium focus:outline-none"
+          className="text-lg font-semibold text-slate-900 focus:outline-none"
         >
           Held for review, page {page}
         </h2>
         {load.kind === 'loaded' && (
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={reload}
-            disabled={refreshing}
-            aria-busy={refreshing}
-            className={SECONDARY_BUTTON_CLASSES}
+            busy={refreshing}
+            busyText="Refreshing…"
           >
-            {refreshing ? 'Refreshing…' : 'Refresh'}
-          </button>
+            Refresh
+          </Button>
         )}
       </div>
-      {load.kind === 'loading' && (
-        <p role="status" className="text-sm text-slate-600 dark:text-slate-400">
-          Loading transfers…
-        </p>
-      )}
+      {load.kind === 'loading' && <LoadingSkeleton label="Loading transfers…" />}
       {load.kind === 'error' && (
         <LoadErrorNotice error={load.error} overrides={STAFF_ERROR_OVERRIDES}>
-          <button type="button" onClick={retry} className={`${SECONDARY_BUTTON_CLASSES} mt-2`}>
+          <Button variant="secondary" size="sm" onClick={retry} className="mt-2">
             Try again
-          </button>
+          </Button>
         </LoadErrorNotice>
       )}
       {load.kind === 'loaded' && (
@@ -130,7 +129,7 @@ function TransferQueue({
           />
         </>
       )}
-    </section>
+    </Card>
   );
 }
 
@@ -150,9 +149,9 @@ function QueueTable({
     return page > 1 ? (
       <div className="space-y-2">
         <p>There are no transfers on this page.</p>
-        <button type="button" onClick={() => onPage(1)} className={SECONDARY_BUTTON_CLASSES}>
+        <Button variant="secondary" size="sm" onClick={() => onPage(1)}>
           Go to the first page
-        </button>
+        </Button>
       </div>
     ) : (
       <p>{EMPTY_TRANSFER_QUEUE_MESSAGE}</p>
@@ -163,7 +162,7 @@ function QueueTable({
       <table className="w-full text-left text-sm">
         <caption className="sr-only">Transfers held for review, soonest deadline first</caption>
         <thead>
-          <tr className="border-b border-slate-300 dark:border-slate-600">
+          <tr className="border-b border-slate-300 text-slate-600">
             <th scope="col" className="py-2 pr-4 font-medium">
               Reference
             </th>
@@ -188,10 +187,10 @@ function QueueTable({
           {items.map((item, index) => (
             <tr
               key={item.transferId ?? index}
-              className="border-b border-slate-200 align-top last:border-0 dark:border-slate-700"
+              className="border-b border-slate-200 align-top last:border-0"
             >
               <td className="py-2 pr-4 font-mono break-all">{item.reference ?? '—'}</td>
-              <td className="py-2 pr-4 text-right whitespace-nowrap">
+              <td className="py-2 pr-4 text-right whitespace-nowrap tabular-nums">
                 {formatMoney(item.amount, item.currency)}
               </td>
               <td className="py-2 pr-4">
@@ -205,7 +204,7 @@ function QueueTable({
                   </span>
                 )}
               </td>
-              <td className="py-2 pr-4 text-right">{item.score ?? '—'}</td>
+              <td className="py-2 pr-4 text-right tabular-nums">{item.score ?? '—'}</td>
               <td className="py-2">
                 {item.transferId !== undefined && (
                   <Link

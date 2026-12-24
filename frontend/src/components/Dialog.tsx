@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react';
+import { useId, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 
 const FOCUSABLE =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -27,7 +27,10 @@ const PANEL_CLASSES: Readonly<Record<'center' | 'drawer', string>> = {
 
 /**
  * A modal dialog on the native `<dialog>`: the browser makes the rest of the page inert and traps
- * Tab. Focus moves in on open and returns to the opener on close. Escape calls `onClose` only
+ * Tab. Focus moves in on open and returns to the opener on close. Opening and closing happen in a
+ * layout effect, whose cleanup React runs before any layout effect of the same commit: a page that
+ * closes the dialog and focuses a result or a field in one update (useFocusOn) therefore focuses it
+ * after the dialog is closed, when the rest of the page is no longer inert. Escape calls `onClose` only
  * when `dismissible`. The content is mounted only while open.
  */
 export function Dialog({
@@ -49,7 +52,7 @@ export function Dialog({
 
   // One effect owns open → close: its cleanup closes the dialog and hands the focus back, whether
   // `open` turns false or the component unmounts (and StrictMode's re-run reopens it cleanly).
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = ref.current;
     if (!open || !dialog) return;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -59,8 +62,12 @@ export function Dialog({
     target?.focus();
     return () => {
       shownRef.current = false;
+      // Read before close(): the focus is in the dialog, or was lost with its content. Anywhere else
+      // (for example the new page's heading, when the drawer closes after a navigation) it stays.
+      const active = document.activeElement;
+      const lost = active === null || active === document.body || dialog.contains(active);
       if (dialog.open) dialog.close();
-      if (opener?.isConnected) opener.focus();
+      if (lost && opener?.isConnected) opener.focus();
     };
   }, [open, initialFocusRef]);
 

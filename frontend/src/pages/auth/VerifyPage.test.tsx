@@ -60,7 +60,7 @@ describe('VerifyPage opened directly', () => {
   });
 
   it('verifies with the entered password and clears the form', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = stubs();
     await renderRouteReady('/verify');
 
@@ -78,7 +78,7 @@ describe('VerifyPage opened directly', () => {
   });
 
   it('checks the code format before sending', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = stubs();
     await renderRouteReady('/verify');
 
@@ -97,7 +97,7 @@ describe('VerifyPage opened directly', () => {
     ['OTP_EXPIRED', /The code has expired\. Request a new code\./],
     ['OTP_ATTEMPTS_EXCEEDED', /Too many wrong codes\. Request a new code\./],
   ])('shows %s with its reference and focuses the message', async (code, text) => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubs(() => errorResponse(400, code, 'Invalid or expired code'));
     await renderRouteReady('/verify');
 
@@ -111,7 +111,7 @@ describe('VerifyPage opened directly', () => {
   });
 
   it('shows the wait on 429', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubs(() => rateLimited('17'));
     await renderRouteReady('/verify');
 
@@ -124,7 +124,7 @@ describe('VerifyPage opened directly', () => {
   });
 
   it('resends a code with a neutral confirmation and restarts the countdown', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = stubs();
     await renderRouteReady('/verify');
 
@@ -144,7 +144,7 @@ describe('VerifyPage opened directly', () => {
   });
 
   it('asks for the email before resending', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = stubs();
     await renderRouteReady('/verify');
 
@@ -156,7 +156,7 @@ describe('VerifyPage opened directly', () => {
   });
 
   it('shows the Retry-After wait when resend is rate limited and waits that long', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubs(undefined, () => rateLimited('30'));
     await renderRouteReady('/verify');
 
@@ -221,7 +221,7 @@ describe('VerifyPage after registration', () => {
   });
 
   it('takes the hand-off once: a second visit (like a reload) shows the full form', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubs();
     putRegistration({ email: 'a@example.com', password: PASSWORD });
     const router = await renderRouteReady('/verify');
@@ -239,7 +239,7 @@ describe('VerifyPage after registration', () => {
   });
 
   it('keeps the hand-off under React StrictMode (double render and effects)', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = stubs();
     putRegistration({ email: 'a@example.com', password: PASSWORD });
     const router = createMemoryRouter(routes, { initialEntries: ['/verify'] });

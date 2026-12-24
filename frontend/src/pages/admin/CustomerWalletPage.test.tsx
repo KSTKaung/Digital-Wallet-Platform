@@ -41,7 +41,7 @@ type Routes = Parameters<typeof stubFetch>[0];
 
 function setup(routes: Routes = {}) {
   setSession(ADMIN, 900);
-  const user = userEvent.setup();
+  const user = userEvent.setup({ delay: null });
   const http = stubFetch({ 'GET /actuator/health': health, ...routes });
   const router = renderRoute(PAGE);
   return { user, http, router };

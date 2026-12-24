@@ -74,7 +74,7 @@ describe('ProfilePage', () => {
 
   it('saves the date of birth and an upper-cased country, then shows the notice', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = stubs();
     renderRoute('/profile');
 
@@ -92,7 +92,7 @@ describe('ProfilePage', () => {
 
   it('checks the fields before sending and focuses the first invalid one', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = stubs();
     renderRoute('/profile');
 
@@ -111,7 +111,7 @@ describe('ProfilePage', () => {
 
   it('refuses a future date of birth before sending', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = stubs();
     renderRoute('/profile');
 
@@ -127,7 +127,7 @@ describe('ProfilePage', () => {
 
   it('marks the field a server validation error names', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubs(() =>
       errorResponse(400, 'VALIDATION_ERROR', 'countryCode: must be an ISO 3166-1 alpha-2 code'),
     );
@@ -148,7 +148,7 @@ describe('ProfilePage', () => {
 
   it('explains the lock on 409 INVALID_KYC_STATE', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubs(() => errorResponse(409, 'INVALID_KYC_STATE', 'locked'), FULL_PROFILE);
     renderRoute('/profile');
 
@@ -164,7 +164,7 @@ describe('ProfilePage', () => {
 
   it('sends one request for a double click', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const pending = deferred<Response>();
     const http = stubs(() => pending.promise);
     renderRoute('/profile');
@@ -181,7 +181,7 @@ describe('ProfilePage', () => {
 
   it('shows a load error with its reference and retries', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = stubFetch({
       'GET /api/v1/customers/me': [
         () => errorResponse(500, 'SYSTEM_ERROR'),
@@ -211,7 +211,7 @@ describe('ProfilePage', () => {
   it('writes nothing to web storage', async () => {
     setSession(CUSTOMER, 900);
     const setItem = vi.spyOn(Storage.prototype, 'setItem');
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubs();
     renderRoute('/profile');
 
@@ -281,7 +281,7 @@ describe('ProfilePage page layout and legend', () => {
 describe('ProfilePage country name (B4-Q1)', () => {
   it('shows the name only for a known 2-letter code, trimmed and upper-cased', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubsWithKyc(kycStatus('NONE'), () => jsonResponse(200, EMPTY_PROFILE));
     renderRoute('/profile');
 
@@ -311,7 +311,7 @@ describe('ProfilePage country name (B4-Q1)', () => {
 
   it('still sends the code upper-cased', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = stubsWithKyc(kycStatus('NONE'), () => jsonResponse(200, EMPTY_PROFILE));
     renderRoute('/profile');
 
@@ -364,7 +364,7 @@ describe('ProfilePage lock while KYC holds the profile (B4-Q2)', () => {
 
   it('keeps the form editable when the status cannot be read, and the 409 stays handled', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = stubFetch({
       [`GET ${ME}`]: () => jsonResponse(200, FULL_PROFILE),
       [`GET ${KYC_STATUS}`]: () => errorResponse(500, 'SYSTEM_ERROR'),
@@ -383,7 +383,7 @@ describe('ProfilePage lock while KYC holds the profile (B4-Q2)', () => {
 
   it('a refresh whose status read fails shows the form again and says so', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubsWithKyc([kycStatus('PENDING_REVIEW'), () => errorResponse(500, 'SYSTEM_ERROR')]);
     renderRoute('/profile');
 
@@ -399,7 +399,7 @@ describe('ProfilePage lock while KYC holds the profile (B4-Q2)', () => {
 
   it('a save refused with 409 keeps the alert and reads again, so the lock card follows', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = stubFetch({
       [`GET ${ME}`]: () => jsonResponse(200, FULL_PROFILE),
       [`GET ${KYC_STATUS}`]: [kycStatus('DRAFT'), kycStatus('PENDING_REVIEW')],
@@ -424,7 +424,7 @@ describe('ProfilePage lock while KYC holds the profile (B4-Q2)', () => {
 
   it('an older refetch answered after a save does not bring the old values back', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const old = deferred<Response>();
     const saved = { ...FULL_PROFILE, dateOfBirth: '2000-01-01', countryCode: 'JP' };
     stubFetch({
@@ -458,7 +458,7 @@ describe('ProfilePage lock while KYC holds the profile (B4-Q2)', () => {
 
   it('a refresh that brings PENDING_REVIEW replaces the form with the lock message', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubsWithKyc([kycStatus('DRAFT'), kycStatus('PENDING_REVIEW')]);
     renderRoute('/profile');
 
@@ -480,7 +480,7 @@ describe('ProfilePage refresh (B4-Q4)', () => {
 
   it('the Refresh button shows a busy state and updates the details card', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const second = deferred<Response>();
     stubsWithKyc(kycStatus('NONE'), [() => jsonResponse(200, FULL_PROFILE), () => second.promise]);
     renderRoute('/profile');
@@ -500,7 +500,7 @@ describe('ProfilePage refresh (B4-Q4)', () => {
 
   it('re-initialises the form from a refetch while nothing was edited', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = stubsWithKyc(kycStatus('NONE'), [
       () => jsonResponse(200, FULL_PROFILE),
       () => jsonResponse(200, CHANGED),
@@ -520,7 +520,7 @@ describe('ProfilePage refresh (B4-Q4)', () => {
 
   it('updates the details card but never overwrites a field the user edited', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubsWithKyc(kycStatus('NONE'), [
       () => jsonResponse(200, FULL_PROFILE),
       () => jsonResponse(200, CHANGED),
@@ -556,7 +556,7 @@ describe('ProfilePage refresh (B4-Q4)', () => {
 
   it('keeps the data and says so when a refresh fails', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubsWithKyc(kycStatus('NONE'), [
       () => jsonResponse(200, FULL_PROFILE),
       () => errorResponse(500, 'SYSTEM_ERROR'),

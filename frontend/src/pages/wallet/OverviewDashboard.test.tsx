@@ -104,7 +104,7 @@ describe('Overview (UI-B6)', () => {
   });
 
   it('says "at least" and marks older months not covered when the history is longer', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await renderOverview({ 'GET /api/v1/transactions': () => page(DECEMBER.slice(0, 5), 150) });
 
     const month = region('This month');
@@ -152,7 +152,7 @@ describe('Overview (UI-B6)', () => {
   });
 
   it('keeps the balance when the history cannot be loaded, and loads again on Try again', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await renderOverview({
       'GET /api/v1/transactions': [() => errorResponse(500, 'SYSTEM_ERROR'), () => page(DECEMBER)],
     });
@@ -167,7 +167,7 @@ describe('Overview (UI-B6)', () => {
   });
 
   it('refreshes the wallet and the history on the button, keeping the data on a failure', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await renderOverview({
       'GET /api/v1/transactions': [() => page(DECEMBER), () => errorResponse(500, 'SYSTEM_ERROR')],
     });

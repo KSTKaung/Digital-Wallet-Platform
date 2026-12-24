@@ -28,7 +28,7 @@ async function signIn(user: ReturnType<typeof userEvent.setup>) {
 
 describe('LoginPage', () => {
   it('signs in, keeps the token in memory only and goes home', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const setItem = vi.spyOn(Storage.prototype, 'setItem');
     const http = stubs();
     const router = renderRoute('/login');
@@ -48,7 +48,7 @@ describe('LoginPage', () => {
   });
 
   it('returns to a safe "from" path after signing in', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubs();
     const router = renderRoute('/login', { from: '/settings/password' });
 
@@ -63,7 +63,7 @@ describe('LoginPage', () => {
   it.each(['//evil.example', 'https://evil.example', '/login', '/\\evil.example'])(
     'ignores the unsafe "from" %s and goes home',
     async (from) => {
-      const user = userEvent.setup();
+      const user = userEvent.setup({ delay: null });
       stubs();
       const router = renderRoute('/login', { from });
 
@@ -77,7 +77,7 @@ describe('LoginPage', () => {
   );
 
   it('lands a compliance officer on /admin, which opens the KYC queue', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const officer = makeJwt({ sub: 'staff-c1', roles: ['COMPLIANCE_OFFICER'], sid: 'sc' });
     stubFetch({
       'POST /api/v1/auth/refresh': () => errorResponse(401, 'UNAUTHORIZED'),
@@ -103,7 +103,7 @@ describe('LoginPage', () => {
     ['a customer page', '/transfers', '/admin/customers'],
     ['a staff page', '/admin', '/admin/customers'],
   ])('lands an admin with %s on Wallet management', async (_name, from, expected) => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubs(() => tokenResponse(makeJwt({ sub: 'staff-a1', roles: ['ADMIN'], sid: 'sa' })));
     const router = renderRoute('/login', from === undefined ? undefined : { from });
 
@@ -116,7 +116,7 @@ describe('LoginPage', () => {
   });
 
   it('never returns a customer to a staff page', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubs();
     const router = renderRoute('/login', { from: '/admin/kyc' });
 
@@ -127,7 +127,7 @@ describe('LoginPage', () => {
   });
 
   it('shows one generic message for every failed sign-in and clears the password', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubs(() => errorResponse(401, 'UNAUTHORIZED', 'Authentication required'));
     renderRoute('/login');
 
@@ -142,7 +142,7 @@ describe('LoginPage', () => {
   });
 
   it('shows the wait on 429', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubs(() =>
       jsonResponse(
         429,
@@ -160,7 +160,7 @@ describe('LoginPage', () => {
   });
 
   it('asks for missing fields without sending anything', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = stubs();
     renderRoute('/login');
 

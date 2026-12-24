@@ -55,7 +55,7 @@ describe('route focus', () => {
   });
 
   it('moves focus into the new page after a navigation click', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     setSession(CUSTOMER, 900);
     stubs();
     const router = renderRoute('/');

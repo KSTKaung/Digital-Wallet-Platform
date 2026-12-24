@@ -37,7 +37,7 @@ describe('ChangePasswordPage', () => {
 
   it('changes the password, ends the session and asks to sign in again', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = stubs();
     const router = renderRoute('/settings/password');
 
@@ -64,7 +64,7 @@ describe('ChangePasswordPage', () => {
 
   it('shows "Current password is incorrect" on 401 and never refreshes', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = stubs(() => errorResponse(401, 'UNAUTHORIZED', 'Authentication required'));
     const router = renderRoute('/settings/password');
 
@@ -84,7 +84,7 @@ describe('ChangePasswordPage', () => {
 
   it('shows a policy refusal from the server', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubs(() =>
       errorResponse(400, 'VALIDATION_ERROR', 'newPassword: must not repeat a recent password'),
     );
@@ -105,7 +105,7 @@ describe('ChangePasswordPage', () => {
 
   it('checks the fields before sending', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = stubs();
     renderRoute('/settings/password');
 
@@ -124,7 +124,7 @@ describe('ChangePasswordPage', () => {
 
   it('sends one request for a double click', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const pending = deferred<Response>();
     const http = stubs(() => pending.promise);
     renderRoute('/settings/password');
@@ -140,7 +140,7 @@ describe('ChangePasswordPage', () => {
 
   it('goes to /login with the session-ended notice when the session had already ended', async () => {
     setSession(CUSTOMER, 0); // expired: change-password refreshes first, and the refresh is refused
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = stubs();
     const router = renderRoute('/settings/password');
 

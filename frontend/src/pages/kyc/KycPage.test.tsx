@@ -136,7 +136,7 @@ describe('KycPage by status', () => {
 
   it('DRAFT after a reload: loads the draft by the status id, then edits and submits it', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http, state } = stubKyc(status('DRAFT'), {
       [`PUT ${DETAIL_PATH}`]: () => jsonResponse(200, { ...DRAFT, lastName: 'King' }),
       [`POST ${DETAIL_PATH}/submit`]: () => {
@@ -250,7 +250,7 @@ describe('KycPage by status', () => {
 
   it('shows a detail load error with its reference, keeps the status and retries', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = stubKyc(status('DRAFT'), {
       [`GET ${DETAIL_PATH}`]: [
         () => errorResponse(503, 'SERVICE_DEGRADED'),
@@ -286,7 +286,7 @@ describe('KycPage by status', () => {
 
   it('shows a load error with its reference and retries', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = stubKyc(status('NONE'), {
       'GET /api/v1/kyc/status': [
         () => errorResponse(503, 'SERVICE_DEGRADED'),
@@ -318,7 +318,7 @@ describe('KycPage create, edit and submit', () => {
   it('creates a draft, edits it, confirms and submits it', async () => {
     setSession(CUSTOMER, 900);
     const setItem = vi.spyOn(Storage.prototype, 'setItem');
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http, state } = stubKyc(status('NONE'), {
       'POST /api/v1/kyc/applications': () => jsonResponse(201, DRAFT),
       'PUT /api/v1/kyc/applications/app-1': () =>
@@ -405,7 +405,7 @@ describe('KycPage create, edit and submit', () => {
 
   it('checks the form before sending', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = stubKyc(status('NONE'));
     renderRoute('/kyc');
 
@@ -420,7 +420,7 @@ describe('KycPage create, edit and submit', () => {
 
   it('marks the field a server validation error names', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubKyc(status('NONE'), {
       'POST /api/v1/kyc/applications': () =>
         errorResponse(400, 'VALIDATION_ERROR', 'firstName: must contain a letter'),
@@ -438,7 +438,7 @@ describe('KycPage create, edit and submit', () => {
 
   it('409 KYC_ALREADY_ACTIVE on create: explains it and reloads the status', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http, state } = stubKyc(status('NONE'), {
       'POST /api/v1/kyc/applications': () => {
         state.status = status('PENDING_REVIEW');
@@ -460,7 +460,7 @@ describe('KycPage create, edit and submit', () => {
 
   it('409 INVALID_KYC_STATE on submit: explains it and shows the latest status', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { state } = stubKyc(status('DRAFT'), {
       'POST /api/v1/kyc/applications/app-1/submit': () => {
         state.status = status('PENDING_REVIEW');
@@ -480,7 +480,7 @@ describe('KycPage create, edit and submit', () => {
 
   it('409 INVALID_KYC_STATE on edit: explains it and shows the latest status', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { state } = stubKyc(status('DRAFT'), {
       'PUT /api/v1/kyc/applications/app-1': () => {
         state.status = status('APPROVED', 'BASIC', true);
@@ -500,7 +500,7 @@ describe('KycPage create, edit and submit', () => {
 
   it('404 on submit: explains it and reloads the status and its application', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http, state } = stubKyc(status('DRAFT'), {
       [`POST ${DETAIL_PATH}/submit`]: () => {
         state.status = status('NONE');
@@ -520,7 +520,7 @@ describe('KycPage create, edit and submit', () => {
 
   it('submit without date of birth: explains it and links to the profile', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubKyc(status('DRAFT'), {
       'POST /api/v1/kyc/applications/app-1/submit': () =>
         errorResponse(
@@ -545,7 +545,7 @@ describe('KycPage create, edit and submit', () => {
 
   it('keeps the draft reachable when moving to another page and back', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http, state } = stubKyc(status('NONE'), {
       'POST /api/v1/kyc/applications': () => {
         state.status = status('DRAFT');
@@ -571,7 +571,7 @@ describe('KycPage create, edit and submit', () => {
 
   it('after a create, a focus refetch loads the application the status reports', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http, state } = stubKyc(status('NONE'), {
       'POST /api/v1/kyc/applications': () => {
         state.status = status('DRAFT');
@@ -614,7 +614,7 @@ describe('KycPage create, edit and submit', () => {
 describe('KycPage freshness (no polling)', () => {
   it('refreshes with the button, keeping the page while it loads', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const second = deferred<Response>();
     const { http } = stubKyc(status('PENDING_REVIEW'), {
       'GET /api/v1/kyc/status': [
@@ -657,7 +657,7 @@ describe('KycPage freshness (no polling)', () => {
 
   it('a refetch still in flight when a submit answers cannot bring the draft back', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const stale = deferred<Response>();
     const { http } = stubKyc(status('DRAFT'), {
       'GET /api/v1/kyc/status': [() => jsonResponse(200, status('DRAFT')), () => stale.promise],
@@ -687,7 +687,7 @@ describe('KycPage freshness (no polling)', () => {
 
   it('keeps the last status and shows the error when a refresh fails', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubKyc(status('PENDING_REVIEW'), {
       'GET /api/v1/kyc/status': [
         () => jsonResponse(200, status('PENDING_REVIEW')),
@@ -929,7 +929,7 @@ describe('KycPage stepper (step 1 from the profile, steps 2-4 from the status)',
 
   it('never waits for the profile: a read that does not answer blocks neither the page nor Refresh', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const never = deferred<Response>();
     const { http } = stubKyc(status('PENDING_REVIEW'), { [`GET ${ME}`]: () => never.promise });
     renderRoute('/kyc');
@@ -964,7 +964,7 @@ describe('KycPage stepper (step 1 from the profile, steps 2-4 from the status)',
 
   it('reads the profile again with the Refresh button and on focus', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = stubKyc(status('NONE'), {
       [`GET ${ME}`]: [
         () => jsonResponse(200, PROFILE_PARTIAL),
@@ -990,7 +990,7 @@ describe('KycPage stepper (step 1 from the profile, steps 2-4 from the status)',
 
   it('moves on when a draft is saved: the application is done and submit is current', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubKyc(status('NONE'), {
       ...asProfile(PROFILE_FULL),
       'POST /api/v1/kyc/applications': () => jsonResponse(201, DRAFT),
@@ -1040,7 +1040,7 @@ describe('KycPage submit confirmation dialog (B4-Q3)', () => {
 
   it('opens a dialog with the same title and text, and Not yet returns focus', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = stubKyc(status('DRAFT'));
     renderRoute('/kyc');
 
@@ -1058,7 +1058,7 @@ describe('KycPage submit confirmation dialog (B4-Q3)', () => {
 
   it('Escape closes it and returns focus to Submit for review', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = stubKyc(status('DRAFT'));
     renderRoute('/kyc');
 
@@ -1072,7 +1072,7 @@ describe('KycPage submit confirmation dialog (B4-Q3)', () => {
 
   it('is busy while submitting: both buttons disabled and Escape does not close it', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const pending = deferred<Response>();
     stubKyc(status('DRAFT'), { [`POST ${DETAIL_PATH}/submit`]: () => pending.promise });
     renderRoute('/kyc');
@@ -1094,7 +1094,7 @@ describe('KycPage submit confirmation dialog (B4-Q3)', () => {
 
   it('shows the profile error and its link inside the open dialog, and can be retried', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubKyc(status('DRAFT'), {
       [`POST ${DETAIL_PATH}/submit`]: () =>
         errorResponse(
@@ -1125,7 +1125,7 @@ describe('KycPage submit confirmation dialog (B4-Q3)', () => {
 
   it('a refused submit closes the dialog, explains it on the page and reloads', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { state } = stubKyc(status('DRAFT'), {
       [`POST ${DETAIL_PATH}/submit`]: () => {
         state.status = status('PENDING_REVIEW');
@@ -1159,7 +1159,7 @@ describe('KycPage legends, hint, title and chip', () => {
 
   it('the apply-again form and the draft edit form have the legend too', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubKyc(status('REJECTED'));
     renderRoute('/kyc');
 
@@ -1171,7 +1171,7 @@ describe('KycPage legends, hint, title and chip', () => {
 
   it('the draft edit form is named by the draft heading and has the legend', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubKyc(status('DRAFT'));
     renderRoute('/kyc');
 
@@ -1211,7 +1211,7 @@ describe('KycPage legends, hint, title and chip', () => {
 
   it('shows the status as a chip and a failed refresh in the danger colour', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubKyc(status('PENDING_REVIEW'), {
       'GET /api/v1/kyc/status': [
         () => jsonResponse(200, status('PENDING_REVIEW')),

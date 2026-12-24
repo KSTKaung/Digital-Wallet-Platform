@@ -84,7 +84,7 @@ describe('Deposit page', () => {
   });
 
   it('form → confirm → result: one exact request with a UUID key, showing ledgerStatus', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open('/deposit');
 
     await review(user, '150.5', 'Rent share');
@@ -110,7 +110,7 @@ describe('Deposit page', () => {
   });
 
   it('sends the amount exactly as checked, with no float rounding and no note when empty', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open('/deposit');
 
     await review(user, '0000.30');
@@ -121,7 +121,7 @@ describe('Deposit page', () => {
   });
 
   it('renders a ledgerStatus other than POSTED from the response', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await open('/deposit', {
       [`POST ${DEPOSITS}`]: () =>
         jsonResponse(201, { ...DEPOSIT_RESULT, ledgerStatus: 'PENDING_POST' }),
@@ -143,7 +143,7 @@ describe('Deposit page', () => {
     ['abc', AMOUNT_MESSAGES.format],
     ['999999999999999999', AMOUNT_MESSAGES.tooLarge],
   ])('refuses the amount %j in the browser and focuses the field', async (amount, message) => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open('/deposit');
 
     if (amount === '') {
@@ -161,7 +161,7 @@ describe('Deposit page', () => {
   });
 
   it('refuses a note without a letter or digit', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await open('/deposit');
 
     await review(user, '150', '***');
@@ -173,7 +173,7 @@ describe('Deposit page', () => {
   });
 
   it('a double click sends exactly one request with one key', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const answer = deferred<Response>();
     const { http } = await open('/deposit', { [`POST ${DEPOSITS}`]: () => answer.promise });
 
@@ -188,7 +188,7 @@ describe('Deposit page', () => {
   });
 
   it('retries after a 5xx and after a network error with the same key', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open('/deposit', {
       [`POST ${DEPOSITS}`]: [
         () => errorResponse(500, 'SYSTEM_ERROR'),
@@ -217,7 +217,7 @@ describe('Deposit page', () => {
     ['500', () => Promise.resolve(errorResponse(500, 'SYSTEM_ERROR'))],
     ['a non-JSON 504', () => Promise.resolve(new Response('Gateway Timeout', { status: 504 }))],
   ])('after %s, Edit and the same draft confirm with the SAME key', async (_name, failure) => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open('/deposit', {
       [`POST ${DEPOSITS}`]: [failure, () => jsonResponse(201, DEPOSIT_RESULT)],
     });
@@ -248,7 +248,7 @@ describe('Deposit page', () => {
     ['the amount', '150.51', 'Rent'],
     ['the note', '150.50', 'Rent2'],
   ])('after an unknown outcome, changing %s sends a new key', async (_name, amount, note) => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open('/deposit', {
       [`POST ${DEPOSITS}`]: [
         () => errorResponse(500, 'SYSTEM_ERROR'),
@@ -271,7 +271,7 @@ describe('Deposit page', () => {
   });
 
   it('a known refusal (400) shows no unknown-outcome note', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await open('/deposit', {
       [`POST ${DEPOSITS}`]: () => errorResponse(400, 'VALIDATION_ERROR', 'amount is invalid'),
     });
@@ -283,7 +283,7 @@ describe('Deposit page', () => {
   });
 
   it('after a success, "Make another deposit" starts an empty form with a new key', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open('/deposit');
 
     await review(user, '150.50');
@@ -299,7 +299,7 @@ describe('Deposit page', () => {
   });
 
   it('shows the KYC notice when the deposit answers 403 KYC_REQUIRED', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await open('/deposit', { [`POST ${DEPOSITS}`]: () => errorResponse(403, 'KYC_REQUIRED') });
 
     await review(user, '150.50');
@@ -310,7 +310,7 @@ describe('Deposit page', () => {
   });
 
   it('waits for Retry-After on a 429 and then retries with the same key', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open('/deposit', {
       [`POST ${DEPOSITS}`]: [
         () =>
@@ -346,7 +346,7 @@ describe('Deposit page', () => {
 
 describe('Withdraw page', () => {
   it('withdraws through the confirm step and shows the WDR reference and ledger status', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open('/withdraw');
 
     const wallet = within(screen.getByRole('region', { name: 'Your wallet' }));
@@ -367,7 +367,7 @@ describe('Withdraw page', () => {
   });
 
   it('after a stored refusal the next attempt uses a new key', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open('/withdraw', {
       [`POST ${WITHDRAWALS}`]: [
         () => errorResponse(409, 'INSUFFICIENT_BALANCE'),
@@ -386,7 +386,7 @@ describe('Withdraw page', () => {
   });
 
   it('after a stored refusal, Edit and the same draft use a new key', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open('/withdraw', {
       [`POST ${WITHDRAWALS}`]: [
         () => errorResponse(409, 'INSUFFICIENT_BALANCE'),
@@ -409,7 +409,7 @@ describe('Withdraw page', () => {
   });
 
   it('after a network error, Edit and the same withdrawal confirm with the same key', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open('/withdraw', {
       [`POST ${WITHDRAWALS}`]: [
         () => Promise.reject(new TypeError('Failed to fetch')),
@@ -441,7 +441,7 @@ describe('Withdraw page', () => {
   ])(
     'maps %i %s to its message and reference (new key: %s)',
     async (status, code, message, newKey) => {
-      const user = userEvent.setup();
+      const user = userEvent.setup({ delay: null });
       const { http } = await open('/withdraw', {
         [`POST ${WITHDRAWALS}`]: [
           () => errorResponse(status, code, 'server detail'),
@@ -464,7 +464,7 @@ describe('Withdraw page', () => {
   );
 
   it('on 409 WALLET_FROZEN reloads the wallet and the frozen explanation replaces the steps (B5-Q4)', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open('/withdraw', {
       [`POST ${WITHDRAWALS}`]: () => errorResponse(409, 'WALLET_FROZEN'),
       'GET /api/v1/wallet': [
@@ -490,7 +490,7 @@ describe('Withdraw page', () => {
   });
 
   it('shows the server validation message on the amount field', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await open('/withdraw', {
       [`POST ${WITHDRAWALS}`]: () =>
         errorResponse(400, 'VALIDATION_ERROR', 'amount: must not be null'),
@@ -529,7 +529,7 @@ describe('Withdraw page', () => {
 
   it('shows a load error with its reference and a retry', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubs({
       'GET /api/v1/wallet': [
         () => errorResponse(500, 'SYSTEM_ERROR'),
@@ -564,7 +564,7 @@ function stepTexts(name: string) {
 
 describe('UI-B5: step indicator, legend and review block', () => {
   it('the Stepper shows Details, Review, Done with the current step on every step', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await open('/deposit');
 
     expect(stepTexts('Deposit steps')).toEqual({
@@ -605,7 +605,7 @@ describe('UI-B5: step indicator, legend and review block', () => {
   });
 
   it('the review shows the amount prominently and "To: Simulated bank (demo)" on a withdrawal', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await open('/withdraw');
 
     await review(user, '200');
@@ -621,7 +621,7 @@ describe('UI-B5: step indicator, legend and review block', () => {
   });
 
   it('the deposit review shows "From: Simulated bank (demo)"', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await open('/deposit');
 
     await review(user, '200');
@@ -635,7 +635,7 @@ describe('UI-B5: step indicator, legend and review block', () => {
 
 describe('UI-B5: Escape on the review step (B5-Q1)', () => {
   it('goes back to the details like Edit, keeps the values and focuses the heading', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open('/deposit', {
       [`POST ${DEPOSITS}`]: [
         () => errorResponse(500, 'SYSTEM_ERROR'),
@@ -661,7 +661,7 @@ describe('UI-B5: Escape on the review step (B5-Q1)', () => {
   });
 
   it('is ignored while the confirm request is in flight', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const answer = deferred<Response>();
     const { http } = await open('/deposit', { [`POST ${DEPOSITS}`]: () => answer.promise });
 
@@ -677,7 +677,7 @@ describe('UI-B5: Escape on the review step (B5-Q1)', () => {
   });
 
   it('is ignored while a dialog (the mobile navigation drawer) is open', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await open('/deposit');
     await review(user, '150.50');
 
@@ -696,7 +696,7 @@ describe('UI-B5: Escape on the review step (B5-Q1)', () => {
   });
 
   it('does nothing on the form step and after the result', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await open('/withdraw');
 
     await user.keyboard('{Escape}');
@@ -714,7 +714,7 @@ describe('UI-B5: a server field error returns to the form (B5-Q2)', () => {
     errorResponse(400, 'VALIDATION_ERROR', 'reference: must contain at least one letter or digit');
 
   it('marks the note, focuses it, shows no top notice and keeps the key for the same draft', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open('/deposit', {
       [`POST ${DEPOSITS}`]: [NOTE_ERROR, () => jsonResponse(201, DEPOSIT_RESULT)],
     });
@@ -742,7 +742,7 @@ describe('UI-B5: a server field error returns to the form (B5-Q2)', () => {
   });
 
   it('editing the note after the field error sends a new key', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open('/deposit', {
       [`POST ${DEPOSITS}`]: [NOTE_ERROR, () => jsonResponse(201, DEPOSIT_RESULT)],
     });
@@ -762,7 +762,7 @@ describe('UI-B5: a server field error returns to the form (B5-Q2)', () => {
   });
 
   it('a validation error that names no form field stays in the notice', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await open('/withdraw', {
       [`POST ${WITHDRAWALS}`]: () => errorResponse(400, 'VALIDATION_ERROR', 'reference: invalid'),
     });
@@ -777,7 +777,7 @@ describe('UI-B5: a server field error returns to the form (B5-Q2)', () => {
 
 describe('UI-B5: 409 WALLET_FROZEN on a deposit (B5-Q4)', () => {
   it('replaces the steps with the frozen explanation and a way back', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await open('/deposit', {
       [`POST ${DEPOSITS}`]: () => errorResponse(409, 'WALLET_FROZEN'),
       'GET /api/v1/wallet': [
@@ -799,7 +799,7 @@ describe('UI-B5: 409 WALLET_FROZEN on a deposit (B5-Q4)', () => {
   });
 
   it('until the reload says otherwise, the alert explains it and Confirm stays disabled', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await open('/deposit', { [`POST ${DEPOSITS}`]: () => errorResponse(409, 'WALLET_FROZEN') });
 
     await review(user, '150.50');

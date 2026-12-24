@@ -53,7 +53,7 @@ describe('RegisterPage', () => {
   });
 
   it('registers, then verifies with the password carried only in memory', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = stubs();
     const router = await renderRouteReady('/register');
     const seenLocations: string[] = [];
@@ -102,7 +102,7 @@ describe('RegisterPage', () => {
   });
 
   it('never writes the password to window.history with a browser router', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubs();
     window.history.replaceState(null, '', '/register');
     const pushState = vi.spyOn(History.prototype, 'pushState');
@@ -133,7 +133,7 @@ describe('RegisterPage', () => {
   });
 
   it('checks password length and match before sending anything', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = stubs();
     await renderRouteReady('/register');
 
@@ -154,7 +154,7 @@ describe('RegisterPage', () => {
   });
 
   it('asks for every missing field', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubs();
     await renderRouteReady('/register');
 
@@ -168,7 +168,7 @@ describe('RegisterPage', () => {
   });
 
   it('shows a server validation error with its reference and focuses it', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubs(() => errorResponse(400, 'VALIDATION_ERROR', 'phoneNumber: must match "\\+[0-9]{8,15}"'));
     const router = await renderRouteReady('/register');
 
@@ -185,7 +185,7 @@ describe('RegisterPage', () => {
   });
 
   it('shows the wait time on 429', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubs(() =>
       jsonResponse(
         429,
@@ -204,7 +204,7 @@ describe('RegisterPage', () => {
   });
 
   it('sends one request for a double click and shows the busy state', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const pending = deferred<Response>();
     const http = stubs(() => pending.promise);
     await renderRouteReady('/register');
@@ -221,7 +221,7 @@ describe('RegisterPage', () => {
   });
 
   it('shows the network message when the service cannot be reached', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubs(() => {
       throw new TypeError('Failed to fetch');
     });
@@ -234,7 +234,7 @@ describe('RegisterPage', () => {
   });
 
   it('toggles password visibility', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubs();
     await renderRouteReady('/register');
     const input = screen.getByLabelText('Password');

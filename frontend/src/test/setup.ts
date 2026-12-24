@@ -15,13 +15,34 @@ afterEach(() => {
 
 // jsdom 30 has no showModal/close on <dialog>; model the open state and the close event.
 const dialogProto = globalThis.HTMLDialogElement?.prototype;
+const modals = new Set<HTMLDialogElement>();
 if (dialogProto && !dialogProto.showModal) {
   dialogProto.showModal = function showModal(this: HTMLDialogElement) {
     this.setAttribute('open', '');
+    modals.add(this);
   };
   dialogProto.close = function close(this: HTMLDialogElement) {
+    modals.delete(this);
     if (!this.hasAttribute('open')) return;
     this.removeAttribute('open');
     this.dispatchEvent(new Event('close'));
+  };
+}
+
+// As in browsers, an open modal makes the rest of the page inert: focus() outside it does nothing.
+// Without this, a focus move made while a modal is still open passes in jsdom and fails in a real
+// browser (documentations/08a UI-B8 round 1, M1).
+const elementProto = globalThis.HTMLElement?.prototype;
+if (elementProto) {
+  const focus = elementProto.focus;
+  elementProto.focus = function inertAwareFocus(this: HTMLElement, options?: FocusOptions) {
+    for (const modal of modals) {
+      if (!modal.isConnected) {
+        modals.delete(modal);
+      } else if (!modal.contains(this)) {
+        return;
+      }
+    }
+    focus.call(this, options);
   };
 }
