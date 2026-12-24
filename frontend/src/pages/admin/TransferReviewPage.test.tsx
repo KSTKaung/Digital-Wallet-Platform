@@ -137,8 +137,10 @@ describe('Transfer review detail', () => {
     });
     renderRoute(PAGE);
 
-    expect(await screen.findByText('Overdue')).toBeInTheDocument();
+    // Beside the deadline and in the header card (B8-Q3).
+    expect(await screen.findAllByText('Overdue')).toHaveLength(2);
     expect(value('Review deadline', 'Transfer')).toHaveTextContent('1 Jan 2020, 07:00');
+    expect(value('Review deadline', 'Transfer')).toHaveTextContent('Overdue');
     expect(region('Risk assessment').getByText('No rules were triggered.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Approve' })).toBeInTheDocument();
   });
@@ -228,7 +230,7 @@ describe('Transfer review detail', () => {
   });
 
   it('offers Try again after any other load error', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     setup({
       [`GET ${DETAIL}`]: [
         () => errorResponse(500, 'SYSTEM_ERROR'),
@@ -244,7 +246,7 @@ describe('Transfer review detail', () => {
   });
 
   it('refreshes on the button and on window focus, keeping the detail if a refresh fails', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup({
       [`GET ${DETAIL}`]: [
         () => jsonResponse(200, PENDING_REVIEW_DETAIL),
@@ -270,7 +272,7 @@ describe('Transfer review detail', () => {
 
 describe('Approve', () => {
   it('asks for confirmation; Cancel and Escape close it and return focus without a request', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup({ [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_REVIEW_DETAIL) });
     renderRoute(PAGE);
 
@@ -290,7 +292,7 @@ describe('Approve', () => {
   });
 
   it('approves once on a double click and shows the committed detail with a focused notice', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const answer = deferred<Response>();
     const http = setup({
       [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_REVIEW_DETAIL),
@@ -307,7 +309,9 @@ describe('Approve', () => {
       await answer.promise;
     });
 
-    expect(await screen.findByText(APPROVED_TRANSFER_MESSAGE)).toHaveFocus();
+    expect(
+      (await screen.findByText(APPROVED_TRANSFER_MESSAGE)).closest('[role="status"]'),
+    ).toHaveFocus();
     expect(value('Status', 'Transfer')).toHaveTextContent('Completed');
     expect(value('Ledger', 'Transfer')).toHaveTextContent('Posted');
     expect(value('Actor ID', 'Review history')).toHaveTextContent(REVIEWER_ID);
@@ -320,7 +324,7 @@ describe('Approve', () => {
   });
 
   it('says the approval ended in a rejection when a wallet is frozen or closed (case 3)', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     setup({
       [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_REVIEW_DETAIL),
       [`POST ${APPROVE}`]: () =>
@@ -335,13 +339,15 @@ describe('Approve', () => {
     await user.click(await screen.findByRole('button', { name: 'Approve' }));
     await user.click(screen.getByRole('button', { name: CONFIRM_APPROVE }));
 
-    expect(await screen.findByText(APPROVAL_REJECTED_MESSAGE)).toHaveFocus();
+    expect(
+      (await screen.findByText(APPROVAL_REJECTED_MESSAGE)).closest('[role="status"]'),
+    ).toHaveFocus();
     expect(screen.queryByText(APPROVED_TRANSFER_MESSAGE)).not.toBeInTheDocument();
     expect(value('Status', 'Transfer')).toHaveTextContent('Rejected');
   });
 
   it('renders ledgerStatus from the answer, not from the status', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     setup({
       [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_REVIEW_DETAIL),
       [`POST ${APPROVE}`]: () =>
@@ -357,7 +363,7 @@ describe('Approve', () => {
   });
 
   it('explains a 403 for a party reviewer, changes nothing and reloads nothing', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup({
       [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_REVIEW_DETAIL),
       [`POST ${APPROVE}`]: () =>
@@ -385,7 +391,7 @@ describe('Approve', () => {
   });
 
   it('explains a 409 (decided meanwhile or expired by a late decision) and reloads the detail', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup({
       [`GET ${DETAIL}`]: [
         () => jsonResponse(200, PENDING_REVIEW_DETAIL),
@@ -410,7 +416,7 @@ describe('Approve', () => {
   });
 
   it('keeps the confirm step open after another error, so the officer can retry', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup({
       [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_REVIEW_DETAIL),
       [`POST ${APPROVE}`]: [
@@ -433,7 +439,7 @@ describe('Approve', () => {
   });
 
   it('shows the generic not-found text when the transfer disappears', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     setup({
       [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_REVIEW_DETAIL),
       [`POST ${APPROVE}`]: () => errorResponse(404, 'NOT_FOUND', 'Resource not found'),
@@ -446,7 +452,7 @@ describe('Approve', () => {
   });
 
   it('ignores Escape while the approval is being sent', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const answer = deferred<Response>();
     setup({
       [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_REVIEW_DETAIL),
@@ -471,7 +477,7 @@ describe('Approve', () => {
 
 describe('Reject', () => {
   it('requires a reason with the staff-only hint, focusing the field', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup({ [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_REVIEW_DETAIL) });
     renderRoute(PAGE);
 
@@ -497,7 +503,7 @@ describe('Reject', () => {
     ['a line break', 'Known{Enter}scam', 'Reason must be on one line, without line breaks.'],
     ['punctuation only', '?!.', 'Reason must contain a letter or a digit.'],
   ])('refuses %s in the browser without a request', async (_name, typed, message) => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup({ [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_REVIEW_DETAIL) });
     renderRoute(PAGE);
 
@@ -511,7 +517,7 @@ describe('Reject', () => {
   });
 
   it('refuses a reason over 500 characters', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     setup({ [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_REVIEW_DETAIL) });
     renderRoute(PAGE);
 
@@ -524,7 +530,7 @@ describe('Reject', () => {
   });
 
   it('confirms the reason, rejects once on a double click and shows the committed detail', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const answer = deferred<Response>();
     const http = setup({
       [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_REVIEW_DETAIL),
@@ -548,7 +554,9 @@ describe('Reject', () => {
       await answer.promise;
     });
 
-    expect(await screen.findByText(REJECTED_TRANSFER_MESSAGE)).toHaveFocus();
+    expect(
+      (await screen.findByText(REJECTED_TRANSFER_MESSAGE)).closest('[role="status"]'),
+    ).toHaveFocus();
     expect(value('Status', 'Transfer')).toHaveTextContent('Rejected');
     expect(value("Reviewer's reason (staff only)", 'Review history')).toHaveTextContent(
       'Pattern matches a known scam',
@@ -561,7 +569,7 @@ describe('Reject', () => {
   });
 
   it('goes back to change the reason, keeping the text', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     setup({ [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_REVIEW_DETAIL) });
     renderRoute(PAGE);
 
@@ -576,7 +584,7 @@ describe('Reject', () => {
   });
 
   it('puts a server 400 naming the reason on the field', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup({
       [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_REVIEW_DETAIL),
       [`POST ${REJECT}`]: () =>
@@ -601,7 +609,7 @@ describe('Reject', () => {
   });
 
   it('shows another 400 inside the confirm step', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     setup({
       [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_REVIEW_DETAIL),
       [`POST ${REJECT}`]: () => errorResponse(400, 'VALIDATION_ERROR', 'Malformed request body'),
@@ -615,7 +623,7 @@ describe('Reject', () => {
   });
 
   it('explains a 409 and reloads the detail', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup({
       [`GET ${DETAIL}`]: [
         () => jsonResponse(200, PENDING_REVIEW_DETAIL),
@@ -634,7 +642,7 @@ describe('Reject', () => {
   });
 
   it('explains a 403 for a party reviewer', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup({
       [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_REVIEW_DETAIL),
       [`POST ${REJECT}`]: () => errorResponse(403, 'FORBIDDEN'),
@@ -651,7 +659,7 @@ describe('Reject', () => {
   });
 
   it('Escape closes the reason step and the confirm step, returning focus to Reject', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     setup({ [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_REVIEW_DETAIL) });
     renderRoute(PAGE);
 

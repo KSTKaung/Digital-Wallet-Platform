@@ -139,7 +139,7 @@ describe('/admin', () => {
   });
 
   it('opens the transfer review queue from the navigation', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     setSession(COMPLIANCE, 900);
     const http = stubs();
     const router = renderRoute('/admin');
@@ -238,7 +238,7 @@ describe('/admin', () => {
   });
 
   it('returns a compliance officer to the queue after signing in', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubs({ 'POST /api/v1/auth/login': () => tokenResponse(COMPLIANCE) });
     const router = renderRoute('/admin/kyc');
 

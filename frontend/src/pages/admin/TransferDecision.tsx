@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import {
   approveTransferReview,
   rejectTransferReview,
@@ -12,8 +12,11 @@ import {
   type DescribedError,
   type ErrorOverrides,
 } from '../../api/errorMessages';
+import { buttonClasses } from '../../components/Button';
+import { Card } from '../../components/Card';
 import { ErrorNotice } from '../../components/ErrorNotice';
 import { useFocusFirstInvalid, useFocusOn, useSubmitGuard } from '../../components/formHooks';
+import { RequiredLegend } from '../../components/RequiredLegend';
 import { PRIMARY_BUTTON_CLASSES, SECONDARY_BUTTON_CLASSES } from '../../components/SubmitButton';
 import { TextAreaField } from '../../components/TextAreaField';
 import {
@@ -24,6 +27,9 @@ import {
   rejectTransferReasonError,
   TRANSFER_REVIEW_NOT_FOUND_MESSAGE,
 } from './transferReviewText';
+
+/** The last step of a rejection (spec 06 R11). */
+const DANGER_BUTTON_CLASSES = buttonClasses({ variant: 'danger' });
 
 export type TransferDecisionKind = 'approved' | 'rejected';
 
@@ -36,9 +42,6 @@ const DECISION_OVERRIDES: ErrorOverrides = {
   ...TRANSFER_DECISION_ERROR_OVERRIDES,
   NOT_FOUND: TRANSFER_REVIEW_NOT_FOUND_MESSAGE,
 };
-
-const PANEL_CLASSES =
-  'space-y-3 rounded-lg border border-amber-400 bg-amber-50 p-4 text-amber-950 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100';
 
 /**
  * Approve or reject a `PENDING_REVIEW` transfer (doc 02 §2.7; doc 06 MVP-ADR-24), as KycDecision
@@ -70,6 +73,7 @@ export function TransferDecision({
     null,
   );
   const { busy, run } = useSubmitGuard();
+  const legendId = useId();
 
   const approveButtonRef = useRef<HTMLButtonElement>(null);
   const rejectButtonRef = useRef<HTMLButtonElement>(null);
@@ -199,10 +203,12 @@ export function TransferDecision({
 
   if (stage === 'approve') {
     return (
-      <section
+      <Card
+        as="section"
+        tone="warning"
         aria-labelledby="transfer-approve-heading"
         onKeyDown={onKeyDown}
-        className={PANEL_CLASSES}
+        className="space-y-3"
       >
         <h2
           id="transfer-approve-heading"
@@ -233,21 +239,30 @@ export function TransferDecision({
             Cancel
           </button>
         </div>
-      </section>
+      </Card>
     );
   }
 
   if (stage === 'rejectEdit') {
     return (
-      <section
+      <Card
+        as="section"
+        tone="warning"
         aria-labelledby="transfer-reject-heading"
         onKeyDown={onKeyDown}
-        className={PANEL_CLASSES}
+        className="space-y-3"
       >
         <h2 id="transfer-reject-heading" className="font-semibold">
           Reject this transfer
         </h2>
-        <form ref={formRef} noValidate onSubmit={onReview} className="space-y-3">
+        <form
+          ref={formRef}
+          noValidate
+          onSubmit={onReview}
+          aria-describedby={legendId}
+          className="space-y-3"
+        >
+          <RequiredLegend id={legendId} />
           <TextAreaField
             ref={reasonRef}
             label="Reason"
@@ -272,15 +287,17 @@ export function TransferDecision({
             </button>
           </div>
         </form>
-      </section>
+      </Card>
     );
   }
 
   return (
-    <section
+    <Card
+      as="section"
+      tone="warning"
       aria-labelledby="transfer-reject-confirm-heading"
       onKeyDown={onKeyDown}
-      className={PANEL_CLASSES}
+      className="space-y-3"
     >
       <h2
         id="transfer-reject-confirm-heading"
@@ -293,7 +310,7 @@ export function TransferDecision({
       <p>{REJECT_TRANSFER_WARNING}</p>
       <figure className="space-y-1">
         <figcaption className="text-sm font-medium">Your reason (staff only)</figcaption>
-        <blockquote className="rounded-md border border-amber-400 bg-white p-3 break-words whitespace-pre-wrap text-slate-900 dark:border-amber-700 dark:bg-slate-900 dark:text-slate-100">
+        <blockquote className="rounded-md border border-warning-500 bg-white p-3 break-words whitespace-pre-wrap text-slate-900">
           {reason}
         </blockquote>
       </figure>
@@ -304,7 +321,7 @@ export function TransferDecision({
           onClick={reject}
           disabled={busy}
           aria-busy={busy}
-          className={PRIMARY_BUTTON_CLASSES}
+          className={DANGER_BUTTON_CLASSES}
         >
           {busy ? 'Rejecting…' : 'Yes, reject and return the money'}
         </button>
@@ -324,6 +341,6 @@ export function TransferDecision({
           Cancel
         </button>
       </div>
-    </section>
+    </Card>
   );
 }

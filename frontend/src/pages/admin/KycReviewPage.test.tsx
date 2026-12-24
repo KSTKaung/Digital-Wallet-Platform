@@ -111,7 +111,7 @@ describe('KYC application detail', () => {
   });
 
   it('offers Try again after any other load error', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     setup({
       [`GET ${DETAIL}`]: [
         () => errorResponse(500, 'SYSTEM_ERROR'),
@@ -127,7 +127,7 @@ describe('KYC application detail', () => {
   });
 
   it('refreshes on the button', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup({
       [`GET ${DETAIL}`]: [
         () => jsonResponse(200, PENDING_DETAIL),
@@ -145,7 +145,7 @@ describe('KYC application detail', () => {
 
 describe('Approve', () => {
   it('asks for confirmation; Cancel and Escape close it and return focus without a request', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup({ [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_DETAIL) });
     renderRoute(PAGE);
 
@@ -165,7 +165,7 @@ describe('Approve', () => {
   });
 
   it('approves once on a double click and shows the updated detail with a focused notice', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const answer = deferred<Response>();
     const http = setup({
       [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_DETAIL),
@@ -183,7 +183,7 @@ describe('Approve', () => {
       await answer.promise;
     });
 
-    expect(await screen.findByText(APPROVED_MESSAGE)).toHaveFocus();
+    expect((await screen.findByText(APPROVED_MESSAGE)).closest('[role="status"]')).toHaveFocus();
     expect(screen.getByText('Approved')).toBeInTheDocument();
     expect(value('Reviewer ID')).toHaveTextContent(REVIEWER_ID);
     expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
@@ -194,7 +194,7 @@ describe('Approve', () => {
   });
 
   it('explains a 409 (decided meanwhile) and reloads the detail', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup({
       [`GET ${DETAIL}`]: [
         () => jsonResponse(200, PENDING_DETAIL),
@@ -218,7 +218,7 @@ describe('Approve', () => {
   });
 
   it('keeps the confirm step open after another error, so the officer can retry', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup({
       [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_DETAIL),
       [`POST ${APPROVE}`]: [
@@ -242,7 +242,7 @@ describe('Approve', () => {
 
 describe('Reject', () => {
   it('asks for a reason with the customer-visible hint, focusing the field', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup({ [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_DETAIL) });
     renderRoute(PAGE);
 
@@ -265,7 +265,7 @@ describe('Reject', () => {
     ['a line break', 'Photo{Enter}unreadable', 'Reason must be on one line, without line breaks.'],
     ['punctuation only', '?!.', 'Reason must contain a letter or a digit.'],
   ])('refuses %s in the browser without a request', async (_name, typed, message) => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup({ [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_DETAIL) });
     renderRoute(PAGE);
 
@@ -279,7 +279,7 @@ describe('Reject', () => {
   });
 
   it('refuses a reason over 500 characters', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     setup({ [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_DETAIL) });
     renderRoute(PAGE);
 
@@ -292,7 +292,7 @@ describe('Reject', () => {
   });
 
   it('confirms the reason, rejects once on a double click and shows the updated detail', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const answer = deferred<Response>();
     const http = setup({
       [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_DETAIL),
@@ -315,7 +315,7 @@ describe('Reject', () => {
       await answer.promise;
     });
 
-    expect(await screen.findByText(REJECTED_MESSAGE)).toHaveFocus();
+    expect((await screen.findByText(REJECTED_MESSAGE)).closest('[role="status"]')).toHaveFocus();
     expect(screen.getByText('Rejected')).toBeInTheDocument();
     expect(value('Rejection reason')).toHaveTextContent('The photo is not readable');
     expect(screen.queryByRole('button', { name: 'Reject' })).not.toBeInTheDocument();
@@ -326,7 +326,7 @@ describe('Reject', () => {
   });
 
   it('goes back to change the reason, keeping the text', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     setup({ [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_DETAIL) });
     renderRoute(PAGE);
 
@@ -341,7 +341,7 @@ describe('Reject', () => {
   });
 
   it('shows the server field message when the reason contains the document reference', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const typed = 'Reference AB1234567 is wrong';
     const http = setup({
       [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_DETAIL),
@@ -366,7 +366,7 @@ describe('Reject', () => {
   });
 
   it('shows another 400 inside the confirm step, naming the field only', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     setup({
       [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_DETAIL),
       [`POST ${REJECT}`]: () => errorResponse(400, 'VALIDATION_ERROR', 'Malformed request body'),
@@ -384,7 +384,7 @@ describe('Reject', () => {
   });
 
   it('explains a 409 (decided meanwhile) and reloads the detail', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup({
       [`GET ${DETAIL}`]: [
         () => jsonResponse(200, PENDING_DETAIL),
@@ -406,7 +406,7 @@ describe('Reject', () => {
   });
 
   it('Escape closes the confirm step and returns focus to Reject', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     setup({ [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_DETAIL) });
     renderRoute(PAGE);
 
@@ -421,7 +421,7 @@ describe('Reject', () => {
 
 describe('Decision in flight', () => {
   it('ignores Escape while the approval is being sent', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const answer = deferred<Response>();
     setup({
       [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_DETAIL),

@@ -82,7 +82,7 @@ describe('Transactions section (UI-B7)', () => {
   });
 
   it('switches tabs by link, without carrying the page parameter across', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     setup();
     const router = renderRoute('/transactions?page=1');
     await screen.findByRole('table', { name: 'Your transactions, newest first' });
@@ -108,7 +108,7 @@ describe('Transactions section (UI-B7)', () => {
 
 describe('History detail dialog (B7-Q2)', () => {
   async function openDetails(reference: string) {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderRoute('/transactions');
     const table = within(
       await screen.findByRole('table', { name: 'Your transactions, newest first' }),
@@ -156,7 +156,7 @@ describe('History detail dialog (B7-Q2)', () => {
   it('copies the reference with an inline message (a toast would sit behind the modal)', async () => {
     setup();
     const { dialog } = await openDetails('DEP-0001');
-    // After userEvent.setup(), which installs its own clipboard.
+    // After userEvent.setup({ delay: null }), which installs its own clipboard.
     const writeText = vi.fn(() => Promise.resolve());
     setClipboard(writeText);
 
@@ -273,7 +273,7 @@ describe('Transfer receipt (B7-Q3)', () => {
   });
 
   it('keeps the focused heading mounted when the transfer finishes loading', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     let release: () => void = () => {};
     const ready = new Promise<void>((resolve) => {
       release = resolve;

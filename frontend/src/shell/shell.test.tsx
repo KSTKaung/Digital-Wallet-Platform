@@ -214,7 +214,7 @@ describe('mobile drawer', () => {
   }
 
   it('opens with focus inside, and Escape closes it with focus back on the menu button', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     setSession(CUSTOMER, 900);
     stubs();
     renderRoute('/');
@@ -235,7 +235,7 @@ describe('mobile drawer', () => {
   });
 
   it('closes on the Close button with focus back on the menu button', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     setSession(CUSTOMER, 900);
     stubs();
     renderRoute('/');
@@ -248,7 +248,7 @@ describe('mobile drawer', () => {
   });
 
   it('navigates and closes when an item is chosen', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     setSession(CUSTOMER, 900);
     stubs();
     const router = renderRoute('/');
@@ -262,6 +262,8 @@ describe('mobile drawer', () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/deposit'));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    // The drawer hands focus back to its button, then RouteFocus moves it to the new page.
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveFocus();
     expect(sidebar().getByRole('link', { name: 'Deposit' })).toHaveAttribute(
       'aria-current',
       'page',
@@ -269,7 +271,7 @@ describe('mobile drawer', () => {
   });
 
   it('is offered to staff with the staff items', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     setSession(COMPLIANCE, 900);
     stubs();
     renderRoute('/');
@@ -293,7 +295,7 @@ describe('profile menu', () => {
     ['Administrator', ADMIN, 'Account settings'],
     ['Compliance officer', COMPLIANCE, 'Account settings'],
   ])('shows the %s label with its password link and Sign out', async (label, token, link) => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     setSession(token, 900);
     stubs();
     renderRoute('/');
@@ -313,7 +315,7 @@ describe('profile menu', () => {
   });
 
   it('closes on Escape and returns focus to the button', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     setSession(CUSTOMER, 900);
     stubs();
     renderRoute('/');
@@ -328,7 +330,7 @@ describe('profile menu', () => {
   });
 
   it('closes on a click outside', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     setSession(CUSTOMER, 900);
     stubs();
     renderRoute('/');
@@ -341,7 +343,7 @@ describe('profile menu', () => {
   });
 
   it('closes when a navigation happens', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     setSession(CUSTOMER, 900);
     stubs();
     const router = renderRoute('/');
@@ -356,7 +358,7 @@ describe('profile menu', () => {
   });
 
   it('takes a customer to the password page from the menu', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     setSession(CUSTOMER, 900);
     stubs();
     const router = renderRoute('/');
@@ -372,7 +374,7 @@ describe('profile menu', () => {
 
 describe('review fixes (B2)', () => {
   it('keeps the profile menu closed after Back to the page it was opened on', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     setSession(CUSTOMER, 900);
     stubs();
     const router = renderRoute('/');
@@ -393,7 +395,7 @@ describe('review fixes (B2)', () => {
   });
 
   it('closes the drawer on a navigation that did not come from its items', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     setSession(CUSTOMER, 900);
     stubs();
     const router = renderRoute('/');

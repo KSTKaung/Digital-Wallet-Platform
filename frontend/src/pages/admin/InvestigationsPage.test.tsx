@@ -53,7 +53,7 @@ describe('Investigations list', () => {
   });
 
   it('filters through ?status=: All sends no status, Closed sends CLOSED, Open clears the parameter', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup({
       [`GET ${LIST}`]: [
         () => jsonResponse(200, page([OPEN_ITEM])),
@@ -101,7 +101,7 @@ describe('Investigations list', () => {
   });
 
   it('pages through ?page= keeping the filter, and a new filter starts at page 1', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup({
       [`GET ${LIST}`]: [
         () => jsonResponse(200, page([CLOSED_ITEM], 0, 21, 2)),
@@ -138,7 +138,7 @@ describe('Investigations list', () => {
   });
 
   it('offers a way back from an empty page beyond the first', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup({
       [`GET ${LIST}`]: [
         () => jsonResponse(200, page([], 4, 3, 1)),
@@ -157,7 +157,7 @@ describe('Investigations list', () => {
   });
 
   it('shows the error with Try again, and loads on retry', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup({
       [`GET ${LIST}`]: [
         () => errorResponse(500, 'SYSTEM_ERROR'),

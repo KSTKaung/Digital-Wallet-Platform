@@ -94,7 +94,7 @@ describe('Transfer page: recipient lookup', () => {
   });
 
   it('looks up the number in the query string only and shows the masked name and number', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http, router } = await open();
 
     await findRecipient(user);
@@ -116,7 +116,7 @@ describe('Transfer page: recipient lookup', () => {
     ['1234567890', WALLET_NUMBER_MESSAGES.format],
     ['1234567890a', WALLET_NUMBER_MESSAGES.format],
   ])('checks the format %j in the browser without a lookup', async (number, message) => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open();
 
     if (number === '') {
@@ -133,7 +133,7 @@ describe('Transfer page: recipient lookup', () => {
   });
 
   it('shows one generic message for the 404, whatever the reason', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await open({ [`GET ${LOOKUP_PATH}`]: () => errorResponse(404, 'NOT_FOUND', 'Not found') });
 
     await findRecipient(user);
@@ -146,7 +146,7 @@ describe('Transfer page: recipient lookup', () => {
   });
 
   it('on 429 shows the wait and disables the lookup until Retry-After has passed', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open({
       [`GET ${LOOKUP_PATH}`]: [
         () =>
@@ -174,7 +174,7 @@ describe('Transfer page: recipient lookup', () => {
   });
 
   it('shows the KYC notice when the lookup answers 403 KYC_REQUIRED', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await open({ [`GET ${LOOKUP_PATH}`]: () => errorResponse(403, 'KYC_REQUIRED') });
 
     await findRecipient(user);
@@ -184,7 +184,7 @@ describe('Transfer page: recipient lookup', () => {
   });
 
   it('on 409 WALLET_FROZEN reloads the wallet and explains the frozen state', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open({
       [`GET ${LOOKUP_PATH}`]: () => errorResponse(409, 'WALLET_FROZEN'),
       'GET /api/v1/wallet': [
@@ -235,7 +235,7 @@ describe('Transfer page: recipient lookup', () => {
 
 describe('Transfer page: amount and description', () => {
   it('checks the amount format in the browser', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open();
 
     await findRecipient(user);
@@ -249,7 +249,7 @@ describe('Transfer page: amount and description', () => {
   });
 
   it('refuses a description with an invisible format character', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await open();
 
     await findRecipient(user);
@@ -262,7 +262,7 @@ describe('Transfer page: amount and description', () => {
   });
 
   it('"Change recipient" returns to the lookup with the number kept', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await open();
 
     await findRecipient(user);
@@ -275,7 +275,7 @@ describe('Transfer page: amount and description', () => {
 
 describe('Transfer page: confirm and result', () => {
   it('confirm shows the masked recipient before anything is sent; COMPLETED shows the result', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open();
 
     const confirm = await toConfirm(user, '1500');
@@ -310,7 +310,7 @@ describe('Transfer page: confirm and result', () => {
   });
 
   it('sends the description exactly as typed, leading and trailing spaces kept', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open();
 
     const confirm = await toConfirm(user, '0000.30', '  Lunch  ');
@@ -324,7 +324,7 @@ describe('Transfer page: confirm and result', () => {
   });
 
   it('renders a ledgerStatus other than POSTED from the response', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await open({
       [`POST ${TRANSFERS}`]: () =>
         jsonResponse(201, { ...COMPLETED_TRANSFER, ledgerStatus: 'PENDING_POST' }),
@@ -339,7 +339,7 @@ describe('Transfer page: confirm and result', () => {
   });
 
   it('PENDING_REVIEW shows the hold, the Bangkok deadline and cancels after confirmation', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open({
       [`POST ${TRANSFERS}`]: () => jsonResponse(201, HELD_TRANSFER),
       [`POST ${TRANSFERS}/${HELD_TRANSFER.id}/cancel`]: () => jsonResponse(200, CANCELLED_TRANSFER),
@@ -373,7 +373,7 @@ describe('Transfer page: confirm and result', () => {
   });
 
   it('a cancel that is too late explains it and reloads the transfer', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open({
       [`POST ${TRANSFERS}`]: () => jsonResponse(201, HELD_TRANSFER),
       [`POST ${TRANSFERS}/${HELD_TRANSFER.id}/cancel`]: () =>
@@ -393,7 +393,7 @@ describe('Transfer page: confirm and result', () => {
   });
 
   it('403 RISK_BLOCKED says only that the transfer was refused, and renews the key', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open({
       [`POST ${TRANSFERS}`]: [
         () => errorResponse(403, 'RISK_BLOCKED', 'Score 95 rule NEW_RECIPIENT'),
@@ -415,7 +415,7 @@ describe('Transfer page: confirm and result', () => {
   });
 
   it('409 SELF_TRANSFER explains it and keeps the key (nothing was recorded)', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open({
       [`POST ${TRANSFERS}`]: [
         () => errorResponse(409, 'SELF_TRANSFER'),
@@ -437,7 +437,7 @@ describe('Transfer page: confirm and result', () => {
   });
 
   it('a 404 on confirm shows the same generic recipient message and keeps the key', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open({
       [`POST ${TRANSFERS}`]: [
         () => errorResponse(404, 'NOT_FOUND'),
@@ -456,7 +456,7 @@ describe('Transfer page: confirm and result', () => {
   });
 
   it('a double click sends exactly one request with one key', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const answer = deferred<Response>();
     const { http } = await open({ [`POST ${TRANSFERS}`]: () => answer.promise });
 
@@ -471,7 +471,7 @@ describe('Transfer page: confirm and result', () => {
   });
 
   it('retries after a 5xx and a network error with the same key', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open({
       [`POST ${TRANSFERS}`]: [
         () => errorResponse(500, 'SYSTEM_ERROR'),
@@ -496,7 +496,7 @@ describe('Transfer page: confirm and result', () => {
   });
 
   it('waits for Retry-After on a 429 and retries with the same key', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open({
       [`POST ${TRANSFERS}`]: [
         () =>
@@ -530,7 +530,7 @@ describe('Transfer page: confirm and result', () => {
     [400, 'INVALID_AMOUNT', /Check the minimum amount/, false],
     [500, 'SYSTEM_ERROR', /on our side/, false],
   ])('maps %i %s to its message (new key: %s)', async (status, code, message, newKey) => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open({
       [`POST ${TRANSFERS}`]: [
         () => errorResponse(status, code, 'server detail'),
@@ -552,7 +552,7 @@ describe('Transfer page: confirm and result', () => {
   });
 
   it('shows the server validation message on the description field (B5-Q2)', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await open({
       [`POST ${TRANSFERS}`]: () =>
         errorResponse(400, 'VALIDATION_ERROR', 'description: must be at most 140 characters'),
@@ -571,7 +571,7 @@ describe('Transfer page: confirm and result', () => {
   });
 
   it('on 409 WALLET_FROZEN blocks confirm, says only staff unfreeze and reloads the wallet', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open({
       [`POST ${TRANSFERS}`]: () => errorResponse(409, 'WALLET_FROZEN'),
     });
@@ -587,7 +587,7 @@ describe('Transfer page: confirm and result', () => {
   });
 
   it('shows the KYC notice when the transfer answers 403 KYC_REQUIRED', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await open({ [`POST ${TRANSFERS}`]: () => errorResponse(403, 'KYC_REQUIRED') });
 
     const confirm = await toConfirm(user);
@@ -597,7 +597,7 @@ describe('Transfer page: confirm and result', () => {
   });
 
   it('Edit returns to the amount with the values kept, and the next confirm uses a new key', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open({
       [`POST ${TRANSFERS}`]: [
         () => errorResponse(500, 'SYSTEM_ERROR'),
@@ -625,7 +625,7 @@ describe('Transfer page: confirm and result', () => {
   });
 
   it('changing the recipient from the confirm step renews the key', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open({
       [`POST ${TRANSFERS}`]: [
         () => errorResponse(500, 'SYSTEM_ERROR'),
@@ -654,7 +654,7 @@ describe('Transfer page: confirm and result', () => {
     ['500', () => Promise.resolve(errorResponse(500, 'SYSTEM_ERROR'))],
     ['a non-JSON 504', () => Promise.resolve(new Response('Gateway Timeout', { status: 504 }))],
   ])('after %s, Edit and the same draft confirm with the SAME key', async (_name, failure) => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open({
       [`POST ${TRANSFERS}`]: [failure, () => jsonResponse(201, COMPLETED_TRANSFER)],
     });
@@ -677,7 +677,7 @@ describe('Transfer page: confirm and result', () => {
   });
 
   it('after an unknown outcome, the same recipient found again keeps the key', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open({
       [`POST ${TRANSFERS}`]: [
         () => Promise.reject(new TypeError('Failed to fetch')),
@@ -699,7 +699,7 @@ describe('Transfer page: confirm and result', () => {
   });
 
   it('after an unknown outcome, a changed description sends a new key', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open({
       [`POST ${TRANSFERS}`]: [
         () => errorResponse(500, 'SYSTEM_ERROR'),
@@ -721,7 +721,7 @@ describe('Transfer page: confirm and result', () => {
   });
 
   it('after RISK_BLOCKED, Edit and the same draft use a new key, with no unknown-outcome note', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open({
       [`POST ${TRANSFERS}`]: [
         () => errorResponse(403, 'RISK_BLOCKED'),
@@ -744,7 +744,7 @@ describe('Transfer page: confirm and result', () => {
   });
 
   it('"Make another transfer" with exactly the same details uses a new key', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open();
 
     const confirm = await toConfirm(user, '1500', 'Rent');
@@ -760,7 +760,7 @@ describe('Transfer page: confirm and result', () => {
   });
 
   it('"Make another transfer" starts empty and the next confirm uses a new key', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open();
 
     const confirm = await toConfirm(user);
@@ -788,7 +788,7 @@ function stepTexts() {
 
 describe('Transfer page: UI-B5 step indicator, legend and review block', () => {
   it('the Stepper shows Recipient, Details, Review, Done with the current step on every step', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await open();
 
     expect(stepTexts()).toEqual({
@@ -826,7 +826,7 @@ describe('Transfer page: UI-B5 step indicator, legend and review block', () => {
   });
 
   it('both forms are named by the page heading and described by the required legend', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await open();
 
     expect(screen.getByRole('form', { name: 'Transfer' })).toHaveAccessibleDescription(
@@ -841,7 +841,7 @@ describe('Transfer page: UI-B5 step indicator, legend and review block', () => {
   });
 
   it('the review shows the amount prominently and the masked recipient, with no bank line', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await open();
 
     const confirm = await toConfirm(user, '1500');
@@ -855,7 +855,7 @@ describe('Transfer page: UI-B5 step indicator, legend and review block', () => {
 
 describe('Transfer page: UI-B5 Escape on the review step (B5-Q1)', () => {
   it('goes back to the details like Edit, with the values kept and the same key for the same draft', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open({
       [`POST ${TRANSFERS}`]: [
         () => errorResponse(500, 'SYSTEM_ERROR'),
@@ -880,7 +880,7 @@ describe('Transfer page: UI-B5 Escape on the review step (B5-Q1)', () => {
   });
 
   it('is ignored while the confirm request is in flight', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const answer = deferred<Response>();
     const { http } = await open({ [`POST ${TRANSFERS}`]: () => answer.promise });
 
@@ -901,7 +901,7 @@ describe('Transfer page: UI-B5 server field error returns to the details (B5-Q2)
     errorResponse(400, 'VALIDATION_ERROR', 'description: must be at most 140 characters');
 
   it('keeps the key for the unchanged draft', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open({
       [`POST ${TRANSFERS}`]: [DESCRIPTION_ERROR, () => jsonResponse(201, COMPLETED_TRANSFER)],
     });
@@ -921,7 +921,7 @@ describe('Transfer page: UI-B5 server field error returns to the details (B5-Q2)
   });
 
   it('sends a new key once the description is edited', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await open({
       [`POST ${TRANSFERS}`]: [DESCRIPTION_ERROR, () => jsonResponse(201, COMPLETED_TRANSFER)],
     });
@@ -941,7 +941,7 @@ describe('Transfer page: UI-B5 server field error returns to the details (B5-Q2)
   });
 
   it('an amount error from the server goes to the amount field', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await open({
       [`POST ${TRANSFERS}`]: () =>
         errorResponse(400, 'VALIDATION_ERROR', 'amount: must not be null'),
@@ -958,7 +958,7 @@ describe('Transfer page: UI-B5 server field error returns to the details (B5-Q2)
 
 describe('Transfer page: UI-B5 RISK_BLOCKED link (B5-Q3) and frozen wallet (B5-Q4)', () => {
   it('RISK_BLOCKED keeps the plain message and links to the transfers list', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await open({ [`POST ${TRANSFERS}`]: () => errorResponse(403, 'RISK_BLOCKED') });
 
     const confirm = await toConfirm(user);
@@ -975,7 +975,7 @@ describe('Transfer page: UI-B5 RISK_BLOCKED link (B5-Q3) and frozen wallet (B5-Q
   });
 
   it('no other error shows the link', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await open({ [`POST ${TRANSFERS}`]: () => errorResponse(409, 'INSUFFICIENT_BALANCE') });
 
     const confirm = await toConfirm(user);
@@ -986,7 +986,7 @@ describe('Transfer page: UI-B5 RISK_BLOCKED link (B5-Q3) and frozen wallet (B5-Q
   });
 
   it('409 WALLET_FROZEN with a frozen reload replaces the steps with the explanation', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await open({
       [`POST ${TRANSFERS}`]: () => errorResponse(409, 'WALLET_FROZEN'),
       'GET /api/v1/wallet': [

@@ -1,9 +1,10 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { StrictMode, useState } from 'react';
+import { StrictMode, useRef, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Dialog } from './Dialog';
+import { useFocusOn } from './formHooks';
 
 function Harness({ dismissible = true }: { dismissible?: boolean }) {
   const [open, setOpen] = useState(false);
@@ -163,6 +164,52 @@ describe('Dialog', () => {
     expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement);
     await userEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(opener).toHaveFocus();
+  });
+
+  it('leaves the focus where the page moved it when closing (no return to the opener)', async () => {
+    // As Wallet management does after a 200: close the dialog and focus a result notice in the
+    // same update. The dialog's cleanup must not take the focus back to the opener.
+    function MovesFocus() {
+      const [open, setOpen] = useState(false);
+      const [done, setDone] = useState(false);
+      const noticeRef = useRef<HTMLParagraphElement>(null);
+      useFocusOn(noticeRef, done);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Open
+          </button>
+          {done && (
+            <p ref={noticeRef} tabIndex={-1}>
+              Done.
+            </p>
+          )}
+          <Dialog
+            open={open}
+            onClose={() => setOpen(false)}
+            title="Sure?"
+            footer={
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  setDone(true);
+                }}
+              >
+                Confirm
+              </button>
+            }
+          />
+        </>
+      );
+    }
+    const user = userEvent.setup({ delay: null });
+    render(<MovesFocus />);
+    await user.click(screen.getByRole('button', { name: 'Open' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByText('Done.')).toHaveFocus();
   });
 
   it('calls onClose on Escape directly', async () => {

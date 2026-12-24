@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from 'react';
 import {
   freezeCustomerWallet,
   getCustomerWalletSummary,
@@ -20,8 +20,9 @@ import { Button } from '../../components/Button';
 import { Card, CardHeader } from '../../components/Card';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ErrorNotice } from '../../components/ErrorNotice';
-import { useFocusFirstInvalid, useSubmitGuard } from '../../components/formHooks';
+import { useFocusFirstInvalid, useFocusOn, useSubmitGuard } from '../../components/formHooks';
 import { Notice } from '../../components/Notice';
+import { RequiredLegend } from '../../components/RequiredLegend';
 import { StatusChip } from '../../components/StatusChip';
 import { TextAreaField } from '../../components/TextAreaField';
 import { TextField } from '../../components/TextField';
@@ -118,18 +119,14 @@ export function CustomerWalletPage() {
   const reasonRef = useRef<HTMLTextAreaElement>(null);
   const focusFirstInvalidTerm = useFocusFirstInvalid(searchFormRef);
   const focusFirstInvalidReason = useFocusFirstInvalid(reasonFormRef);
+  const searchLegendId = useId();
+  const reasonLegendId = useId();
 
-  // Passive effects run after the dialog's cleanup has handed focus back to its opener, so these
-  // focus moves come last.
-  useEffect(() => {
-    if (summaryFocus > 0) summaryHeadingRef.current?.focus();
-  }, [summaryFocus]);
-  useEffect(() => {
-    if (resultFocus > 0) resultRef.current?.focus();
-  }, [resultFocus]);
-  useEffect(() => {
-    if (reasonFocus > 0) reasonRef.current?.focus();
-  }, [reasonFocus]);
+  // In the commit that renders the target (layout effects), so no test or user sees it unfocused.
+  // The dialog's cleanup then finds the focus outside it and leaves it there (Dialog.tsx).
+  useFocusOn(summaryHeadingRef, summaryFocus);
+  useFocusOn(resultRef, resultFocus);
+  useFocusOn(reasonRef, reasonFocus);
 
   const limitEndsAt = limit?.endsAt;
   useEffect(() => {
@@ -327,8 +324,10 @@ export function CustomerWalletPage() {
           noValidate
           onSubmit={onSearch}
           aria-label="Find a customer"
+          aria-describedby={searchLegendId}
           className="space-y-4"
         >
+          <RequiredLegend id={searchLegendId} />
           <fieldset className="space-y-1">
             <legend className="text-sm font-medium text-slate-900">Search by</legend>
             <div className="flex flex-wrap gap-4">
@@ -395,7 +394,12 @@ export function CustomerWalletPage() {
       {outcome?.kind === 'error' && <ErrorNotice error={outcome.error} />}
 
       {result && (
-        <Notice tone="success" ref={resultRef} tabIndex={-1}>
+        <Notice
+          tone="success"
+          ref={resultRef}
+          tabIndex={-1}
+          className="focus:outline-2 focus:outline-offset-2 focus:outline-primary-600"
+        >
           <p className="font-medium">{result}</p>
         </Notice>
       )}
@@ -430,8 +434,10 @@ export function CustomerWalletPage() {
                 event.preventDefault();
               }}
               aria-label="Change wallet status"
+              aria-describedby={reasonLegendId}
               className="mt-4 space-y-3 border-t border-slate-200 pt-4"
             >
+              <RequiredLegend id={reasonLegendId} />
               <TextAreaField
                 ref={reasonRef}
                 label="Reason"

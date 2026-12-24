@@ -45,7 +45,7 @@ async function choosePassword(user: ReturnType<typeof userEvent.setup>, confirm 
 
 describe('PasswordResetPage from /forgot-password', () => {
   it('resets the password end to end and signs in afresh', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const setItem = vi.spyOn(Storage.prototype, 'setItem');
     const http = stubs();
     const router = await renderRouteReady('/forgot-password');
@@ -89,7 +89,7 @@ describe('PasswordResetPage from /forgot-password', () => {
   });
 
   it('shows the wait when the request is rate limited', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubs({
       forgot: () =>
         jsonResponse(
@@ -112,7 +112,7 @@ describe('PasswordResetPage from /forgot-password', () => {
   });
 
   it('checks the email before sending', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = stubs();
     await renderRouteReady('/forgot-password');
 
@@ -127,7 +127,7 @@ describe('PasswordResetPage from /forgot-password', () => {
     ['OTP_EXPIRED', /The code has expired/],
     ['OTP_ATTEMPTS_EXCEEDED', /Too many wrong codes/],
   ])('stays on the code step on %s', async (code, text) => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubs({ verify: () => errorResponse(400, code) });
     await renderRouteReady('/forgot-password');
 
@@ -139,7 +139,7 @@ describe('PasswordResetPage from /forgot-password', () => {
   });
 
   it('treats a verify answer without a token as a failure', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubs({ verify: () => emptyResponse(200) });
     await renderRouteReady('/forgot-password');
 
@@ -151,7 +151,7 @@ describe('PasswordResetPage from /forgot-password', () => {
   });
 
   it('checks length and match of the new password before sending', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = stubs();
     await renderRouteReady('/forgot-password');
 
@@ -167,7 +167,7 @@ describe('PasswordResetPage from /forgot-password', () => {
   });
 
   it('shows a password-policy refusal and keeps the reset going', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubs({
       reset: () =>
         errorResponse(400, 'VALIDATION_ERROR', 'newPassword: must not repeat a recent password'),
@@ -200,7 +200,7 @@ describe('PasswordResetPage from /forgot-password', () => {
     ],
     ['a 401', () => errorResponse(401, 'UNAUTHORIZED')],
   ])('asks to start again after %s', async (_name, reset) => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = stubs({ reset });
     await renderRouteReady('/forgot-password');
 
@@ -226,7 +226,7 @@ describe('PasswordResetPage from /forgot-password', () => {
   ])(
     'shows a VALIDATION_ERROR %s as it is and keeps the reset going',
     async (_name, message, shown) => {
-      const user = userEvent.setup();
+      const user = userEvent.setup({ delay: null });
       stubs({ reset: () => errorResponse(400, 'VALIDATION_ERROR', message) });
       await renderRouteReady('/forgot-password');
 
@@ -245,7 +245,7 @@ describe('PasswordResetPage from /forgot-password', () => {
 
 describe('PasswordResetPage from /reset-password', () => {
   it('starts at the code step and asks for the email', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = stubs();
     await renderRouteReady('/reset-password');
 
@@ -269,7 +269,7 @@ describe('PasswordResetPage from /reset-password', () => {
   });
 
   it('asks for the email before resending', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = stubs();
     await renderRouteReady('/reset-password');
 

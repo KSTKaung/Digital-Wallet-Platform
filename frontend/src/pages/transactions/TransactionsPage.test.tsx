@@ -83,7 +83,7 @@ describe('Transaction history', () => {
   });
 
   it('pages through ?page= and asks the server for the 0-based page', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup({
       [`GET ${HISTORY}`]: [
         () => jsonResponse(200, page([ITEMS[0]], 0, 41, 3)),
@@ -106,7 +106,7 @@ describe('Transaction history', () => {
   });
 
   it('starts at the page in the URL; past the end it offers the first page', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup({
       [`GET ${HISTORY}`]: [
         () => jsonResponse(200, page([], 6, 3, 1)),
@@ -126,7 +126,7 @@ describe('Transaction history', () => {
   });
 
   it('shows a load error with its reference and a retry', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     setup({
       [`GET ${HISTORY}`]: [
         () => errorResponse(500, 'SYSTEM_ERROR'),
@@ -157,7 +157,7 @@ describe('Transaction history', () => {
   });
 
   it('refreshes on the button and on focus; a failed refresh keeps the rows', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup({
       [`GET ${HISTORY}`]: [
         () => jsonResponse(200, page([ITEMS[0]])),

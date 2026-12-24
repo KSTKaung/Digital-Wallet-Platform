@@ -75,7 +75,7 @@ describe('app routes', () => {
   });
 
   it('navigates from the not-found page back home', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const router = renderAt('/missing/deep/path');
 
     await user.click(screen.getByRole('link', { name: 'Go to the home page' }));
@@ -137,7 +137,14 @@ describe('signed-out auth pages for a signed-in user', () => {
 
     // /admin is the staff home; the ADMIN-only index then moves on to a staff page under it.
     await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/admin(\/|$)/));
-    expect(screen.queryByText(/Fields marked/)).not.toBeInTheDocument();
+    // The ADMIN lands on Wallet management, whose forms carry the required-field legend too
+    // (UI-B8), so check that the page is the staff screen rather than looking for the legend.
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Wallet management' }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole('form').map((form) => form.getAttribute('aria-label'))).toEqual([
+      'Find a customer',
+    ]);
   });
 
   it('replaces the history entry, so Back does not return to the form', async () => {

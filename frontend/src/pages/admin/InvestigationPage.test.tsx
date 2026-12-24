@@ -129,7 +129,7 @@ describe('Investigation detail', () => {
   });
 
   it('shows a load error with Try again, then the detail', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     setup({
       [`GET ${DETAIL}`]: [
         () => errorResponse(500, 'SYSTEM_ERROR'),
@@ -146,7 +146,7 @@ describe('Investigation detail', () => {
 
 describe('Closing an investigation', () => {
   it('asks for confirmation, sends the outcome as typed, then shows the closed state from the answer', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup({
       [`GET ${DETAIL}`]: () => jsonResponse(200, OPEN_DETAIL),
       [`POST ${CLOSE}`]: () => jsonResponse(200, CLOSED_DETAIL),
@@ -174,7 +174,7 @@ describe('Closing an investigation', () => {
   });
 
   it('sends nothing when the confirmation is cancelled', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup({ [`GET ${DETAIL}`]: () => jsonResponse(200, OPEN_DETAIL) });
     renderRoute(PAGE);
 
@@ -188,7 +188,7 @@ describe('Closing an investigation', () => {
   });
 
   it('refuses a blank outcome on the field, without a dialog or a request', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup({ [`GET ${DETAIL}`]: () => jsonResponse(200, OPEN_DETAIL) });
     renderRoute(PAGE);
 
@@ -204,7 +204,7 @@ describe('Closing an investigation', () => {
   });
 
   it('refuses an outcome over 500 characters, and accepts exactly 500', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup({ [`GET ${DETAIL}`]: () => jsonResponse(200, OPEN_DETAIL) });
     renderRoute(PAGE);
 
@@ -222,7 +222,7 @@ describe('Closing an investigation', () => {
   });
 
   it('shows the server field error for the outcome on the field and closes the dialog', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     setup({
       [`GET ${DETAIL}`]: () => jsonResponse(200, OPEN_DETAIL),
       [`POST ${CLOSE}`]: () =>
@@ -245,7 +245,7 @@ describe('Closing an investigation', () => {
   });
 
   it('on a 409 shows the message, reloads the detail and drops the form', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup({
       [`GET ${DETAIL}`]: [
         () => jsonResponse(200, OPEN_DETAIL),
@@ -269,7 +269,7 @@ describe('Closing an investigation', () => {
   });
 
   it('on a 404 shows the generic not-found state', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     setup({
       [`GET ${DETAIL}`]: () => jsonResponse(200, OPEN_DETAIL),
       [`POST ${CLOSE}`]: () => errorResponse(404, 'NOT_FOUND'),
@@ -285,7 +285,7 @@ describe('Closing an investigation', () => {
   });
 
   it('keeps the dialog open with the error on another failure, and a retry can succeed', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup({
       [`GET ${DETAIL}`]: () => jsonResponse(200, OPEN_DETAIL),
       [`POST ${CLOSE}`]: [
@@ -309,7 +309,7 @@ describe('Closing an investigation', () => {
   });
 
   it('sends one request for a double click, and shows the button busy until the server answers', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const answer = deferred<Response>();
     const http = setup({
       [`GET ${DETAIL}`]: () => jsonResponse(200, OPEN_DETAIL),

@@ -57,7 +57,7 @@ describe('KYC review queue', () => {
   });
 
   it('filters by status through ?status= and back to the default', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup({
       [`GET ${LIST}`]: [
         () => jsonResponse(200, page([PENDING_SUMMARY])),
@@ -90,7 +90,7 @@ describe('KYC review queue', () => {
   });
 
   it('pages through ?page= keeping the status, and a new status starts at page 1', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup({
       [`GET ${LIST}`]: [
         () => jsonResponse(200, page([APPROVED_SUMMARY], 0, 21, 2)),
@@ -142,7 +142,7 @@ describe('KYC review queue', () => {
   });
 
   it('a page past the end offers the first page', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     setup({
       [`GET ${LIST}`]: [
         () => jsonResponse(200, page([], 4, 3, 1)),
@@ -158,7 +158,7 @@ describe('KYC review queue', () => {
   });
 
   it('shows a load error with its reference and loads again on Try again', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     setup({
       [`GET ${LIST}`]: [
         () => errorResponse(500, 'SYSTEM_ERROR'),
@@ -185,7 +185,7 @@ describe('KYC review queue', () => {
   });
 
   it('refreshes on the button and on window focus, keeping the rows if a refresh fails', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const later = deferred<Response>();
     const http = setup({
       [`GET ${LIST}`]: [

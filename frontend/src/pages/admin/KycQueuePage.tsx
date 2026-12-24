@@ -9,14 +9,17 @@ import {
 } from '../../api/admin';
 import { STAFF_ERROR_OVERRIDES } from '../../api/errorMessages';
 import { BangkokTime } from '../../components/BangkokTime';
+import { Button } from '../../components/Button';
+import { Card } from '../../components/Card';
 import { useLoad, usePageParam } from '../../components/dataHooks';
 import { LoadErrorNotice } from '../../components/ErrorNotice';
 import { useFocusOn } from '../../components/formHooks';
 import { Pager } from '../../components/Pager';
 import { RefreshFailed } from '../../components/RefreshFailed';
 import { SelectField } from '../../components/SelectField';
+import { LoadingSkeleton } from '../../components/Skeleton';
 import { StatusChip } from '../../components/StatusChip';
-import { LINK_CLASSES, SECONDARY_BUTTON_CLASSES } from '../../components/SubmitButton';
+import { LINK_CLASSES } from '../../components/SubmitButton';
 import { DOCUMENT_OPTIONS, LEVEL_OPTIONS, optionLabel } from '../kyc/kycText';
 import {
   EMPTY_QUEUE_MESSAGES,
@@ -102,38 +105,34 @@ function KycQueue({
   const statusText = reviewStatusLabel(status);
 
   return (
-    <section aria-labelledby="kyc-queue-list-heading" className="space-y-3">
+    <Card aria-labelledby="kyc-queue-list-heading" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2
           id="kyc-queue-list-heading"
           ref={headingRef}
           tabIndex={-1}
-          className="text-lg font-medium focus:outline-none"
+          className="text-lg font-semibold text-slate-900 focus:outline-none"
         >
           {statusText}, page {page}
         </h2>
         {load.kind === 'loaded' && (
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={reload}
-            disabled={refreshing}
-            aria-busy={refreshing}
-            className={SECONDARY_BUTTON_CLASSES}
+            busy={refreshing}
+            busyText="Refreshing…"
           >
-            {refreshing ? 'Refreshing…' : 'Refresh'}
-          </button>
+            Refresh
+          </Button>
         )}
       </div>
-      {load.kind === 'loading' && (
-        <p role="status" className="text-sm text-slate-600 dark:text-slate-400">
-          Loading applications…
-        </p>
-      )}
+      {load.kind === 'loading' && <LoadingSkeleton label="Loading applications…" />}
       {load.kind === 'error' && (
         <LoadErrorNotice error={load.error} overrides={STAFF_ERROR_OVERRIDES}>
-          <button type="button" onClick={retry} className={`${SECONDARY_BUTTON_CLASSES} mt-2`}>
+          <Button variant="secondary" size="sm" onClick={retry} className="mt-2">
             Try again
-          </button>
+          </Button>
         </LoadErrorNotice>
       )}
       {load.kind === 'loaded' && (
@@ -154,7 +153,7 @@ function KycQueue({
           />
         </>
       )}
-    </section>
+    </Card>
   );
 }
 
@@ -173,9 +172,9 @@ function QueueTable({
     return page > 1 ? (
       <div className="space-y-2">
         <p>There are no applications on this page.</p>
-        <button type="button" onClick={() => onPage(1)} className={SECONDARY_BUTTON_CLASSES}>
+        <Button variant="secondary" size="sm" onClick={() => onPage(1)}>
           Go to the first page
-        </button>
+        </Button>
       </div>
     ) : (
       <p>{EMPTY_QUEUE_MESSAGES[status]}</p>
@@ -186,7 +185,7 @@ function QueueTable({
       <table className="w-full text-left text-sm">
         <caption className="sr-only">KYC applications, oldest submission first</caption>
         <thead>
-          <tr className="border-b border-slate-300 dark:border-slate-600">
+          <tr className="border-b border-slate-300 text-slate-600">
             <th scope="col" className="py-2 pr-4 font-medium">
               Submitted
             </th>
@@ -214,14 +213,14 @@ function QueueTable({
           {items.map((item, index) => (
             <tr
               key={item.id ?? index}
-              className="border-b border-slate-200 align-top last:border-0 dark:border-slate-700"
+              className="border-b border-slate-200 align-top last:border-0"
             >
               <td className="py-2 pr-4">
                 <BangkokTime value={item.submittedAt} />
               </td>
               <td className="py-2 pr-4">
                 <p>{item.maskedName ?? '—'}</p>
-                <p className="text-slate-600 dark:text-slate-400">
+                <p className="text-slate-600">
                   Customer ID: <span className="break-all">{item.customerId ?? '—'}</span>
                 </p>
               </td>

@@ -169,7 +169,7 @@ describe('AuthProvider session restore', () => {
 
 describe('login and logout through useAuth', () => {
   it('login stores the session in memory only and logout navigates to /login', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const setItem = vi.spyOn(Storage.prototype, 'setItem');
     stubFetch({
       'POST /api/v1/auth/refresh': () => errorResponse(401, 'UNAUTHORIZED'),
@@ -198,7 +198,7 @@ describe('login and logout through useAuth', () => {
 
 describe('session ended by the server', () => {
   it('navigates to /login with a notice in router state, not in the URL', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     setSession(CUSTOMER, 900);
     stubFetch({
       'GET /api/v1/wallet': () => errorResponse(401, 'UNAUTHORIZED'),

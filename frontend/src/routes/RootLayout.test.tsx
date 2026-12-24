@@ -22,6 +22,8 @@ function nav() {
 
 /** Sign out lives in the profile menu: open it, then return the button. */
 async function openMenuForSignOut(user: ReturnType<typeof userEvent.setup>, label = 'Customer') {
+  // Let the first page settle: the menu closes on any location change, as on a navigation.
+  await screen.findByRole('heading', { level: 1 });
   await user.click(screen.getByRole('button', { name: label }));
   return screen.getByRole('button', { name: /^Sign(ing)? out/ });
 }
@@ -111,7 +113,7 @@ describe('main navigation by session status', () => {
 
   it('signs out once on a double click and returns to the signed-out navigation', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const pending = deferred<Response>();
     const http = stubFetch({
       'POST /api/v1/auth/logout': () => pending.promise,
@@ -141,7 +143,7 @@ describe('main navigation by session status', () => {
     ['429', () => Promise.resolve(errorResponse(429, 'RATE_LIMITED'))],
   ])('an unconfirmed sign-out (%s) shows an alert on /login', async (_name, answer) => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = stubFetch({
       'POST /api/v1/auth/logout': answer,
       'GET /actuator/health': health,

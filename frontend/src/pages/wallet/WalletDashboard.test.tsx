@@ -88,7 +88,7 @@ describe('WalletDashboard', () => {
 
   it('shows a load error with its reference and loads again on Try again', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubs({
       'GET /api/v1/wallet': [
         () => errorResponse(500, 'SYSTEM_ERROR'),
@@ -129,7 +129,7 @@ describe('WalletDashboard', () => {
   });
 
   it('refreshes on the button and keeps the data when a refresh fails', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await renderLoaded({
       'GET /api/v1/wallet': [
         () => jsonResponse(200, ACTIVE_WALLET),
@@ -166,7 +166,7 @@ describe('WalletDashboard', () => {
   });
 
   it('moves to KYC when the wallet disappears on refresh', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await renderLoaded({
       'GET /api/v1/wallet': [
         () => jsonResponse(200, ACTIVE_WALLET),
@@ -181,7 +181,7 @@ describe('WalletDashboard', () => {
 
 describe('WalletDashboard freeze', () => {
   it('asks for confirmation; Cancel sends nothing and returns focus to the button', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await renderLoaded();
 
     await user.click(walletRegion().getByRole('button', { name: 'Freeze wallet' }));
@@ -196,7 +196,7 @@ describe('WalletDashboard freeze', () => {
   });
 
   it('closes the confirmation on Escape', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http } = await renderLoaded();
 
     await user.click(walletRegion().getByRole('button', { name: 'Freeze wallet' }));
@@ -210,7 +210,7 @@ describe('WalletDashboard freeze', () => {
   });
 
   it('freezes once on a double click, then shows FROZEN and keeps the session', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const answer = deferred<Response>();
     const { http, router } = await renderLoaded({
       'POST /api/v1/wallet/freeze': () => answer.promise,
@@ -241,7 +241,7 @@ describe('WalletDashboard freeze', () => {
   });
 
   it('shows a freeze error with its reference inside the confirmation', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await renderLoaded({ 'POST /api/v1/wallet/freeze': () => errorResponse(500, 'SYSTEM_ERROR') });
 
     await user.click(walletRegion().getByRole('button', { name: 'Freeze wallet' }));
@@ -255,7 +255,7 @@ describe('WalletDashboard freeze', () => {
   });
 
   it('reloads into the KYC notice when the freeze finds no wallet', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await renderLoaded({
       'POST /api/v1/wallet/freeze': () => errorResponse(404, 'WALLET_NOT_FOUND'),
       'GET /api/v1/wallet': [

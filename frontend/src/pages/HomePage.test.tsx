@@ -17,7 +17,7 @@ function walletRegion() {
 describe('HomePage', () => {
   it('shows the KYC notice with a link to /kyc on 404 WALLET_NOT_FOUND', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubFetch({
       'GET /actuator/health': health,
       'GET /api/v1/wallet': () => errorResponse(404, 'WALLET_NOT_FOUND', 'No wallet'),

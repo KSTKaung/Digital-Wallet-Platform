@@ -99,7 +99,7 @@ These are GAPs: functionality that a document or an ADR requires or targets, but
 | U8 | Profile has no Refresh button or focus refetch, unlike the other data screens (D7) | doc 08 §4D D7 | **Closed** 2026-12-22 by UI-B4 (B4-Q4) | No |
 | U9 | Not explained in the UI: KYC level "Full" gives tier "Verified" | MVP-ADR-18 | **Closed** 2026-12-22 by UI-B4: level hint (`kycText.ts` `LEVEL_HINT`, B4-Q6) | No |
 | U10 | No in-app notice when a KYC decision or a held transfer is decided; email only | UX | D7 rules out polling | Optional |
-| U11 | No "* Required field" legend (WCAG 3.3.2); no placeholders | UX | **Partly closed by UI-B1:** `Field` shows an `aria-hidden` `*` on required fields (`Field.tsx:29-38`); legend on the auth forms since UI-B3 (`RequiredLegend.tsx`); other forms in B4–B8 | No |
+| U11 | No "* Required field" legend (WCAG 3.3.2); no placeholders | UX | **Partly closed by UI-B1:** `Field` shows an `aria-hidden` `*` on required fields (`Field.tsx:29-38`); legend on the auth forms since UI-B3 (`RequiredLegend.tsx`), Profile and KYC (UI-B4), the money forms (UI-B5), the staff review and Wallet management forms (UI-B8); the Investigation close and Audit log filter forms remain (B10) | No |
 | U12 | No idle-session warning, although doc 05 §4 states a 30 min session expiry | doc 05 §4 | none | No |
 | U13 | No copy action for the wallet number or IDs | UX | **Partly closed** 2026-12-23 by UI-B6: Copy for the wallet number on My Wallet (B6-Q7); staff IDs still open (06 R19) | No |
 | U14 | `ToastProvider` is mounted but no page calls `useToast` | doc 08 §4H U8 | **Closed** 2026-12-23 by UI-B6: the wallet-number Copy uses it; money results never do | No |

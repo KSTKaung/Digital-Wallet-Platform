@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { approveKycApplication, rejectKycApplication, type KycReviewDetail } from '../../api/admin';
 import { ApiError } from '../../api/client';
 import {
@@ -8,8 +8,11 @@ import {
   type DescribedError,
   type ErrorOverrides,
 } from '../../api/errorMessages';
+import { buttonClasses } from '../../components/Button';
+import { Card } from '../../components/Card';
 import { ErrorNotice } from '../../components/ErrorNotice';
 import { useFocusFirstInvalid, useFocusOn, useSubmitGuard } from '../../components/formHooks';
+import { RequiredLegend } from '../../components/RequiredLegend';
 import { PRIMARY_BUTTON_CLASSES, SECONDARY_BUTTON_CLASSES } from '../../components/SubmitButton';
 import { TextAreaField } from '../../components/TextAreaField';
 import {
@@ -21,6 +24,9 @@ import {
   rejectReasonError,
 } from './kycReviewText';
 
+/** The last step of a rejection (spec 06 R11). */
+const DANGER_BUTTON_CLASSES = buttonClasses({ variant: 'danger' });
+
 export type KycDecisionKind = 'approved' | 'rejected';
 
 type Stage = 'idle' | 'approve' | 'rejectEdit' | 'rejectConfirm';
@@ -29,9 +35,6 @@ const DECISION_OVERRIDES: ErrorOverrides = {
   ...STAFF_ERROR_OVERRIDES,
   NOT_FOUND: KYC_APPLICATION_NOT_FOUND_MESSAGE,
 };
-
-const PANEL_CLASSES =
-  'space-y-3 rounded-lg border border-amber-400 bg-amber-50 p-4 text-amber-950 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100';
 
 /**
  * Approve or reject a `PENDING_REVIEW` application (doc 02 §2.7; doc 06 MVP-ADR-10). Both ask for
@@ -61,6 +64,7 @@ export function KycDecision({
     null,
   );
   const { busy, run } = useSubmitGuard();
+  const legendId = useId();
 
   const approveButtonRef = useRef<HTMLButtonElement>(null);
   const rejectButtonRef = useRef<HTMLButtonElement>(null);
@@ -184,10 +188,12 @@ export function KycDecision({
 
   if (stage === 'approve') {
     return (
-      <section
+      <Card
+        as="section"
+        tone="warning"
         aria-labelledby="kyc-approve-heading"
         onKeyDown={onKeyDown}
-        className={PANEL_CLASSES}
+        className="space-y-3"
       >
         <h2
           id="kyc-approve-heading"
@@ -218,17 +224,30 @@ export function KycDecision({
             Cancel
           </button>
         </div>
-      </section>
+      </Card>
     );
   }
 
   if (stage === 'rejectEdit') {
     return (
-      <section aria-labelledby="kyc-reject-heading" onKeyDown={onKeyDown} className={PANEL_CLASSES}>
+      <Card
+        as="section"
+        tone="warning"
+        aria-labelledby="kyc-reject-heading"
+        onKeyDown={onKeyDown}
+        className="space-y-3"
+      >
         <h2 id="kyc-reject-heading" className="font-semibold">
           Reject this application
         </h2>
-        <form ref={formRef} noValidate onSubmit={onReview} className="space-y-3">
+        <form
+          ref={formRef}
+          noValidate
+          onSubmit={onReview}
+          aria-describedby={legendId}
+          className="space-y-3"
+        >
+          <RequiredLegend id={legendId} />
           <TextAreaField
             ref={reasonRef}
             label="Reason"
@@ -253,15 +272,17 @@ export function KycDecision({
             </button>
           </div>
         </form>
-      </section>
+      </Card>
     );
   }
 
   return (
-    <section
+    <Card
+      as="section"
+      tone="warning"
       aria-labelledby="kyc-reject-confirm-heading"
       onKeyDown={onKeyDown}
-      className={PANEL_CLASSES}
+      className="space-y-3"
     >
       <h2
         id="kyc-reject-confirm-heading"
@@ -274,7 +295,7 @@ export function KycDecision({
       <p>{REJECT_WARNING}</p>
       <figure className="space-y-1">
         <figcaption className="text-sm font-medium">Reason the customer will see</figcaption>
-        <blockquote className="rounded-md border border-amber-400 bg-white p-3 break-words whitespace-pre-wrap text-slate-900 dark:border-amber-700 dark:bg-slate-900 dark:text-slate-100">
+        <blockquote className="rounded-md border border-warning-500 bg-white p-3 break-words whitespace-pre-wrap text-slate-900">
           {reason}
         </blockquote>
       </figure>
@@ -285,7 +306,7 @@ export function KycDecision({
           onClick={reject}
           disabled={busy}
           aria-busy={busy}
-          className={PRIMARY_BUTTON_CLASSES}
+          className={DANGER_BUTTON_CLASSES}
         >
           {busy ? 'Rejecting…' : 'Yes, reject the application'}
         </button>
@@ -305,6 +326,6 @@ export function KycDecision({
           Cancel
         </button>
       </div>
-    </section>
+    </Card>
   );
 }

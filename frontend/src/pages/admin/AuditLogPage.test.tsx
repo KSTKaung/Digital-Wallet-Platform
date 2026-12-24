@@ -126,7 +126,7 @@ describe('Audit log screen', () => {
   });
 
   it('applies filters to the request, with a past To day ending at 00:00 after it', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup(COMPLIANCE, { [`GET ${LIST}`]: () => jsonResponse(200, page([])) });
     renderRoute(PATH);
     await screen.findByText('No audit entries in this range.');
@@ -156,7 +156,7 @@ describe('Audit log screen', () => {
   });
 
   it('refuses From after To, 32 days, and a missing day without calling the API; 31 days passes', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup(ADMIN, { [`GET ${LIST}`]: () => jsonResponse(200, page([])) });
     renderRoute(PATH);
     await screen.findByText('No audit entries in this range.');
@@ -188,7 +188,7 @@ describe('Audit log screen', () => {
   });
 
   it('checks the ids and resource in the browser', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup(ADMIN, { [`GET ${LIST}`]: () => jsonResponse(200, page([])) });
     renderRoute(PATH);
     await screen.findByText('No audit entries in this range.');
@@ -205,7 +205,7 @@ describe('Audit log screen', () => {
   });
 
   it('pages with a pager, sends the same from and to for every page, and Apply recomputes to', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup(ADMIN, {
       [`GET ${LIST}`]: [
         () => jsonResponse(200, page([WALLET_FREEZE_ENTRY], 0, 21, 2)),
@@ -237,7 +237,7 @@ describe('Audit log screen', () => {
   });
 
   it('Refresh starts a new search with a new to and keeps the filters', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup(ADMIN, {
       [`GET ${LIST}`]: () => jsonResponse(200, page([WALLET_FREEZE_ENTRY])),
     });
@@ -252,7 +252,7 @@ describe('Audit log screen', () => {
   });
 
   it('shows the empty state, an error with Try again, and the 400 field message without it', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup(ADMIN, {
       [`GET ${LIST}`]: [
         () => errorResponse(500, 'SYSTEM_ERROR'),
@@ -279,7 +279,7 @@ describe('Audit log screen', () => {
   });
 
   it('offers a way back from an empty page beyond the first', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const http = setup(ADMIN, {
       [`GET ${LIST}`]: [
         () => jsonResponse(200, page([WALLET_FREEZE_ENTRY], 0, 21, 2)),

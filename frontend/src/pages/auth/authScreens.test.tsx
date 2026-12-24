@@ -70,7 +70,7 @@ describe('change password page', () => {
 
   it('keeps the current password on a server error other than 401', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubs({
       'POST /api/v1/auth/change-password': () => errorResponse(500, 'SYSTEM_ERROR', 'Boom'),
     });
@@ -87,7 +87,7 @@ describe('change password page', () => {
 
   it('shows a refusal naming the current password on that field and keeps the value', async () => {
     setSession(CUSTOMER, 900);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubs({
       'POST /api/v1/auth/change-password': validation('currentPassword: must not be blank'),
     });
@@ -109,7 +109,7 @@ describe('change password page', () => {
 
 describe('password reset step text', () => {
   it('counts the three steps in plain text', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubs({
       'POST /api/v1/auth/forgot-password': () => emptyResponse(202),
       'POST /api/v1/auth/verify-otp': () => jsonResponse(200, { resetToken: 'tok' }),
@@ -147,7 +147,7 @@ describe('password reset step text', () => {
 
 describe('server field errors are shown on the field (B3-Q3)', () => {
   it('sign in: a refusal naming the email marks it, a 401 stays in the top notice', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubs({
       'POST /api/v1/auth/login': [
         validation('email: must be a well-formed email address'),
@@ -175,7 +175,7 @@ describe('server field errors are shown on the field (B3-Q3)', () => {
   });
 
   it('register: a 500 stays in the top notice, not on a field', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubs({ 'POST /api/v1/auth/register': () => errorResponse(500, 'SYSTEM_ERROR', 'Boom') });
     await renderRouteReady('/register');
 
@@ -190,7 +190,7 @@ describe('server field errors are shown on the field (B3-Q3)', () => {
   });
 
   it('register: a refusal naming the password marks the password field', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubs({
       'POST /api/v1/auth/register': validation('password: size must be between 12 and 128'),
     });
@@ -209,7 +209,7 @@ describe('server field errors are shown on the field (B3-Q3)', () => {
   });
 
   it('verify: identifier marks the email field and otp marks the code field', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubs({
       'POST /api/v1/auth/verify-otp': [
         validation('identifier: must not be blank'),
@@ -236,7 +236,7 @@ describe('server field errors are shown on the field (B3-Q3)', () => {
   });
 
   it('verify from the hand-off: a refusal naming a hidden field stays in the top notice', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubs({ 'POST /api/v1/auth/verify-otp': validation('password: must not be blank') });
     putRegistration({ email: 'a@example.com', password: PASSWORD });
     await renderRouteReady('/verify');
@@ -250,7 +250,7 @@ describe('server field errors are shown on the field (B3-Q3)', () => {
   });
 
   it('verify from the hand-off: a refusal naming otp marks the code field', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubs({ 'POST /api/v1/auth/verify-otp': validation('otp: invalid') });
     putRegistration({ email: 'a@example.com', password: PASSWORD });
     await renderRouteReady('/verify');
@@ -265,7 +265,7 @@ describe('server field errors are shown on the field (B3-Q3)', () => {
   });
 
   it('verify: INVALID_OTP stays in the top notice', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubs({ 'POST /api/v1/auth/verify-otp': () => errorResponse(400, 'INVALID_OTP', 'Invalid') });
     await renderRouteReady('/verify');
 
@@ -279,7 +279,7 @@ describe('server field errors are shown on the field (B3-Q3)', () => {
   });
 
   it('reset: a refusal naming otp on the code step marks the code field', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubs({
       'POST /api/v1/auth/forgot-password': () => emptyResponse(202),
       'POST /api/v1/auth/verify-otp': validation('otp: invalid'),
@@ -298,7 +298,7 @@ describe('server field errors are shown on the field (B3-Q3)', () => {
   });
 
   it('reset: a refusal naming the email on the request step marks the email', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     stubs({
       'POST /api/v1/auth/forgot-password': validation('email: must be a well-formed email address'),
     });
