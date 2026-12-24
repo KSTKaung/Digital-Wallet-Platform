@@ -4,7 +4,7 @@
 | --- | --- |
 | Document | 07 — Traceability and Open Questions |
 | Version | 0.2 |
-| Baseline commit | `d7d904a7f4f7cbd55342cbbb3def445dbd38a152` (`main`); working tree includes the PR 13 documentation edits (docs 02, 05, 06, 07, 08, 08a) |
+| Baseline commit | `d7d904a7f4f7cbd55342cbbb3def445dbd38a152` (`main`); working tree includes the PR 13 documentation edits (docs 02, 05, 06, 07, 08, 08a); rows updated by UI-B1…B9 are dated in place |
 | Date | 2026-12-22 |
 | Status | Draft (as-built specification) |
 | Previous version | 0.1 at `27dca4b`, archived in [revisions/2026-11-27-27dca4b](revisions/2026-11-27-27dca4b/07-traceability-and-open-questions.md) |
@@ -85,7 +85,7 @@ These are GAPs: functionality that a document or an ADR requires or targets, but
 | G-14 | No reversal or correction table ("corrections by reversal") | doc 07 D17 | Not implemented | Yes |
 | G-15 | No explicit mapping for 406 or some binding exceptions (they return 500). `ReviewAlreadyRecordedException` is unmapped | MVP-ADR-19 | `GlobalExceptionHandler.java:52-155`; `RiskReviewService.java:79` | Yes |
 | G-16 | Metrics, tracing, dashboards; no load test | doc 04 §4.2, §6 | Actuator exposes `health,info` only | Yes |
-| G-17 | Staff customer search; wallet-status read for ADMIN; staff dashboard | doc 05 F-ADMIN; doc 08 §4D D5 | **Closed (PR 12) for the search and the status read** (#41, #42; MVP-ADR-29). The staff dashboard is not built (doc 02 §2.7 "Not Implemented"; UI-B3…B10 roadmap) | Yes (dashboard) |
+| G-17 | Staff customer search; wallet-status read for ADMIN; staff dashboard | doc 05 F-ADMIN; doc 08 §4D D5 | **Closed (PR 12) for the search and the status read** (#41, #42; MVP-ADR-29). **Dashboard partly built (UI-B9, 2026-12-24):** `/admin` shows the pending KYC, held transfer and open investigation totals from the existing queue reads (screen S18). The doc 05 target figures (customers, today's transactions and volume, failed transactions, ledger lag, reconciliation exceptions) and any ADMIN figures need aggregates the API does not offer (doc 08 §4H.1 G2) | Yes (aggregates) |
 | G-18 | Remaining daily allowance is not shown to the customer | — (UX) | `WalletLimitsResponse` holds configured limits only | Yes |
 | G-19 | No filters or search on History and Transfers | doc 05 §2.3 (backlog) | Only `page` and `size`; UI-B7 adds no page-only filter, as it would silently hide items on other pages (B7-Q5) | Yes |
 | G-20 | The nginx `413` carries nginx's `$request_id` (not a UUID) as `correlationId` and no `X-Correlation-Id` header (INFERRED) | MVP-ADR-26 (body only) | `nginx.conf:41-47` | No (nginx) |
@@ -104,7 +104,7 @@ These are GAPs: functionality that a document or an ADR requires or targets, but
 | U13 | No copy action for the wallet number or IDs | UX | **Partly closed** 2026-12-23 by UI-B6: Copy for the wallet number on My Wallet (B6-Q7); staff IDs still open (06 R19) | No |
 | U14 | `ToastProvider` is mounted but no page calls `useToast` | doc 08 §4H U8 | **Closed** 2026-12-23 by UI-B6: the wallet-number Copy uses it; money results never do | No |
 | U15 | The staff 429 countdown exists only on the customer search; other staff forms show the wait in the error notice | 06 R7 | `CustomerWalletPage.tsx:134-151` | No |
-| U16 | Staff list totals are never shown, although the API returns `totalElements` | 06 R9 | staff list pages | No |
+| U16 | Staff list totals are never shown, although the API returns `totalElements` | 06 R9 | **Partly closed** 2026-12-24 by UI-B9: the Dashboard shows the three queue totals; the list pages still do not | No |
 | U17 | Wallet management has no Refresh and no focus refetch; the status can go stale until the next search or action (INFERRED deliberate: each read is audited as `CUSTOMER_WALLET_READ`) | — | `CustomerWalletPage.tsx` | No |
 | U18 | No link from an investigation to a staff transfer view (a blocked transfer was never held, so the review screen would `404`); audit-log rows link to nothing | — (PROPOSED only) | `InvestigationPage.tsx`; `AuditLogPage.tsx` | No |
 

@@ -15,6 +15,6 @@ describe('App', () => {
     expect(screen.getByRole('link', { name: 'Digital Wallet' })).toBeInTheDocument();
     // Sign in and Register appear once the session is known to be absent.
     expect(await screen.findByRole('navigation', { name: 'Main' })).toBeInTheDocument();
-    expect(await screen.findByText('Gateway is up')).toBeInTheDocument();
+    expect(await screen.findByText('The service is up')).toBeInTheDocument();
   });
 });

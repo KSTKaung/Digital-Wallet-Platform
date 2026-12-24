@@ -3,13 +3,13 @@ import { RedirectSignedIn } from '../auth/RedirectSignedIn';
 import { RequireAuth } from '../auth/RequireAuth';
 import { RequireRole } from '../auth/RequireRole';
 import { CUSTOMER_ROLES, STAFF_ROLES } from '../auth/roles';
-import { AdminHome } from '../pages/admin/AdminHome';
 import { AuditLogPage } from '../pages/admin/AuditLogPage';
 import { CustomerWalletPage } from '../pages/admin/CustomerWalletPage';
 import { InvestigationPage } from '../pages/admin/InvestigationPage';
 import { InvestigationsPage } from '../pages/admin/InvestigationsPage';
 import { KycQueuePage } from '../pages/admin/KycQueuePage';
 import { KycReviewPage } from '../pages/admin/KycReviewPage';
+import { StaffDashboard } from '../pages/admin/StaffDashboard';
 import { TransferReviewPage } from '../pages/admin/TransferReviewPage';
 import { TransferReviewQueuePage } from '../pages/admin/TransferReviewQueuePage';
 import { ADMIN_ROLES, AUDIT_LOG_ROLES, COMPLIANCE_ROLES } from '../pages/admin/staffNav';
@@ -108,7 +108,7 @@ export const routes: RouteObject[] = [
         path: 'admin',
         element: <RequireRole roles={STAFF_ROLES} />,
         children: [
-          { index: true, element: <AdminHome />, handle: titleHandle('Staff console') },
+          { index: true, element: <StaffDashboard />, handle: titleHandle('Dashboard') },
           {
             element: <RequireRole roles={COMPLIANCE_ROLES} />,
             children: [

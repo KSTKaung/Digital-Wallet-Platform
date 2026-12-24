@@ -80,13 +80,14 @@ describe('HomePage', () => {
     expect(walletRegion().queryByText(KYC_REQUIRED_MESSAGE)).not.toBeInTheDocument();
   });
 
-  it('does not ask for a wallet for staff or signed-out visitors', async () => {
+  it('sends staff to the Dashboard without asking for a wallet', async () => {
     setSession(ADMIN, 900);
     const http = stubFetch({ 'GET /actuator/health': health });
-    renderRoute('/');
+    const router = renderRoute('/');
 
-    expect(await screen.findByText('Gateway is up')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1, name: 'Home' })).toBeInTheDocument();
+    expect(await screen.findByText('The service is up')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/admin');
+    expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Balance' })).not.toBeInTheDocument();
     expect(http.callsTo('GET', '/api/v1/wallet')).toHaveLength(0);
   });

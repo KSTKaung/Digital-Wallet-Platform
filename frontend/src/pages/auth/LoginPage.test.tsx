@@ -26,6 +26,8 @@ async function signIn(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: 'Sign in' }));
 }
 
+const EMPTY_PAGE = { items: [], page: { page: 0, size: 20, totalElements: 0, totalPages: 0 } };
+
 describe('LoginPage', () => {
   it('signs in, keeps the token in memory only and goes home', async () => {
     const user = userEvent.setup({ delay: null });
@@ -76,42 +78,38 @@ describe('LoginPage', () => {
     },
   );
 
-  it('lands a compliance officer on /admin, which opens the KYC queue', async () => {
+  it('lands a compliance officer on the Dashboard at /admin', async () => {
     const user = userEvent.setup({ delay: null });
     const officer = makeJwt({ sub: 'staff-c1', roles: ['COMPLIANCE_OFFICER'], sid: 'sc' });
     stubFetch({
       'POST /api/v1/auth/refresh': () => errorResponse(401, 'UNAUTHORIZED'),
       'POST /api/v1/auth/login': () => tokenResponse(officer),
-      'GET /api/v1/admin/kyc/applications': () =>
-        jsonResponse(200, {
-          items: [],
-          page: { page: 0, size: 20, totalElements: 0, totalPages: 0 },
-        }),
+      'GET /api/v1/admin/kyc/applications': () => jsonResponse(200, EMPTY_PAGE),
+      'GET /api/v1/admin/transfer-reviews': () => jsonResponse(200, EMPTY_PAGE),
+      'GET /api/v1/admin/investigations': () => jsonResponse(200, EMPTY_PAGE),
     });
     const router = renderRoute('/login');
 
     await signIn(user);
 
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'KYC reviews' }),
-    ).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe('/admin/kyc');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/admin');
+    expect(await screen.findByText('0 applications')).toBeInTheDocument();
   });
 
   it.each([
-    ['no "from"', undefined, '/admin/customers'],
-    ['a customer page', '/transfers', '/admin/customers'],
-    ['a staff page', '/admin', '/admin/customers'],
-  ])('lands an admin with %s on Wallet management', async (_name, from, expected) => {
+    ['no "from"', undefined, '/admin', 'Dashboard'],
+    ['a customer page', '/transfers', '/admin', 'Dashboard'],
+    ['the staff home', '/admin', '/admin', 'Dashboard'],
+    ['a staff page', '/admin/customers', '/admin/customers', 'Wallet management'],
+  ])('lands an admin with %s on %s', async (_name, from, expected, heading) => {
     const user = userEvent.setup({ delay: null });
     stubs(() => tokenResponse(makeJwt({ sub: 'staff-a1', roles: ['ADMIN'], sid: 'sa' })));
     const router = renderRoute('/login', from === undefined ? undefined : { from });
 
     await signIn(user);
 
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Wallet management' }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe(expected);
   });
 

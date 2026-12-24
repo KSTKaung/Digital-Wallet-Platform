@@ -11,11 +11,13 @@ import {
   PENDING_SUMMARY,
 } from '../../test/kycReviewFixtures';
 import { renderRoute } from '../../test/render';
+import { OPEN_ITEM } from '../../test/investigationFixtures';
 import { page } from '../../test/transferFixtures';
 import { PENDING_ITEM, TRANSFER_ID } from '../../test/transferReviewFixtures';
 
 const LIST = '/api/v1/admin/kyc/applications';
 const TRANSFER_LIST = '/api/v1/admin/transfer-reviews';
+const INVESTIGATION_LIST = '/api/v1/admin/investigations';
 const TRANSFER_PAGES = ['/admin/transfer-reviews', `/admin/transfer-reviews/${TRANSFER_ID}`];
 const INVESTIGATION_PAGES = [
   '/admin/investigations',
@@ -35,6 +37,7 @@ function stubs(extra: Parameters<typeof stubFetch>[0] = {}) {
     'POST /api/v1/auth/refresh': () => errorResponse(401, 'UNAUTHORIZED'),
     [`GET ${LIST}`]: () => jsonResponse(200, page([PENDING_SUMMARY])),
     [`GET ${TRANSFER_LIST}`]: () => jsonResponse(200, page([PENDING_ITEM])),
+    [`GET ${INVESTIGATION_LIST}`]: () => jsonResponse(200, page([OPEN_ITEM])),
     ...extra,
   });
 }
@@ -44,22 +47,19 @@ function adminCalls(http: ReturnType<typeof stubFetch>) {
 }
 
 describe('staff navigation by role', () => {
-  it('shows KYC and transfer reviews to a compliance officer, in the navigation and on the home page', async () => {
+  it('shows KYC and transfer reviews to a compliance officer, and sends them from / to the Dashboard', async () => {
     setSession(COMPLIANCE, 900);
     const http = stubs();
-    renderRoute('/');
+    const router = renderRoute('/');
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/admin');
 
     expect(nav().getByRole('link', { name: 'KYC reviews' })).toHaveAttribute('href', '/admin/kyc');
     expect(nav().queryByRole('link', { name: 'Deposit' })).not.toBeInTheDocument();
     expect(nav().queryByRole('link', { name: 'KYC' })).not.toBeInTheDocument();
-    const area = within(screen.getByRole('region', { name: 'Staff area' }));
-    expect(area.getByRole('link', { name: 'KYC reviews' })).toHaveAttribute('href', '/admin/kyc');
-    expect(area.getAllByRole('link').map((link) => link.textContent)).toEqual([
-      'KYC reviews',
-      'Transfer reviews',
-      'Investigations',
-      'Audit log',
-    ]);
+    expect(nav().getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.queryByRole('region', { name: 'Staff area' })).not.toBeInTheDocument();
     expect(nav().getByRole('link', { name: 'Transfer reviews' })).toHaveAttribute(
       'href',
       '/admin/transfer-reviews',
@@ -73,14 +73,17 @@ describe('staff navigation by role', () => {
       'href',
       '/admin/audit-log',
     );
-    expect(await screen.findByText('Gateway is up')).toBeInTheDocument();
+    expect(await screen.findByText('The service is up')).toBeInTheDocument();
     expect(http.callsTo('GET', '/api/v1/wallet')).toHaveLength(0);
   });
 
-  it('shows only Wallet management to an admin, in the navigation and on the home page', async () => {
+  it('shows only Wallet management to an admin, and sends them from / to the Dashboard', async () => {
     setSession(ADMIN, 900);
     const http = stubs();
-    renderRoute('/');
+    const router = renderRoute('/');
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/admin');
 
     expect(nav().queryByRole('link', { name: 'KYC reviews' })).not.toBeInTheDocument();
     expect(nav().queryByRole('link', { name: 'Transfer reviews' })).not.toBeInTheDocument();
@@ -90,16 +93,11 @@ describe('staff navigation by role', () => {
       CUSTOMERS_PAGE,
     );
     expect(nav().getByRole('link', { name: 'Account settings' })).toBeInTheDocument();
-    const area = within(screen.getByRole('region', { name: 'Staff area' }));
-    expect(area.getAllByRole('link').map((link) => link.textContent)).toEqual([
-      'Wallet management',
-      'Audit log',
-    ]);
     expect(nav().getByRole('link', { name: 'Audit log' })).toHaveAttribute(
       'href',
       '/admin/audit-log',
     );
-    expect(await screen.findByText('Gateway is up')).toBeInTheDocument();
+    expect(await screen.findByText('The service is up')).toBeInTheDocument();
     expect(adminCalls(http)).toHaveLength(0);
   });
 
@@ -120,22 +118,19 @@ describe('staff navigation by role', () => {
 });
 
 describe('/admin', () => {
-  it('takes a compliance officer to the KYC queue', async () => {
+  it('shows a compliance officer the Dashboard with the three queue reads', async () => {
     setSession(COMPLIANCE, 900);
     const http = stubs();
     const router = renderRoute('/admin');
 
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'KYC reviews' }),
-    ).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe('/admin/kyc');
-    expect(nav().getByRole('link', { name: 'KYC reviews' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
-    expect(await screen.findByText('Somchai J.')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/admin');
+    expect(nav().getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
+    expect(nav().getByRole('link', { name: 'KYC reviews' })).not.toHaveAttribute('aria-current');
+    expect(await screen.findByText('1 application')).toBeInTheDocument();
     expect(http.callsTo('GET', LIST)).toHaveLength(1);
-    expect(http.callsTo('GET', TRANSFER_LIST)).toHaveLength(0);
+    expect(http.callsTo('GET', TRANSFER_LIST)).toHaveLength(1);
+    expect(http.callsTo('GET', INVESTIGATION_LIST)).toHaveLength(1);
   });
 
   it('opens the transfer review queue from the navigation', async () => {
@@ -143,7 +138,7 @@ describe('/admin', () => {
     setSession(COMPLIANCE, 900);
     const http = stubs();
     const router = renderRoute('/admin');
-    await screen.findByText('Somchai J.');
+    await screen.findByText('1 application');
 
     await user.click(nav().getByRole('link', { name: 'Transfer reviews' }));
 
@@ -157,23 +152,23 @@ describe('/admin', () => {
     );
     expect(nav().getByRole('link', { name: 'KYC reviews' })).not.toHaveAttribute('aria-current');
     expect(await screen.findByText('TRF-20261121-0001')).toBeInTheDocument();
-    expect(http.callsTo('GET', TRANSFER_LIST)).toHaveLength(1);
+    expect(http.callsTo('GET', TRANSFER_LIST)).toHaveLength(2);
+    expect(nav().getByRole('link', { name: 'Dashboard' })).not.toHaveAttribute('aria-current');
   });
 
-  it('takes an admin to Wallet management, without calling the API', async () => {
+  it('shows an admin the Dashboard task cards, without calling the API', async () => {
     setSession(ADMIN, 900);
     const http = stubs();
     const router = renderRoute('/admin');
 
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Wallet management' }),
-    ).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe(CUSTOMERS_PAGE);
-    expect(router.state.location.search).toBe('');
-    expect(nav().getByRole('link', { name: 'Wallet management' })).toHaveAttribute(
-      'aria-current',
-      'page',
+    expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/admin');
+    expect(nav().getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Go to Wallet management' })).toHaveAttribute(
+      'href',
+      CUSTOMERS_PAGE,
     );
+    expect(await screen.findByText('The service is up')).toBeInTheDocument();
     expect(adminCalls(http)).toHaveLength(0);
   });
 
