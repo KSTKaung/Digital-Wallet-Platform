@@ -1,11 +1,8 @@
 import { useEffect, useState } from 'react';
-import { ApiError } from '../api/client';
 import { getGatewayHealth, type HealthResponse } from '../api/health';
+import { Card } from './Card';
 
-type State =
-  | { kind: 'loading' }
-  | { kind: 'loaded'; health: HealthResponse }
-  | { kind: 'error'; message: string };
+type State = { kind: 'loading' } | { kind: 'loaded'; health: HealthResponse } | { kind: 'error' };
 
 export function HealthStatus() {
   const [state, setState] = useState<State>({ kind: 'loading' });
@@ -14,24 +11,17 @@ export function HealthStatus() {
     const controller = new AbortController();
     getGatewayHealth(controller.signal)
       .then((health) => setState({ kind: 'loaded', health }))
-      .catch((error: unknown) => {
+      .catch(() => {
         if (controller.signal.aborted) return;
-        const message =
-          error instanceof ApiError
-            ? `Gateway returned ${error.status} (${error.errorCode})`
-            : 'Gateway is unreachable';
-        setState({ kind: 'error', message });
+        setState({ kind: 'error' });
       });
     return () => controller.abort();
   }, []);
 
   return (
-    <section
-      aria-labelledby="health-heading"
-      className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900"
-    >
-      <h2 id="health-heading" className="mb-2 text-lg font-medium">
-        Platform status
+    <Card aria-labelledby="health-heading">
+      <h2 id="health-heading" className="mb-2 text-lg font-semibold text-slate-900">
+        Service status
       </h2>
       <p
         role="status"
@@ -40,25 +30,29 @@ export function HealthStatus() {
       >
         {statusText(state)}
       </p>
-    </section>
+    </Card>
   );
 }
 
 function statusText(state: State): string {
   switch (state.kind) {
     case 'loading':
-      return 'Checking gateway…';
+      return 'Checking the service…';
     case 'loaded':
-      return state.health.status === 'UP' ? 'Gateway is up' : `Gateway is ${state.health.status}`;
+      return state.health.status === 'UP' ? SERVICE_UP : SERVICE_UNAVAILABLE;
     case 'error':
-      return state.message;
+      return SERVICE_UNAVAILABLE;
   }
 }
 
+// Plain wording, no status names or error codes (spec 06 R16, documentations/08 B9-Q5).
+const SERVICE_UP = 'The service is up';
+const SERVICE_UNAVAILABLE = 'The service is unavailable';
+
 const STATUS_CLASSES = {
-  pending: 'text-slate-600 dark:text-slate-400',
-  ok: 'text-green-700 dark:text-green-400',
-  bad: 'text-red-700 dark:text-red-400',
+  pending: 'text-slate-600',
+  ok: 'text-success-700',
+  bad: 'text-danger-700',
 } as const;
 
 function statusKind(state: State): keyof typeof STATUS_CLASSES {

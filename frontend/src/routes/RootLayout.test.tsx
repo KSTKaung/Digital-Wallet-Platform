@@ -90,7 +90,7 @@ describe('main navigation by session status', () => {
     expect(nav().queryByRole('link', { name: 'Transfer' })).not.toBeInTheDocument();
     expect(nav().queryByRole('link', { name: 'Transfers' })).not.toBeInTheDocument();
     expect(nav().queryByRole('link', { name: 'Transactions' })).not.toBeInTheDocument();
-    expect(await screen.findByText('Gateway is up')).toBeInTheDocument();
+    expect(await screen.findByText('The service is up')).toBeInTheDocument();
   });
 
   it('offers Sign in and Register when signed out', async () => {

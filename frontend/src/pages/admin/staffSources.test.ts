@@ -15,9 +15,11 @@ const SOURCES = [
   './TransferReviewPage.tsx',
   './TransferDecision.tsx',
   './CustomerWalletPage.tsx',
+  './StaffDashboard.tsx',
+  '../../components/HealthStatus.tsx',
 ];
 
-describe('Staff review screens and Wallet management (UI-B8)', () => {
+describe('Staff screens, Dashboard and Service status (UI-B8, UI-B9)', () => {
   it.each(SOURCES)('%s has no dark: classes (U1)', (path) => {
     expect(readFileSync(new URL(path, import.meta.url), 'utf8')).not.toMatch(/\bdark:/);
   });

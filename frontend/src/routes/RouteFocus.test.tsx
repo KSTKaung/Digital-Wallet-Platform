@@ -34,7 +34,8 @@ describe('document title', () => {
     setSession(ADMIN, 900);
     stubs();
     const router = renderRoute('/');
-    await waitFor(() => expect(document.title).toBe('Home · Digital Wallet'));
+    // A staff user on / is sent to the Dashboard (documentations/08 B9-Q4).
+    await waitFor(() => expect(document.title).toBe('Dashboard · Digital Wallet'));
 
     await act(async () => {
       await router.navigate('/admin/customers');
@@ -106,13 +107,13 @@ describe('route focus', () => {
     expect(alert).toHaveFocus();
   });
 
-  it('on a first load that redirects (/admin), focuses the page the user lands on', async () => {
+  it('on a first load that redirects (/ for staff), focuses the page the user lands on', async () => {
     setSession(ADMIN, 900);
     stubs();
-    const router = renderRoute('/admin');
+    const router = renderRoute('/');
 
-    const heading = await screen.findByRole('heading', { level: 1, name: 'Wallet management' });
-    expect(router.state.location.pathname).toBe('/admin/customers');
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Dashboard' });
+    expect(router.state.location.pathname).toBe('/admin');
     await waitFor(() => expect(heading).toHaveFocus());
   });
 });

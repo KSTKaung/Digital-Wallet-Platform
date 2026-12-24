@@ -70,11 +70,17 @@ describe('navigation items by role', () => {
     stubs();
     renderRoute('/');
 
-    expect(linkNames(sidebar())).toEqual(['Wallet management', 'Audit log', 'Account settings']);
+    expect(linkNames(sidebar())).toEqual([
+      'Dashboard',
+      'Wallet management',
+      'Audit log',
+      'Account settings',
+    ]);
+    expect(sidebar().getByText('Overview')).toBeInTheDocument();
     expect(sidebar().getByText('Oversight')).toBeInTheDocument();
     expect(sidebar().getByText('Wallets')).toBeInTheDocument();
     expect(screen.getAllByText('Staff console').length).toBeGreaterThan(0);
-    await screen.findByText('Gateway is up');
+    await screen.findByText('The service is up');
   });
 
   it('lists exactly the compliance officer items and no administrator or customer item', async () => {
@@ -83,6 +89,7 @@ describe('navigation items by role', () => {
     renderRoute('/');
 
     expect(linkNames(sidebar())).toEqual([
+      'Dashboard',
       'KYC reviews',
       'Transfer reviews',
       'Investigations',
@@ -90,7 +97,7 @@ describe('navigation items by role', () => {
       'Account settings',
     ]);
     expect(sidebar().getByText('Reviews')).toBeInTheDocument();
-    await screen.findByText('Gateway is up');
+    await screen.findByText('The service is up');
   });
 });
 
@@ -275,11 +282,14 @@ describe('mobile drawer', () => {
     setSession(COMPLIANCE, 900);
     stubs();
     renderRoute('/');
+    // Staff on / are sent to the Dashboard; a location change closes the drawer, so wait for it.
+    await screen.findByRole('heading', { level: 1, name: 'Dashboard' });
 
     await user.click(openMenuButton());
 
     const mobile = within(screen.getByRole('navigation', { name: 'Mobile' }));
     expect(linkNames(mobile)).toEqual([
+      'Dashboard',
       'KYC reviews',
       'Transfer reviews',
       'Investigations',
@@ -299,6 +309,8 @@ describe('profile menu', () => {
     setSession(token, 900);
     stubs();
     renderRoute('/');
+    // The first page (staff are sent from / to the Dashboard): a location change closes the menu.
+    await screen.findByRole('heading', { level: 1 });
     const button = screen.getByRole('button', { name: label });
     expect(button).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
@@ -424,7 +436,7 @@ describe('review fixes (B2)', () => {
     renderRoute('/');
 
     expect(await screen.findByRole('button', { name: 'Customer' })).toBeInTheDocument();
-    expect(await screen.findByText('Gateway is up')).toBeInTheDocument();
+    expect(await screen.findByText('The service is up')).toBeInTheDocument();
     // One health check: the home page kept its place in the tree from restoring to signed in.
     expect(http.callsTo('GET', '/actuator/health')).toHaveLength(1);
   });

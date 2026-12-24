@@ -71,7 +71,7 @@ export const CUSTOMER_SECTIONS: readonly NavSection[] = [
 export function staffSections(hasRole: (role: Role) => boolean): NavSection[] {
   const sections: NavSection[] = [];
   for (const item of staffItemsFor(hasRole)) {
-    const entry: NavItem = { to: item.to, label: item.label, icon: item.icon };
+    const entry: NavItem = { to: item.to, label: item.label, icon: item.icon, end: item.end };
     const existing = sections.find((section) => section.heading === item.section);
     if (existing) {
       existing.items.push(entry);
