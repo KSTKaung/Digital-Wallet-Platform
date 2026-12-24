@@ -78,7 +78,7 @@ describe('route focus', () => {
     setSession(CUSTOMER, 900);
     stubs({ 'GET /api/v1/transfers': () => jsonResponse(200, page([])) });
     const router = renderRoute('/transfers?page=1');
-    await screen.findByRole('heading', { level: 1, name: 'Transfers' });
+    await screen.findByRole('heading', { level: 1, name: 'Transactions' });
 
     await act(async () => {
       await router.navigate('/transfers?page=2');

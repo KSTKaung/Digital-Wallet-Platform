@@ -713,7 +713,7 @@ function ResultStep({
             to={`/transfers/${encodeURIComponent(transfer.id)}`}
             className={SECONDARY_BUTTON_CLASSES}
           >
-            View transfer details
+            {transfer.status === 'COMPLETED' ? 'View receipt' : 'View transfer details'}
           </Link>
         )}
         <Link to="/wallet" className={PRIMARY_BUTTON_CLASSES}>

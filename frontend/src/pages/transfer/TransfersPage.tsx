@@ -7,7 +7,11 @@ import { LoadErrorNotice } from '../../components/ErrorNotice';
 import { useFocusOn } from '../../components/formHooks';
 import { Pager } from '../../components/Pager';
 import { RefreshFailed } from '../../components/RefreshFailed';
-import { LINK_CLASSES, SECONDARY_BUTTON_CLASSES } from '../../components/SubmitButton';
+import { LINK_CLASSES } from '../../components/SubmitButton';
+import { Button } from '../../components/Button';
+import { Card } from '../../components/Card';
+import { LoadingSkeleton } from '../../components/Skeleton';
+import { TransactionsLayout } from '../transactions/TransactionsLayout';
 import { TransferLedger, TransferStatusChip } from './TransferParts';
 import {
   counterpartyPrefix,
@@ -18,7 +22,7 @@ import {
 } from './transferText';
 
 /**
- * The caller's transfers, newest first (doc 02 §2.4): sent ones in every status, received ones
+ * The Transfers tab of the Transactions section (documentations/08 B7-Q1): the caller's transfers, newest first (doc 02 §2.4): sent ones in every status, received ones
  * once completed. The page number is in `?page=` (not sensitive). Refreshed by a button and on
  * window focus (D7).
  */
@@ -27,15 +31,16 @@ export function TransfersPage() {
   const [moved, setMoved] = useState(false);
 
   return (
-    <section aria-labelledby="transfers-heading" className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 id="transfers-heading" className="text-xl font-semibold">
-          Transfers
-        </h1>
+    <TransactionsLayout
+      actions={
         <Link to="/transfer" className={LINK_CLASSES}>
           Make a transfer
         </Link>
-      </div>
+      }
+    >
+      <p className="text-slate-700">
+        Transfers you sent, in every status, and transfers you received once completed.
+      </p>
       <TransferList
         key={page}
         page={page}
@@ -45,7 +50,7 @@ export function TransfersPage() {
           setPage(next);
         }}
       />
-    </section>
+    </TransactionsLayout>
   );
 }
 
@@ -67,38 +72,34 @@ function TransferList({
   useFocusOn(headingRef, focusHeading);
 
   return (
-    <section aria-labelledby="transfers-list-heading" className="space-y-3">
+    <Card aria-labelledby="transfers-list-heading" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2
           id="transfers-list-heading"
           ref={headingRef}
           tabIndex={-1}
-          className="text-lg font-medium focus:outline-none"
+          className="text-lg font-semibold text-slate-900 focus:outline-none"
         >
           Your transfers, page {page}
         </h2>
         {load.kind === 'loaded' && (
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={reload}
-            disabled={refreshing}
-            aria-busy={refreshing}
-            className={SECONDARY_BUTTON_CLASSES}
+            busy={refreshing}
+            busyText="Refreshing…"
           >
-            {refreshing ? 'Refreshing…' : 'Refresh'}
-          </button>
+            Refresh
+          </Button>
         )}
       </div>
-      {load.kind === 'loading' && (
-        <p role="status" className="text-sm text-slate-600 dark:text-slate-400">
-          Loading your transfers…
-        </p>
-      )}
+      {load.kind === 'loading' && <LoadingSkeleton label="Loading your transfers…" />}
       {load.kind === 'error' && (
         <LoadErrorNotice error={load.error}>
-          <button type="button" onClick={retry} className={`${SECONDARY_BUTTON_CLASSES} mt-2`}>
+          <Button variant="secondary" size="sm" onClick={retry} className="mt-2">
             Try again
-          </button>
+          </Button>
         </LoadErrorNotice>
       )}
       {load.kind === 'loaded' && (
@@ -113,7 +114,7 @@ function TransferList({
           />
         </>
       )}
-    </section>
+    </Card>
   );
 }
 
@@ -130,9 +131,9 @@ function TransferTable({
     return page > 1 ? (
       <div className="space-y-2">
         <p>There are no transfers on this page.</p>
-        <button type="button" onClick={() => onPage(1)} className={SECONDARY_BUTTON_CLASSES}>
+        <Button variant="secondary" size="sm" onClick={() => onPage(1)}>
           Go to the first page
-        </button>
+        </Button>
       </div>
     ) : (
       <p>No transfers yet.</p>
@@ -143,7 +144,7 @@ function TransferTable({
       <table className="w-full text-left text-sm">
         <caption className="sr-only">Your transfers, newest first</caption>
         <thead>
-          <tr className="border-b border-slate-300 dark:border-slate-600">
+          <tr className="border-b border-slate-300 text-slate-600">
             <th scope="col" className="py-2 pr-4 font-medium">
               Created
             </th>
@@ -153,7 +154,7 @@ function TransferTable({
             <th scope="col" className="py-2 pr-4 font-medium">
               Other party
             </th>
-            <th scope="col" className="py-2 pr-4 font-medium">
+            <th scope="col" className="py-2 pr-4 text-right font-medium">
               Amount
             </th>
             <th scope="col" className="py-2 pr-4 font-medium">
@@ -174,7 +175,7 @@ function TransferTable({
             return (
               <tr
                 key={transfer.id ?? index}
-                className="border-b border-slate-200 align-top last:border-0 dark:border-slate-700"
+                className="border-b border-slate-200 align-top last:border-0"
               >
                 <td className="py-2 pr-4">
                   <BangkokTime value={transfer.createdAt} />
@@ -184,7 +185,9 @@ function TransferTable({
                   <span className="sr-only">{counterpartyPrefix(transfer.direction)}:</span>{' '}
                   {counterpartyText(transfer.counterparty)}
                 </td>
-                <td className="py-2 pr-4 whitespace-nowrap">{signedTransferAmount(transfer)}</td>
+                <td className="py-2 pr-4 text-right whitespace-nowrap tabular-nums">
+                  {signedTransferAmount(transfer)}
+                </td>
                 <td className="py-2 pr-4">
                   <TransferStatusChip status={transfer.status} />
                   {rejection && <p className="mt-1">{rejection}</p>}

@@ -62,7 +62,8 @@ describe('main navigation by session status', () => {
     expect(nav().getByRole('link', { name: 'Overview' })).toHaveAttribute('href', '/');
     expect(nav().getByRole('link', { name: 'Withdrawal' })).toHaveAttribute('href', '/withdraw');
     expect(nav().getByRole('link', { name: 'Transfer' })).toHaveAttribute('href', '/transfer');
-    expect(nav().getByRole('link', { name: 'Transfers' })).toHaveAttribute('href', '/transfers');
+    // One Transactions item for Activity and Transfers (documentations/08 B7-Q1).
+    expect(nav().queryByRole('link', { name: 'Transfers' })).not.toBeInTheDocument();
     expect(nav().getByRole('link', { name: 'Transactions' })).toHaveAttribute(
       'href',
       '/transactions',
