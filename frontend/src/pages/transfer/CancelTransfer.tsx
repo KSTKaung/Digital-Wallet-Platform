@@ -3,6 +3,7 @@ import { ApiError } from '../../api/client';
 import { describeError, type DescribedError } from '../../api/errorMessages';
 import { cancelTransfer, isCancellable, type Transfer } from '../../api/transfers';
 import { ErrorNotice } from '../../components/ErrorNotice';
+import { Notice as NoticeBox } from '../../components/Notice';
 import { useFocusOn, useSubmitGuard } from '../../components/formHooks';
 import { PRIMARY_BUTTON_CLASSES, SECONDARY_BUTTON_CLASSES } from '../../components/SubmitButton';
 import { TRANSFER_NOT_FOUND_MESSAGE } from './transferText';
@@ -25,18 +26,22 @@ export function CancelTransfer({
   transfer,
   onCancelled,
   onStale,
+  headingLevel = 3,
 }: {
   transfer: Transfer;
   onCancelled: (transfer: Transfer) => void;
   onStale: () => void;
+  /** The confirm heading's level: 2 on the detail page (under its h1), 3 under a result h2. */
+  headingLevel?: 2 | 3;
 }) {
+  const Heading = headingLevel === 2 ? 'h2' : 'h3';
   const [confirming, setConfirming] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [returnFocus, setReturnFocus] = useState(0);
   const { busy, run } = useSubmitGuard();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const doneRef = useRef<HTMLParagraphElement>(null);
+  const doneRef = useRef<HTMLDivElement>(null);
   useFocusOn(headingRef, confirming);
   useFocusOn(buttonRef, returnFocus);
   useFocusOn(doneRef, notice?.kind === 'cancelled');
@@ -87,14 +92,14 @@ export function CancelTransfer({
   return (
     <>
       {notice?.kind === 'cancelled' && (
-        <p
+        <NoticeBox
+          tone="success"
           ref={doneRef}
-          role="status"
           tabIndex={-1}
-          className="rounded-md border border-l-4 border-primary-600 bg-primary-50 p-3 font-medium text-slate-900 focus:outline-2 focus:outline-offset-2 focus:outline-primary-600"
+          className="focus:outline-2 focus:outline-offset-2 focus:outline-primary-600"
         >
-          {CANCELLED_MESSAGE}
-        </p>
+          <p className="font-medium">{CANCELLED_MESSAGE}</p>
+        </NoticeBox>
       )}
       {notice?.kind === 'error' && !confirming && <ErrorNotice error={notice.error} />}
       {cancellable && !confirming && (
@@ -118,14 +123,14 @@ export function CancelTransfer({
           onKeyDown={onKeyDown}
           className="space-y-3 rounded-lg border border-warning-500 bg-warning-50 p-4 text-slate-900"
         >
-          <h3
+          <Heading
             id="cancel-transfer-heading"
             ref={headingRef}
             tabIndex={-1}
             className="font-semibold focus:outline-none"
           >
             Cancel this transfer?
-          </h3>
+          </Heading>
           <p>{CANCEL_WARNING}</p>
           {notice?.kind === 'error' && <ErrorNotice error={notice.error} />}
           <div className="flex flex-wrap gap-2">

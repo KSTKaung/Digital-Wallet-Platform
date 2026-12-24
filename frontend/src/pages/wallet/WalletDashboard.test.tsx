@@ -227,7 +227,8 @@ describe('WalletDashboard freeze', () => {
     answer.resolve(jsonResponse(200, { status: 'FROZEN' }));
 
     const done = await walletRegion().findByText(FROZEN_DONE_MESSAGE);
-    expect(done).toHaveFocus();
+    // The success Notice around the message has the focus (UI-B10 QA F3, as the staff screens).
+    expect(done.closest('[role="status"]')).toHaveFocus();
     expect(walletRegion().getByText('Frozen')).toBeInTheDocument();
     expect(walletRegion().getByText(FROZEN_EXPLANATION)).toBeInTheDocument();
     expect(walletRegion().queryByRole('link', { name: 'Deposit' })).not.toBeInTheDocument();

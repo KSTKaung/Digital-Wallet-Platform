@@ -199,7 +199,7 @@ export function KycDecision({
           id="kyc-approve-heading"
           ref={approveHeadingRef}
           tabIndex={-1}
-          className="font-semibold focus:outline-none"
+          className="text-lg font-semibold text-slate-900 focus:outline-none"
         >
           Approve this application?
         </h2>
@@ -237,13 +237,14 @@ export function KycDecision({
         onKeyDown={onKeyDown}
         className="space-y-3"
       >
-        <h2 id="kyc-reject-heading" className="font-semibold">
+        <h2 id="kyc-reject-heading" className="text-lg font-semibold text-slate-900">
           Reject this application
         </h2>
         <form
           ref={formRef}
           noValidate
           onSubmit={onReview}
+          aria-labelledby="kyc-reject-heading"
           aria-describedby={legendId}
           className="space-y-3"
         >
@@ -288,7 +289,7 @@ export function KycDecision({
         id="kyc-reject-confirm-heading"
         ref={confirmHeadingRef}
         tabIndex={-1}
-        className="font-semibold focus:outline-none"
+        className="text-lg font-semibold text-slate-900 focus:outline-none"
       >
         Reject this application?
       </h2>

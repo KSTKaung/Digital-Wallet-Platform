@@ -126,6 +126,15 @@ describe('Transfer review detail', () => {
     );
   });
 
+  it('names the reject form by its heading (UI-B10 QA F17)', async () => {
+    const user = userEvent.setup({ delay: null });
+    setup({ [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_REVIEW_DETAIL) });
+    renderRoute(PAGE);
+
+    await openReject(user);
+    expect(screen.getByRole('form', { name: 'Reject this transfer' })).toBeInTheDocument();
+  });
+
   it('marks a pending transfer past its deadline as overdue, and says when no rule fired', async () => {
     setup({
       [`GET ${DETAIL}`]: () =>

@@ -311,7 +311,8 @@ describe('Transfer detail', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Cancel transfer' }));
     const dialog = within(screen.getByRole('region', { name: 'Cancel this transfer?' }));
-    expect(dialog.getByRole('heading', { name: 'Cancel this transfer?' })).toHaveFocus();
+    // An h2 under the page h1 here; an h3 under the Transfer result's h2 (UI-B10 QA F2).
+    expect(dialog.getByRole('heading', { name: 'Cancel this transfer?', level: 2 })).toHaveFocus();
     expect(dialog.getByText(CANCEL_WARNING)).toBeInTheDocument();
     await user.click(dialog.getByRole('button', { name: 'Keep the transfer' }));
 
@@ -346,7 +347,8 @@ describe('Transfer detail', () => {
     expect(screen.getByRole('button', { name: 'Keep the transfer' })).toBeDisabled();
     answer.resolve(jsonResponse(200, CANCELLED_TRANSFER));
 
-    expect(await screen.findByText(CANCELLED_MESSAGE)).toHaveFocus();
+    // The success Notice around the message has the focus (UI-B10 QA F3, as the staff screens).
+    expect((await screen.findByText(CANCELLED_MESSAGE)).closest('[role="status"]')).toHaveFocus();
     expect(screen.getByText('Cancelled')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Cancel transfer' })).not.toBeInTheDocument();
     const calls = http.callsTo('POST', CANCEL);

@@ -58,13 +58,13 @@ export function LimitsTable({
               <th scope="col" className="py-2 pr-4 font-medium">
                 Operation
               </th>
-              <th scope="col" className="py-2 pr-4 font-medium">
+              <th scope="col" className="py-2 pr-4 text-right font-medium">
                 Minimum
               </th>
-              <th scope="col" className="py-2 pr-4 font-medium">
+              <th scope="col" className="py-2 pr-4 text-right font-medium">
                 Per transaction
               </th>
-              <th scope="col" className="py-2 font-medium">
+              <th scope="col" className="py-2 text-right font-medium">
                 Per day
               </th>
             </tr>
@@ -77,9 +77,15 @@ export function LimitsTable({
                   <th scope="row" className="py-2 pr-4 font-medium">
                     {keys.label}
                   </th>
-                  <td className="py-2 pr-4">{formatMoney(limits[keys.min], limits.currency)}</td>
-                  <td className="py-2 pr-4">{formatMoney(limits[keys.single], limits.currency)}</td>
-                  <td className="py-2">{formatMoney(limits[keys.daily], limits.currency)}</td>
+                  <td className="py-2 pr-4 text-right whitespace-nowrap tabular-nums">
+                    {formatMoney(limits[keys.min], limits.currency)}
+                  </td>
+                  <td className="py-2 pr-4 text-right whitespace-nowrap tabular-nums">
+                    {formatMoney(limits[keys.single], limits.currency)}
+                  </td>
+                  <td className="py-2 text-right whitespace-nowrap tabular-nums">
+                    {formatMoney(limits[keys.daily], limits.currency)}
+                  </td>
                 </tr>
               );
             })}
@@ -109,11 +115,11 @@ export function OperationLimits({
     <>
       <dl className="grid grid-cols-1 gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
         <dt className="font-medium">Minimum</dt>
-        <dd>{formatMoney(limits[keys.min], limits.currency)}</dd>
+        <dd className="tabular-nums">{formatMoney(limits[keys.min], limits.currency)}</dd>
         <dt className="font-medium">Per transaction</dt>
-        <dd>{formatMoney(limits[keys.single], limits.currency)}</dd>
+        <dd className="tabular-nums">{formatMoney(limits[keys.single], limits.currency)}</dd>
         <dt className="font-medium">Per day</dt>
-        <dd>{formatMoney(limits[keys.daily], limits.currency)}</dd>
+        <dd className="tabular-nums">{formatMoney(limits[keys.daily], limits.currency)}</dd>
       </dl>
       <p className="text-sm text-slate-600">{LIMITS_NOTE}</p>
     </>

@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ADMIN_AUDIT_ACTIONS, COMPLIANCE_AUDIT_ACTIONS } from '../../api/auditLogs';
@@ -251,6 +251,151 @@ describe('Audit log screen', () => {
     expect(params(http, 1).get('to')).toBe('2026-12-21T06:00:00.000Z');
   });
 
+  it('keeps the rows when a Refresh fails, with a line that does not take the focus (R27)', async () => {
+    const user = userEvent.setup({ delay: null });
+    setup(ADMIN, {
+      [`GET ${LIST}`]: [
+        () => jsonResponse(200, page([WALLET_FREEZE_ENTRY])),
+        () => errorResponse(500, 'SYSTEM_ERROR'),
+      ],
+    });
+    renderRoute(PATH);
+    const table = await findTable();
+    const refresh = screen.getByRole('button', { name: 'Refresh' });
+
+    await user.click(refresh);
+
+    expect(
+      await screen.findByText(/The audit entries could not be refreshed\./),
+    ).toBeInTheDocument();
+    expect(table.getByText('WALLET_FREEZE')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(refresh).toHaveFocus();
+  });
+
+  it('sends no second read while one is in flight, as each read is audited (R26)', async () => {
+    const user = userEvent.setup({ delay: null });
+    let answer: (response: Response) => void = () => {};
+    const http = setup(ADMIN, {
+      [`GET ${LIST}`]: [
+        () => jsonResponse(200, page([WALLET_FREEZE_ENTRY])),
+        () => new Promise<Response>((resolve) => (answer = resolve)),
+        () => jsonResponse(200, page([WALLET_FREEZE_ENTRY])),
+      ],
+    });
+    renderRoute(PATH);
+    await findTable();
+
+    await user.dblClick(screen.getByRole('button', { name: 'Apply' }));
+
+    expect(screen.getByRole('button', { name: 'Applying…' })).toBeDisabled();
+    expect(http.callsTo('GET', LIST)).toHaveLength(2);
+    answer(jsonResponse(200, page([WALLET_FREEZE_ENTRY])));
+    await findTable();
+    expect(await screen.findByRole('button', { name: 'Apply' })).toBeEnabled();
+
+    await user.dblClick(screen.getByRole('button', { name: 'Refresh' }));
+    await findTable();
+    expect(await screen.findByRole('button', { name: 'Refresh' })).toBeEnabled();
+    expect(http.callsTo('GET', LIST)).toHaveLength(3);
+  });
+
+  it('gives the focus back to Apply when the browser drops it from the disabled button', async () => {
+    const user = userEvent.setup({ delay: null });
+    let answer: (response: Response) => void = () => {};
+    setup(ADMIN, {
+      [`GET ${LIST}`]: [
+        () => jsonResponse(200, page([WALLET_FREEZE_ENTRY])),
+        () => new Promise<Response>((resolve) => (answer = resolve)),
+      ],
+    });
+    renderRoute(PATH);
+    await findTable();
+
+    await user.click(screen.getByRole('button', { name: 'Apply' }));
+    // Chromium moves the focus off a focused button that becomes disabled. jsdom does not, and
+    // ignores blur() on it, so leave the focus on the body the way the browser does.
+    const stand = document.body.appendChild(document.createElement('button'));
+    stand.focus();
+    stand.remove();
+    expect(document.body).toHaveFocus();
+    answer(jsonResponse(200, page([WALLET_FREEZE_ENTRY])));
+
+    expect(await screen.findByRole('button', { name: 'Apply' })).toHaveFocus();
+  });
+
+  it('ignores a second submit before the re-render, with the ref guard (R26)', async () => {
+    const http = setup(ADMIN, {
+      [`GET ${LIST}`]: () => jsonResponse(200, page([WALLET_FREEZE_ENTRY])),
+    });
+    renderRoute(PATH);
+    await findTable();
+
+    const form = screen.getByRole('form', { name: 'Audit log filters' });
+    act(() => {
+      fireEvent.submit(form);
+      fireEvent.submit(form);
+    });
+    await findTable();
+    await screen.findByRole('button', { name: 'Apply' });
+    expect(http.callsTo('GET', LIST)).toHaveLength(2);
+  });
+
+  it('enables Refresh again after a failed Refresh, and a later one clears the line', async () => {
+    const user = userEvent.setup({ delay: null });
+    setup(ADMIN, {
+      [`GET ${LIST}`]: [
+        () => jsonResponse(200, page([WALLET_FREEZE_ENTRY])),
+        () => errorResponse(500, 'SYSTEM_ERROR'),
+        () => jsonResponse(200, page([WALLET_FREEZE_ENTRY])),
+      ],
+    });
+    renderRoute(PATH);
+    await findTable();
+
+    await user.click(screen.getByRole('button', { name: 'Refresh' }));
+    await screen.findByText(/The audit entries could not be refreshed\./);
+    const refresh = screen.getByRole('button', { name: 'Refresh' });
+    expect(refresh).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Apply' })).toBeEnabled();
+
+    await user.click(refresh);
+    await waitFor(() =>
+      expect(
+        screen.queryByText(/The audit entries could not be refreshed/),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
+  it('disables the pager while a read is in flight (R26)', async () => {
+    const user = userEvent.setup({ delay: null });
+    let answer: (response: Response) => void = () => {};
+    setup(ADMIN, {
+      [`GET ${LIST}`]: [
+        () => jsonResponse(200, page([WALLET_FREEZE_ENTRY], 0, 41, 3)),
+        () => new Promise<Response>((resolve) => (answer = resolve)),
+      ],
+    });
+    renderRoute(PATH);
+    await findTable();
+
+    await user.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled();
+    answer(jsonResponse(200, page([WALLET_FREEZE_ENTRY], 0, 41, 3)));
+    expect(await screen.findByRole('button', { name: 'Refresh' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Next page' })).toBeEnabled();
+  });
+
+  it('shows the required legend on the filter form', async () => {
+    setup(ADMIN, { [`GET ${LIST}`]: () => jsonResponse(200, page([])) });
+    renderRoute(PATH);
+
+    expect(screen.getByRole('form', { name: 'Audit log filters' })).toHaveAccessibleDescription(
+      'Fields marked * are required.',
+    );
+    await screen.findByText('No audit entries in this range.');
+  });
+
   it('shows the empty state, an error with Try again, and the 400 field message without it', async () => {
     const user = userEvent.setup({ delay: null });
     const http = setup(ADMIN, {
@@ -289,6 +434,10 @@ describe('Audit log screen', () => {
     });
     renderRoute(PATH);
     await user.click(await screen.findByRole('button', { name: 'Next page' }));
+    expect(await screen.findByText('There are no entries on this page.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Entries can move to earlier pages while you page through them.'),
+    ).toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: 'Go to the first page' }));
     await findTable();
     expect(params(http, 2).get('page')).toBe('0');

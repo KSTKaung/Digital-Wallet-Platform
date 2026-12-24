@@ -202,7 +202,7 @@ describe('StaffDashboard (COMPLIANCE_OFFICER)', () => {
     expect(await card('Pending KYC').findByText('3 applications')).toBeInTheDocument();
     expect(await card('Held transfers').findByText('2 transfers')).toBeInTheDocument();
     expect(card('Open investigations').getByRole('status')).toHaveTextContent(
-      'Loading Open investigations…',
+      'Loading the open investigation figure…',
     );
   });
 

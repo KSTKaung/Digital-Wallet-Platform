@@ -234,7 +234,7 @@ function FigureCard<T>({
     <Card aria-labelledby={headingId} className="flex flex-col">
       <CardHeader id={headingId} title={title} headingLevel={3} />
       <div className="flex-1 space-y-2">
-        {load.kind === 'loading' && <LoadingSkeleton label={`Loading ${title}…`} />}
+        {load.kind === 'loading' && <LoadingSkeleton label={`Loading the ${what}…`} />}
         {load.kind === 'error' && (
           <LoadErrorNotice error={load.error} overrides={STAFF_ERROR_OVERRIDES}>
             <Button variant="secondary" size="sm" onClick={retry} className="mt-2">

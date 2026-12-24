@@ -58,6 +58,7 @@ A **Discrepancy** is a place where two sources disagree, usually code against a 
   - The specifications describe that working tree: where docs 02, 05 and 06 are cited, the PR 13 versions are meant.
 - **Earlier version preserved.** Version 0.1 (README and 01–07, baseline `27dca4b`) was copied unchanged to [revisions/2026-11-27-27dca4b/](revisions/2026-11-27-27dca4b/) before anything was rewritten.
 - **Changes since 0.1:** PR 8 (1 MiB body limit, connection-level lock and statement timeouts, JPA removed), UI-B1 (design system), UI-B2 (application shells), PR 9 (outbox retention, V13), PR 10 (investigations), PR 11 (staff audit-log read, V14), PR 12 (ADMIN customer search, V15). Each document has a header row or a "Changes" note for its part.
+- **Updated in place after 0.2 (UI modernization, doc 08 §4H):** 06 and 07 were brought up to date by UI-B3…B10 (2026-12-22 to 2026-12-24) without a new version number; each changed row names its batch. UI-B10 closed the last design-system debt (no `dark:` class left, Investigations and the Audit log on the B1 components) and moved the open UI recommendations to the doc 08 §5 backlog.
 - **Coverage at this baseline:**
   - backend: 11 modules (10 business modules plus `common`), migrations V1–V15, 30 tables in 9 module schemas, 13 API controllers (plus the hidden `/error`), 46 operations on 43 paths, 44 error codes (26 returned), 10 scheduled jobs;
   - frontend: 30 screens and states (S01–S30), including the PR 10–12 staff screens;

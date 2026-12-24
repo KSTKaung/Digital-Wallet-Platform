@@ -9,11 +9,14 @@ export function Pager({
   page,
   totalPages,
   onPage,
+  disabled = false,
 }: {
   label: string;
   page: number;
   totalPages: number;
   onPage: (page: number) => void;
+  /** Both buttons disabled, e.g. while a read is in flight (the Audit log, spec 06 R26). */
+  disabled?: boolean;
 }) {
   if (totalPages <= 1 && page <= 1) {
     return null;
@@ -24,7 +27,7 @@ export function Pager({
       <button
         type="button"
         onClick={() => onPage(Math.min(page - 1, last))}
-        disabled={page <= 1}
+        disabled={disabled || page <= 1}
         className={SECONDARY_BUTTON_CLASSES}
       >
         Previous page
@@ -35,7 +38,7 @@ export function Pager({
       <button
         type="button"
         onClick={() => onPage(page + 1)}
-        disabled={page >= totalPages}
+        disabled={disabled || page >= totalPages}
         className={SECONDARY_BUTTON_CLASSES}
       >
         Next page

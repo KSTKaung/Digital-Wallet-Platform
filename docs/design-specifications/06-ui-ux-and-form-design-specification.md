@@ -4,7 +4,7 @@
 | --- | --- |
 | Document | 06 — UI/UX and Form Design Specification |
 | Version | 0.2 |
-| Baseline commit | `d7d904a7f4f7cbd55342cbbb3def445dbd38a152` (`main`); updated for UI-B3 (auth screens, doc 08 §4H.5) UI-B4 (Profile and KYC, §4H.6), UI-B5 (money forms, §4H.7), UI-B6 (Overview and My Wallet, §4H.8) UI-B7 (Transactions section, §4H.9), 2026-12-23, UI-B8 (staff review screens and Wallet management, §4H.10) and UI-B9 (staff Dashboard, §4H.11), 2026-12-24 |
+| Baseline commit | `d7d904a7f4f7cbd55342cbbb3def445dbd38a152` (`main`); updated for UI-B3 (auth screens, doc 08 §4H.5) UI-B4 (Profile and KYC, §4H.6), UI-B5 (money forms, §4H.7), UI-B6 (Overview and My Wallet, §4H.8) UI-B7 (Transactions section, §4H.9), 2026-12-23, UI-B8 (staff review screens and Wallet management, §4H.10) UI-B9 (staff Dashboard, §4H.11) and UI-B10 (QA pass, Investigations and the Audit log, §4H.12), 2026-12-24 |
 | Date | 2026-12-22 |
 | Status | Draft (as-built specification) |
 | Previous version | 0.1 at `27dca4b`, archived in [revisions/2026-11-27-27dca4b](revisions/2026-11-27-27dca4b/06-ui-ux-and-form-design-specification.md) |
@@ -19,12 +19,12 @@ This document describes the as-built React SPA in `frontend/`. Paths are relativ
 | Aspect | As built | Status / evidence |
 | --- | --- | --- |
 | Stack | React 19.3.1, react-router 7.18.5, Vite 8.3.7, Tailwind CSS 4.3.3, TypeScript 6.0.3. No state or query library | IMPLEMENTED `frontend/package.json`; doc 08 §4D D2 |
-| Router | `createBrowserRouter(routes)`; one route table | IMPLEMENTED `App.tsx:4`, `routes/router.tsx:38-156` |
+| Router | `createBrowserRouter(routes)`; one route table | IMPLEMENTED `App.tsx:4`, `routes/router.tsx:40-165` |
 | Hosting | nginx serves the SPA and proxies `/api/` and `/actuator/health` from the same origin | IMPLEMENTED `frontend/nginx.conf:37,73,78-79` |
-| CSP | `style-src 'self'`; no inline `style=` anywhere in `src` | IMPLEMENTED `nginx.conf:33` |
-| Page title | "{route title} · Digital Wallet" per route, from `handle.title` in the route table (titles listed in §1.3). Some titles differ from the page h1 (for example `/kyc` "Verification", `/withdraw` "Withdrawal", `/register` "Create account") | IMPLEMENTED `routes/RouteFocus.tsx`, `routes/router.tsx` (B2; closes U1) |
+| CSP | `style-src 'self'`. No `style=` attribute in the markup; the activity chart sets a few sizes and colours through React `style` props (`ActivityChart.tsx`, `OverviewDashboard.tsx:240`), which React applies through the CSSOM (INFERRED: not blocked by `style-src 'self'`; to confirm in the browser under the nginx CSP) | IMPLEMENTED `nginx.conf:33` |
+| Page title | "{route title} · Digital Wallet" per route, from `handle.title` in the route table (titles listed in §1.3). A title can differ from the page h1 (`/register`: title "Create account", h1 "Create an account") | IMPLEMENTED `routes/RouteFocus.tsx`, `routes/router.tsx` (B2; closes U1) |
 | Shell | Skip link → a frame chosen by the session (B2, 2026-12-14): public header (brand, "Demo — simulated money" badge, Sign in and Register when signed out); customer shell or admin shell (navy sidebar from `lg`, sticky top bar with the menu button below `lg`, demo badge and profile menu) → `<main id="main-content" tabIndex=-1>`. In the shells `<main>` is `flex-1 px-4 py-6 lg:px-8` with no max width (each page sets its own); in the public frame it is `mx-auto max-w-5xl px-4 py-6`. Sidebar `w-64` (navy-900), drawer `w-72 max-w-[85vw]`. The staff shell shows "Staff console" under the brand. No footer, no breadcrumbs | IMPLEMENTED `routes/RootLayout.tsx:20-46`, `shell/AppShell.tsx:26-99`, `shell/parts.tsx:25-31`, `shell/PublicLayout.tsx:16-44` |
-| Render error | `RouteErrorPage` replaces the whole layout: "Something went wrong" with a full-reload link | IMPLEMENTED `pages/RouteErrorPage.tsx:5-23` |
+| Render error | `RouteErrorPage` replaces the whole layout: "Something went wrong", "This page could not be shown. Please try again.", "Portfolio demo — simulated money only." and a full-reload link "Reload the home page" | IMPLEMENTED `pages/RouteErrorPage.tsx:7-22` |
 
 ### 1.2 Roles in the UI
 
@@ -78,7 +78,7 @@ Evidence: `auth/RequireAuth.tsx:21-38`, `auth/RequireRole.tsx:11-32`, `auth/Redi
 
 The root route's `errorElement` is `RouteErrorPage`.
 
-Evidence: `routes/router.tsx:38-156`, `pages/admin/StaffDashboard.tsx`, `pages/admin/staffNav.ts:35-79`. Status: IMPLEMENTED.
+Evidence: `routes/router.tsx:40-165`, `pages/admin/StaffDashboard.tsx`, `pages/admin/staffNav.ts:35-79`. Status: IMPLEMENTED.
 
 **Where the user lands after sign-in** (`auth/redirect.ts:16-54`):
 - The `from` path is used only if `safeRedirectPath` accepts it: one leading `/`, no backslash, no control or space characters, not an auth page, at most 2048 characters.
@@ -157,7 +157,7 @@ flowchart TD
   B -->|"401 or 403"| D["signedOut"]
   D -->|"protected route"| E["/login with from"]
   E -->|"200"| F{"Staff?"}
-  F -->|"yes"| G["/admin, then first staff screen"]
+  F -->|"yes"| G["/admin: the staff Dashboard"]
   F -->|"no"| H["from if safe, else /"]
   C -->|"Sign out"| I["POST /auth/logout (refresh first if token is stale)"]
   I -->|"confirmed"| J["/login"]
@@ -298,7 +298,7 @@ flowchart TD
   B -->|"other failure"| G["Error notice with Try again"]
 ```
 
-Reading the log is itself audited, so the page never refetches on window focus (`AuditLogPage.tsx:71-77`). Status: IMPLEMENTED.
+Reading the log is itself audited, so the page never refetches on window focus (`AuditLogPage.tsx:82-88`). Status: IMPLEMENTED.
 
 ## 3. Screen inventory
 
@@ -341,7 +341,7 @@ Reading the log is itself audited, so the page never refetches on window focus (
 ### 4.1 Tokens
 
 **Updated 2026-12-14 (UI modernization B1, doc 08 §4H); re-verified 2026-12-22 at `d7d904a`:**
-- `frontend/src/index.css` defines the design tokens in Tailwind 4's `@theme`. The theme is **light only** (U1): `color-scheme: light`, and the `dark:` variant is redefined to apply only under a `.dark` class that no element gets. The `dark:` classes still in page files are dead and are removed screen by screen (B3–B8; Investigations and the Audit log in B10, B8-Q1).
+- `frontend/src/index.css` defines the design tokens in Tailwind 4's `@theme`. The theme is **light only** (U1): `color-scheme: light`, and the `dark:` variant is redefined to apply only under a `.dark` class that no element gets. No `dark:` class is left in `src` (removed screen by screen in B3–B10); `src/uiSources.test.ts` fails if one comes back, and the variant definition stays so one that slips in still never applies (UI-B10, B10-Q4).
 - The font is **Inter**, self-hosted from `frontend/public/fonts/InterVariable.woff2` under the SIL OFL (U2), with the system stack as a fallback.
 - `src/styles/tokens.test.ts` checks the WCAG contrast of the text pairs (at least 4.5:1) and of the input border (at least 3:1).
 - Status: IMPLEMENTED.
@@ -367,7 +367,7 @@ General text stays on Tailwind's slate scale (`slate-900` primary, `slate-600` s
 | --- | --- |
 | Brand ("Digital Wallet" link) | `text-lg font-semibold`; white on the sidebar, slate-900 in the top bar |
 | h1 | `text-xl font-semibold` |
-| h2 | `text-lg font-medium` (pages not yet redesigned); `text-lg font-semibold` in `Dialog` and `CardHeader`; `text-base font-semibold` for the customer name and the "Wallet" h3 on Wallet management (`CustomerWalletPage.tsx:504-526`) |
+| h2 | `text-lg font-semibold` (`Dialog`, `CardHeader`, the staff decision and close panels, the audit-log results; UI-B10); `text-base font-semibold` for the customer name and the "Wallet" h3 on Wallet management (`CustomerWalletPage.tsx:504-526`) |
 | Body | `text-base` |
 | Labels, hints, tables, buttons | `text-sm` |
 | Inputs | `text-base` (prevents iOS zoom) |
@@ -377,7 +377,7 @@ General text stays on Tailwind's slate scale (`slate-900` primary, `slate-600` s
 
 **Spacing:**
 - Forms use `space-y-4`; step pages use `space-y-5`.
-- Padding: `Card` `p-5 sm:p-6`, panels not yet redesigned `p-4`, notices `p-3`, buttons `px-4 py-2` (`md`) or `px-3 py-1.5` (`sm`), inputs `px-3 py-2`, dialog `p-6`, sidebar and drawer `p-4`.
+- Padding: `Card` `p-5 sm:p-6`, the cancel-transfer panel `p-4`, notices `p-3`, buttons `px-4 py-2` (`md`) or `px-3 py-1.5` (`sm`), inputs `px-3 py-2`, dialog `p-6`, sidebar and drawer `p-4`.
 - Gap between buttons: `gap-2`.
 
 **Widths:**
@@ -394,13 +394,13 @@ General text stays on Tailwind's slate scale (`slate-900` primary, `slate-600` s
 | `max-w-xs` | KYC queue and Investigations status filter |
 | `w-64` / `w-72 max-w-[85vw]` / `w-56` | Sidebar / mobile drawer / profile-menu panel |
 
-**Breakpoints:** `sm` (640 px): label/value grids, card padding, the role label in the profile button. `lg` (1024 px): the sidebar and the menu button (`shell/AppShell.tsx:46-86`), and the three-column audit-log filter grid (`AuditLogPage.tsx:132`). There are no `md:` or `xl:` layout classes (`md` exists only as a `Button` size name).
+**Breakpoints:** `sm` (640 px): label/value grids, card padding, the role label in the profile button. `lg` (1024 px): the sidebar and the menu button (`shell/AppShell.tsx:46-86`), and the three-column audit-log filter grid (`AuditLogPage.tsx:171`). There are no `md:` or `xl:` layout classes (`md` exists only as a `Button` size name).
 
-**Radius:** `rounded` on links and the brand, `rounded-md` on buttons, inputs, notices and nav items, `rounded-lg` on panels not yet redesigned (for example Investigation detail and the close panel), `rounded-card` on `Card`, the centred `Dialog` and the profile-menu panel, `rounded-r-card` on the drawer, `rounded-full` on chips.
+**Radius:** `rounded` on links and the brand, `rounded-md` on buttons, inputs, notices and nav items, `rounded-lg` on the cancel-transfer panel (`CancelTransfer.tsx:124`, the only one left), `rounded-card` on `Card`, the centred `Dialog` and the profile-menu panel, `rounded-r-card` on the drawer, `rounded-full` on chips.
 
-**Shadows:** `shadow-xs` on inputs, `shadow-card` on `Card`, toasts and the profile-menu panel, `shadow-xl` on dialogs and the drawer. Panels not yet redesigned have no shadow.
+**Shadows:** `shadow-xs` on inputs, `shadow-card` on `Card`, toasts and the profile-menu panel, `shadow-xl` on dialogs and the drawer. The cancel-transfer panel has no shadow.
 
-**Design-system debt (INFERRED):** the PR 10 screens still use raw Tailwind colours and dead `dark:` classes instead of tokens: the "closed" notice in `blue-*` (`InvestigationPage.tsx:140`) and the close panel in `amber-*` (`InvestigationClose.tsx:107`). The PR 12 screen uses only the B1 components (`Card`, `Notice`, `StatusChip`, `Button`, `ConfirmDialog`).
+**Design-system debt:** none left on the staff screens since UI-B10: Investigations use `Card`, `Notice` (the closed message) and a warning-tone `Card` for the close form, like Wallet management (PR 12).
 
 ### 4.2 Shared components
 
@@ -409,23 +409,23 @@ General text stays on Tailwind's slate scale (`slate-900` primary, `slate-600` s
 | `Button`, `ButtonLink`, `buttonClasses` | variants primary, secondary, ghost, danger; sizes `sm`, `md`; `fullWidth`; `busy`, `busyText` | focus-visible ring; disabled and `aria-busy` while busy | `components/Button.tsx` |
 | Primary, secondary and link styles | Legacy class constants, now built from `buttonClasses` | focus-visible ring | `components/SubmitButton.tsx` |
 | `SubmitButton` | `busy`, `busyText`; built on `Button` | disabled and `aria-busy` while busy | `SubmitButton.tsx` |
-| `Field` | label, required marker, hint, control, error with icon | the `*` marker sits beside the `<label>` and is `aria-hidden`, so the accessible name is exactly the label; the control carries `required`. `RequiredLegend` (UI-B3, `components/RequiredLegend.tsx`) shows "Fields marked * are required." and is linked by the form's `aria-describedby`; used on the auth forms (UI-B3), Profile and KYC (UI-B4), the money forms (UI-B5), and the KYC and transfer reject forms and both Wallet management forms (UI-B8); the Investigation close and Audit log filter forms get it in B10 (B8-Q1) (WCAG 3.3.2) | `components/Field.tsx`, `fieldIds.ts` |
+| `Field` | label, required marker, hint, control, error with icon | the `*` marker sits beside the `<label>` and is `aria-hidden`, so the accessible name is exactly the label; the control carries `required`. `RequiredLegend` (UI-B3, `components/RequiredLegend.tsx`) shows "Fields marked * are required." and is linked by the form's `aria-describedby`; used on the auth forms (UI-B3), Profile and KYC (UI-B4), the money forms (UI-B5), and the KYC and transfer reject forms and both Wallet management forms (UI-B8); the Investigation close and Audit log filter forms (UI-B10) (WCAG 3.3.2) | `components/Field.tsx`, `fieldIds.ts` |
 | `TextField` | `type` text, email, tel, password or date; `hint`, `error`, `maxLength`, `max`, `readOnly`, `inputMode`; built on `Field` | label, hint and error linked via `aria-describedby`; `aria-invalid` | `components/TextField.tsx` |
 | `PasswordField` | Show/Hide toggle | toggle has `aria-label` and `aria-controls` | `components/PasswordField.tsx` |
 | `SelectField`, `TextAreaField` | native `<select>`; `<textarea>` with `rows` defaulting to 3; built on `Field` | same as TextField | `SelectField.tsx`, `TextAreaField.tsx` |
 | `StatusChip` | tones success, warning, danger, info, neutral | meaning carried by text; border as a non-colour cue | `StatusChip.tsx` |
 | `Notice` | tones info, success, warning, danger; optional title and icon | `role="alert"` for danger, `role="status"` otherwise | `components/Notice.tsx` |
 | `Card`, `CardHeader` | `as` section, div or article; `padding="none"`; header with title, description, actions and heading level | real heading element | `components/Card.tsx` |
-| `Skeleton`, `LoadingSkeleton` | grey blocks; a labelled loading region. Used by the Audit log and (UI-B4) Profile ("Loading audit entries…") | blocks `aria-hidden`; `role="status"` with a visually hidden "Loading…" | `components/Skeleton.tsx` |
+| `Skeleton`, `LoadingSkeleton` | grey blocks; a labelled loading region ("Loading audit entries…"). Used by every data screen and, since UI-B10, Deposit, Withdrawal and Transfer ("Loading your wallet…") | blocks `aria-hidden`; `role="status"` with a visually hidden "Loading…" | `components/Skeleton.tsx` |
 | `EmptyState` | icon, title, description, action; text `max-w-sm`. Used only by the Audit log | — | `components/EmptyState.tsx` |
 | `Stepper` (UI-B4) | ordered list with an accessible name; each step a label and a text state (Done, Current, Not started, Unknown, or a custom text such as "Approved", "Not approved"); decorative markers; vertical on small screens. Used by the KYC page | `aria-current="step"` on the current step; no progress bar role | `components/Stepper.tsx` |
 | Icons | 25 original line icons | `aria-hidden` unless titled (then `role="img"`) | `components/icons.tsx` |
 | `Dialog`, `ConfirmDialog` | native `<dialog>`; title, description, footer; `dismissible`; `variant` `center` (`max-w-md`) or `drawer` (left, navy, full height); ConfirmDialog tone primary or danger, `busy` (Cancel disabled, not dismissible), `error` shown inside. Used by the mobile nav (drawer), Wallet management freeze/unfreeze, Investigation close, the KYC submit confirmation and the Activity detail dialog (center) | modal, focus moves in and returns to the opener. Opening and closing run in a layout effect (UI-B8), so a page that closes the dialog and focuses a result or a field in the same update (`useFocusOn`) does so once the dialog is closed and the page is no longer inert; focus that is already outside the dialog when it closes (the new page's heading) is left there; Escape closes unless busy; errors inside as `role="alert"` | `components/Dialog.tsx`, `ConfirmDialog.tsx` |
-| `ToastProvider`, `useToast` | tones info, success, warning, danger; at most 3; auto-dismiss after 5 s. Mounted in `App.tsx`, but **no page uses it yet** | polite `aria-live="polite"` region (deliberately not `role="status"`); "Dismiss notification" button. Never used for a money result or as the only error feedback (U8) | `components/Toast.tsx`, mounted in `App.tsx` |
+| `ToastProvider`, `useToast` | tones info, success, warning, danger; at most 3; auto-dismiss after 5 s. Mounted in `App.tsx`; used only by `CopyButton` ("{Label} copied.") on My Wallet, the transfer receipt, KYC review, Transfer review and Investigation | polite `aria-live="polite"` region (deliberately not `role="status"`); "Dismiss notification" button. Never used for a money result or as the only error feedback (U8) | `components/Toast.tsx`, mounted in `App.tsx` |
 | Domain chips | `WalletStatusChip`, `LedgerStatusChip`, `TransferStatusChip`, `TransferLedger`. An unknown value is shown as sent | sr-only "Not posted" | `pages/wallet/WalletChips.tsx`, `pages/transfer/TransferParts.tsx:14-46` |
 | `ErrorNotice` / `LoadErrorNotice` | message plus "Reference: {correlationId}"; optional actions | `role="alert"`, receives focus | `components/ErrorNotice.tsx` (built on `Notice`) |
-| `InfoNotice`, `RefreshFailed`, `KycRequiredNotice` | status text; inline refresh error; "Complete KYC to continue." with "Go to KYC" | `role="status"` (RefreshFailed has none) | `ErrorNotice.tsx`, `RefreshFailed.tsx`, `KycRequiredNotice.tsx` |
-| `Pager` | Previous / "Page N of M" / Next; hidden when there is one page | `<nav aria-label>` | `components/Pager.tsx:7-45` |
+| `InfoNotice`, `RefreshFailed`, `KycRequiredNotice` | status text; inline refresh error; "Complete KYC to continue." with "Go to KYC" | `role="status"` (RefreshFailed too since UI-B10) | `ErrorNotice.tsx`, `RefreshFailed.tsx`, `KycRequiredNotice.tsx` |
+| `Pager` | Previous / "Page N of M" / Next; hidden when there is one page; `disabled` disables both (the Audit log while a read runs, UI-B10) | `<nav aria-label>` | `components/Pager.tsx:7-48` |
 | `BangkokTime`, `formatMoney` | "19 Nov 2026, 17:30 (Bangkok time)"; "1,500.00 THB", formatted from the decimal text and never rounded | `<time dateTime>`; signs written as text | `BangkokTime.tsx`, `format/money.ts:45-72` |
 | `HealthStatus` | "Service status" Card (UI-B9, R16): "Checking the service…", "The service is up" or "The service is unavailable"; no status names or codes | `aria-live="polite"` | `HealthStatus.tsx` |
 | Hooks | `useSubmitGuard`, `useFocusFirstInvalid`, `useFocusOn`, `useCountdown`; `useLoad`, `useRefetchOnFocus`, `usePageParam` | — | `components/formHooks.ts`, `dataHooks.ts` |
@@ -439,19 +439,18 @@ General text stays on Tailwind's slate scale (`slate-900` primary, `slate-600` s
 | Load state | `loading`, then `error` (with "Try again") or `loaded`. If a refresh fails, the old data stays on screen with a red line |
 | Refresh | A Refresh button plus refetch when the window regains focus (`useLoad`). Nothing polls (D7). Exception: the Audit log refreshes only on Apply or Refresh, never on focus, because each read is audited |
 | Page number and filter | `?page=N` in the URL: 1-based in the UI, 0-based in the API, size 20. List filters live in `?status=` (KYC queue, Investigations; the default has no parameter). Exception: the Audit log keeps its filters and page in component state, not the URL (ids are not kept in links) |
-| Inline confirm panel | An amber section (the KYC and transfer review decisions: a `Card` with the warning tone since UI-B8, and the final "Yes, reject…" in the danger style, B8-Q2). Its heading takes focus; it has a "Yes, …" primary and a Cancel. Escape closes most of them (not KYC submit or the money confirms). Still used by customer self-freeze, cancel transfer, KYC submit, money confirms, and the KYC and transfer review decisions |
-| Modal confirm (`ConfirmDialog`) | Used by the screens built after B1: Wallet management freeze/unfreeze (danger tone for freeze) and Investigation close. Shows the typed reason/outcome quoted; errors inside the dialog; a server field error closes it and focuses the field |
+| Inline confirm panel | An amber section (the KYC and transfer review decisions: a `Card` with the warning tone since UI-B8, and the final "Yes, reject…" in the danger style, B8-Q2). Its heading takes focus; it has a "Yes, …" primary and a Cancel. Escape closes them (the money confirms through `useEscapeKey`, `MoneyMovementPage.tsx:378`, `TransferPage.tsx:519`). Still used by customer self-freeze, cancel transfer, money confirms, and the KYC and transfer review decisions |
+| Modal confirm (`ConfirmDialog`) | Used by the screens built after B1: Wallet management freeze/unfreeze (danger tone for freeze), Investigation close and the KYC submit confirmation. Shows the typed reason/outcome quoted; errors inside the dialog; a server field error closes it and focuses the field |
 | Step flow on one route | form → confirm → result, held in component state |
 | Retry-After countdown | The button shows "Wait N s" on money confirm, recipient lookup and resend code (`useCountdown`). Wallet management search has its own countdown: a warning Notice "Too many searches. Try again in N seconds.", Search disabled, then "You can search again now." (`CustomerWalletPage.tsx:134-151,375-389`) |
 | Unknown values | Every label map falls back to the raw code |
 
 **Not present** (re-verified 2026-12-22):
-- date picker (the native `type="date"` is used: profile date of birth, audit-log From/To), checkbox, shared radio component, tabs, breadcrumbs, tooltip, search-as-you-type, copy-to-clipboard (a `CopyIcon` exists but nothing uses it), theme toggle;
-- spinner (loading is text everywhere except the Audit log skeleton);
-- a "* Required field" legend on the Investigation close and Audit log filter forms (B10; see the Field row);
+- date picker (the native `type="date"` is used: profile date of birth, audit-log From/To), checkbox, shared radio component, tabs, breadcrumbs, tooltip, search-as-you-type, theme toggle;
+- spinner (loading is a `LoadingSkeleton` everywhere since UI-B10);
 - placeholders.
 
-Now present, and wrongly listed as missing in v0.1: modal `Dialog`/`ConfirmDialog`, toasts (mounted, unused), icons, skeleton, the mobile menu (drawer) and the danger button variant (used only for the ADMIN freeze).
+Now present, and wrongly listed as missing in v0.1: modal `Dialog`/`ConfirmDialog`, toasts (used by `CopyButton`), copy-to-clipboard (`CopyButton`), icons, skeleton, the mobile menu (drawer) and the danger button variant (the customer and ADMIN freeze, and the final KYC and transfer rejects).
 
 ## 5. Page specifications
 
@@ -532,10 +531,10 @@ Evidence: the page files named in §3, together with 3a (`WalletDashboard.tsx:29
   - h1 "Investigations", then the intro "The system opens an investigation when a transfer is blocked by the risk rules. The list opens on the open ones.".
   - Status `SelectField` (Open | All | Closed, default Open). The filter is kept in `?status=`, the default has no parameter, and a change resets to page 1 (`InvestigationsPage.tsx:30-40`; `investigationText.ts:16-22`).
   - h2 "{Open|All|Closed}, page N" (focused after a page change), with Refresh ("Refreshing…").
-  - Table (caption "Investigations, newest first"): Opened, Status chip (Open amber, Closed neutral), Amount (right, nowrap), Score (right, "—" if null), Closed ("Not closed"), and a link "Review" (OPEN) or "Details" with sr-only "of the investigation for {amount}".
+  - The list in a `Card` (UI-B10). Table (caption "Investigations, newest first"): Opened, Status chip (Open amber, Closed neutral), Amount (right, nowrap, `tabular-nums`), Score (right, `tabular-nums`, "—" if null), Closed ("Not closed"), and a link "Review" (OPEN) or "Details" with sr-only "of the investigation for {amount}".
   - Pager "Investigation pages".
 - **States:**
-  - Loading: "Loading investigations…".
+  - Loading: `LoadingSkeleton` "Loading investigations…".
   - Error: LoadErrorNotice with "Try again".
   - Refresh failure: RefreshFailed, old data kept.
   - Empty: "There are no open investigations." / "There are no closed investigations." / "There are no investigations.".
@@ -546,22 +545,20 @@ Evidence: the page files named in §3, together with 3a (`WalletDashboard.tsx:29
 ### 5.3 S29 Investigation (`/admin/investigations/:investigationId`, COMPLIANCE_OFFICER) — IMPLEMENTED (PR 10)
 
 - **Layout, `max-w-3xl`:**
-  - h1 "Investigation", then a panel (`rounded-lg border bg-white p-4`).
-  - Status chip and Refresh.
-  - RefreshFailed.
-  - "Closed" notice (role status, focused): "The investigation is closed. The outcome is recorded as shown below."
+  - h1 "Investigation", then a header `Card` (UI-B10): status chip and Refresh ("Refreshing…"), RefreshFailed, and the "Closed" success `Notice` (focused, with an outline): "The investigation is closed. The outcome is recorded as shown below."
   - Stale ErrorNotice.
-  - **Investigation details:** Opened, Closed ("Not closed"), Closed by (`closedBy`), Outcome (staff only), Investigation ID.
-  - **Close this investigation** (amber panel, OPEN only):
+  - Each section below is a `Card` with a `CardHeader` h2.
+  - **Investigation details:** Opened, Closed ("Not closed"), Closed by (`closedBy`), Outcome (staff only), Investigation ID with Copy ("Copy investigation ID", B10-Q2).
+  - **Close this investigation** (warning-tone `Card`, OPEN only; the form named by its heading and described by the required legend; "Yes, close it" stays primary, B10-Q1):
     - TextAreaField "Outcome" with the hint "Staff only. Record the result of the investigation in your own words, at most 500 characters. The customer never sees it."
     - Button "Close investigation".
     - ConfirmDialog "Close this investigation?": "Closing is final: … cannot be reopened or changed. Customers never see it.", the outcome quoted, "Yes, close it" / "Closing…".
-  - **Risk assessment:** Score, Decision (label plus mono code), Amount, Assessed; a "Triggered rules" table (Rule label plus code, Weight), or "No rules were triggered.".
-  - **Transfer:** Reference (mono), Status (`TransferStatusChip`), Transfer ID; or "No transfer recorded".
-  - **Sender:** Legal name (`firstName lastName`, full), Customer ID.
+  - **Risk assessment:** Score, Decision (label plus mono code), Amount, Assessed (score, amount and weights `tabular-nums`); a "Triggered rules" table (Rule label plus code, Weight), or "No rules were triggered.".
+  - **Transfer:** Reference (mono, with Copy), Status (`TransferStatusChip`), Transfer ID; or "No transfer recorded".
+  - **Sender:** Legal name (`firstName lastName`, full), Customer ID (with Copy).
   - Link "Back to investigations".
 - **States:**
-  - Loading: "Loading the investigation…".
+  - Loading: `LoadingSkeleton` "Loading the investigation…".
   - 404 or 400 on load: "We could not find this investigation.".
   - Other error: Try again.
   - 404 on close: the same not-found message replaces the page.
@@ -574,22 +571,24 @@ Evidence: the page files named in §3, together with 3a (`WalletDashboard.tsx:29
 
 - **Layout:**
   - h1 "Audit log", then the intro "A read-only record of the actions in your area, newest first. Days are Bangkok calendar days. Reading the log is itself recorded.".
-  - Form "Audit log filters" in a grid (`grid gap-4 sm:grid-cols-2 lg:grid-cols-3`):
+  - Form "Audit log filters" in a `Card`, described by the required legend (UI-B10), in a grid (`grid gap-4 sm:grid-cols-2 lg:grid-cols-3`):
     - From and To (`type="date"`, default today in Bangkok; To hint "Up to 31 days, From and To included.").
     - Action select: "All actions", plus the role's category list, shown as raw codes.
     - Resource (hint "Optional, for example WALLET.", maxLength 60).
     - Resource ID and Actor ID (hint "Optional, a UUID.").
     - Outcome select (All outcomes, Success, Failure, Denied).
-    - Apply.
-  - h2 "Entries, page N" (focused after a page change) with Refresh.
+    - Apply ("Applying…" while its read runs).
+  - Results `Card`: h2 "Entries, page N" (focused after a page change) with Refresh ("Refreshing…").
   - Table (caption "Audit entries, newest first"): Time (BangkokTime), Action (mono), Outcome chip (Success green, Failure red, Denied amber), Actor (type label, then mono id or "—"), Resource (mono resource, then mono resourceId or "—"), Correlation ID (mono or "—").
-  - Pager "Audit log pages" (`AuditLogPage.tsx:116-390`).
-- **Role category:** ADMIN if the user has ADMIN, else COMPLIANCE_OFFICER (`AuditLogPage.tsx:80`; `api/auditLogs.ts:26-70`). The list only fills the select; the server enforces the category.
+  - Pager "Audit log pages", disabled while a read runs (`AuditLogPage.tsx:92-476`).
+- **Role category:** ADMIN if the user has ADMIN, else COMPLIANCE_OFFICER (`AuditLogPage.tsx:94`; `api/auditLogs.ts:26-70`). The list only fills the select; the server enforces the category.
 - **Request:** From/To become `[00:00+07:00 of From, 00:00+07:00 of the day after To)`. `to` is capped at "now" once per search, so paging stays stable (`auditLogText.ts:58-68,170-177`).
 - **States:**
   - Loading: `LoadingSkeleton` "Loading audit entries…".
   - Error: LoadErrorNotice; "Try again" is hidden for `400 VALIDATION_ERROR`.
-  - Empty: `EmptyState` "No audit entries in this range." with "Try another range or other filters.", or on page > 1 "There are no entries on this page." and "Go to the first page".
+  - Empty: `EmptyState` "No audit entries in this range." with "Try another range or other filters.", or on page > 1 "There are no entries on this page." with "Entries can move to earlier pages while you page through them." and "Go to the first page".
+  - Refresh failure: the rows stay, with `RefreshFailed` "The audit entries could not be refreshed. …" (R27, UI-B10).
+- **One read at a time** (R26, UI-B10): while one runs, Apply, Refresh, Try again and the pager are disabled, and a ref ignores a second click before the re-render, so a double click never sends a second audited read. The button that started the read gets the focus back when it settles, because a browser moves the focus off a button that becomes disabled.
 - **No refetch on focus.** Filters and page are not in the URL.
 - **API:** `GET /api/v1/admin/audit-logs?from&to&action&resource&resourceId&actorId&result&page&size` (`AuditLogController.java:42,71`).
 
@@ -1089,7 +1088,7 @@ Evidence: `InvestigationClose.tsx:72-102`, `InvestigationPage.tsx:70-89`, `error
 | --- | --- |
 | Roles | ADMIN and COMPLIANCE_OFFICER (`AUDIT_LOG_ROLES`). The server shows each role only its own category of actions |
 | Form | "Audit log filters", `noValidate`; a grid of 1, then 2 (`sm`), then 3 (`lg`) columns; one [Apply] submit button |
-| State | Filters and page live in component state, **not in the URL**, by design: an actor or resource ID is not something to keep in a link (`AuditLogPage.tsx:71-77`) |
+| State | Filters and page live in component state, **not in the URL**, by design: an actor or resource ID is not something to keep in a link (`AuditLogPage.tsx:82-88`) |
 | First load | Today to today (Bangkok), all actions, all outcomes, loaded on mount |
 
 | Field Name | Display Label | Input Component | Data Type | Required | Placeholder | Default Value | Editable | Read Only | Validation | Min/Max | Conditional Visibility | Helper Text | Error Message | API Mapping | Sensitive |
@@ -1102,19 +1101,20 @@ Evidence: `InvestigationClose.tsx:72-102`, `InvestigationPage.tsx:70-89`, `error
 | actorId | Actor ID | `TextField` | UUID | No | — | "" | Yes | No | as resourceId | 36 | Always | "Optional, a UUID." | "Enter an actor ID as a UUID." | query `actorId` | Identifier |
 | result | Outcome | `SelectField` (All outcomes, Success, Failure, Denied) | enum | No | — | "" (all) | Yes | No | **Server:** SUCCESS, FAILURE or DENIED | — | Always | — | — | query `result` | No |
 
-Evidence: `AuditLogPage.tsx:35-46,94-199`, `auditLogText.ts:7-132,170-177`, `api/auditLogs.ts:19-123`, `backend/.../admin/web/AuditLogController.java:56-111`.
+Evidence: `AuditLogPage.tsx:46-80,92-270`, `auditLogText.ts:7-132,170-177`, `api/auditLogs.ts:19-123`, `backend/.../admin/web/AuditLogController.java:56-111`.
 
 **Behaviour:**
 - **Apply.** Client checks run; on failure, focus moves to the first `aria-invalid` field. On success the page resets to 1 and a new search is issued. Empty optional filters are left out; `+` is encoded as `%2B`.
-- **Apply has no busy state** (`SubmitButton busy={false}`, `AuditLogPage.tsx:197`). A second Apply aborts the request in flight in the browser and sends a new one (R26).
+- **Busy state** (R26, UI-B10): Apply shows "Applying…" and is disabled while its read runs; while any read runs, Apply, Refresh ("Refreshing…"), Try again ("Trying again…") and the pager are disabled, and a ref ignores a second click before the re-render (`AuditLogPage.tsx:92-140,234-244,340-390`).
 - **Results area:**
   - Loading: skeleton "Loading audit entries…".
   - Table columns: Time (Bangkok) · Action (mono) · Outcome chip (Success/success, Failure/danger, Denied/warning) · Actor (type label and ID, or —) · Resource (code and ID, or —) · Correlation ID. The sr-only caption is "Audit entries, newest first".
   - Empty: `EmptyState` "No audit entries in this range." with "Try another range or other filters." (page 1), or "There are no entries on this page." and [Go to the first page].
+  - Refresh failure: the rows stay and `RefreshFailed` is shown (R27).
 - **Server errors appear in the results area**, not on the fields:
   - 400 `VALIDATION_ERROR` → the server text in a `LoadErrorNotice`, **without** [Try again];
   - any other error → a staff-override text with [Try again].
-- **No refetch on window focus and no polling**, because every successful read is itself audited (`AUDIT_LOG_READ`) (`AuditLogPage.tsx:74-77`; `AuditLogController.java:63`).
+- **No refetch on window focus and no polling**, because every successful read is itself audited (`AUDIT_LOG_READ`) (`AuditLogPage.tsx:82-88`; `AuditLogController.java:63`).
 
 Status: IMPLEMENTED.
 
@@ -1139,10 +1139,10 @@ Form submits are covered in §6. This section covers the other interactive eleme
 
 | Element | Event | Preconditions / disabled | Behaviour | API | Feedback |
 | --- | --- | --- | --- | --- | --- |
-| Page mount | load | role passes the guard | `useLoad(fetcher)` | the screen's GET calls (§5) | Loading text, then data, or `LoadErrorNotice` with [Try again] |
+| Page mount | load | role passes the guard | `useLoad(fetcher)` | the screen's GET calls (§5) | `LoadingSkeleton`, then data, or `LoadErrorNotice` with [Try again] |
 | Refresh | click | Available only once loaded; disabled while refreshing | `reload()` | same | "Refreshing…". On failure `RefreshFailed` ("The {what} could not be refreshed. {message} Reference: …") and the old data stays on screen |
-| Window focus | `focus` event | only once loaded | Refetch, no polling (D7). **Not wired on Wallet management or Audit log** (Profile since UI-B4) (the audit log on purpose: every read is audited, `AuditLogPage.tsx:74-77`) | same | same as Refresh |
-| Try again | click | first load failed | `retry()` | same | loading text |
+| Window focus | `focus` event | only once loaded | Refetch, no polling (D7). **Not wired on Wallet management or Audit log** (Profile since UI-B4) (the audit log on purpose: every read is audited, `AuditLogPage.tsx:82-88`) | same | same as Refresh |
+| Try again | click | first load failed | `retry()` | same | skeleton |
 | Pager "Previous page" / "Next page" (`nav aria-label` "Transfer pages" / "History pages") | click | Previous is disabled on page 1; Next is disabled on the last page; the pager is hidden when there is only one page | Writes `?page=` to the URL and focuses the list heading | GET with `page-1` | "Page N of M" |
 | Go to the first page | click | an empty page beyond page 1 | `onPage(1)` | GET page 0 | — |
 | Row links (Details, Review) | click | the row has an id | navigation | — | sr-only context, e.g. "of transfer {reference}" |
@@ -1151,16 +1151,16 @@ Form submits are covered in §6. This section covers the other interactive eleme
 | Print receipt | click | transfer `COMPLETED` | `window.print()` | — | The browser's print dialog |
 | KYC queue / investigation list status select | change | — | Replaces the search params (the default, Pending review or Open, has no parameter); resets to page 1. Investigations "All" sends no `status` | `GET /admin/kyc/applications…&status=` · `GET /admin/investigations…[&status=]` | Heading "{Status}, page 1" (`KycQueuePage.tsx:32-42`, `InvestigationsPage.tsx:30-40,119`) |
 | Investigation row link | click | the row has `investigationId` | Navigate to `/admin/investigations/{id}`. The label is "Review" when OPEN, otherwise "Details", with sr-only "of the investigation for {amount}" | — | — (`InvestigationsPage.tsx:243-252`) |
-| Audit log Apply | submit | none (never disabled) | Client checks, then a new search on page 1; the `to` instant is fixed for every page of the search | `GET /admin/audit-logs?from=&to=&…&page=&size=20` | Skeleton, then table, empty state or `LoadErrorNotice` |
-| Audit log Refresh | click | shown once loaded; no busy state | Same filters, with `to` recomputed from the end of the To day (so newer rows appear); the list remounts and shows the skeleton. A failure **replaces** the table (no `RefreshFailed`) | same | — (`AuditLogPage.tsx:201-208,268-272`) |
-| Audit log pager | click | as other pagers | The page is kept in component state, **not** in `?page=`; focuses "Entries, page N" | GET with `page-1` | "Page N of M" |
+| Audit log Apply | submit | disabled while any read runs; "Applying…" during its own (R26) | Client checks, then a new search on page 1; the `to` instant is fixed for every page of the search | `GET /admin/audit-logs?from=&to=&…&page=&size=20` | Skeleton, then table, empty state or `LoadErrorNotice` |
+| Audit log Refresh | click | shown once loaded; disabled while any read runs ("Refreshing…") | Same filters, with `to` recomputed from the end of the To day (so newer rows appear); the rows stay on screen. A failure keeps them and shows `RefreshFailed` (R27) | same | — (`AuditLogPage.tsx:132-140,322-390`) |
+| Audit log pager | click | as other pagers; disabled while a read runs | The page is kept in component state, **not** in `?page=`; focuses "Entries, page N" | GET with `page-1` | "Page N of M" |
 | Back links ("Back to …") | click | — | `Link`. The queue filter and page are **not** kept | — | — |
 | Deposit / Withdraw / Transfer (Overview, My Wallet) | click | wallet `ACTIVE` | `Link` | — | When the wallet is not active, a warning explanation is shown instead |
 | Overview Refresh | click | wallet loaded; disabled while either read runs | Reloads `GET /wallet` and `GET /transactions` | both | "Refreshing…"; a failed history refresh keeps the data and shows `RefreshFailed` ("The activity could not be refreshed. …") |
 | Activity month column | mouse enter / leave | — | Shows a tooltip with the month, Money in and Money out ("at least" or "Not covered" when so) | — | Mouse only; the drawing is `aria-hidden` |
 | "Show the figures" | toggle (`<details>`) | — | Opens a table with the same figures per month | — | Keyboard and screen readers; also the contrast relief for the orange series |
 | Copy wallet number | click | `navigator.clipboard` exists | `navigator.clipboard.writeText` | — | Toast (success or danger); never for a money result (U8) |
-| `/admin` | route entry | staff guard passes | `<Navigate replace>` to the first allowed screen | — | — |
+| `/admin` | route entry | staff guard passes | The staff Dashboard (UI-B9) | its reads (§5) | — |
 
 ### 7.3 Multi-step money flows
 
@@ -1203,7 +1203,7 @@ sequenceDiagram
 | Element | Event | Preconditions | Behaviour | API | Feedback |
 | --- | --- | --- | --- | --- | --- |
 | Approve / Reject (KYC, transfer) | click | status `PENDING_REVIEW` (UI only) | Opens the panel and focuses its heading | — | — |
-| Copy reference or ID (KYC and transfer review) | click | `navigator.clipboard` exists | `navigator.clipboard.writeText` | — | Toast "{Label} copied." or "The {label} could not be copied."; only the transfer reference, Transfer ID, Application ID and customer IDs (B8-Q4) |
+| Copy reference or ID (KYC review, transfer review, Investigation) | click | `navigator.clipboard` exists | `navigator.clipboard.writeText` | — | Toast "{Label} copied." or "The {label} could not be copied."; only the transfer reference, Transfer ID, Application ID and customer IDs (B8-Q4), and on the Investigation its ID, the transfer reference and the sender's customer ID (B10-Q2) |
 | Continue (reject) | submit | `rejectEdit` stage | Client check of the reason | — | Error on the field |
 | Confirm (Yes, …) | click | not busy | `run(...)` | POST approve or reject | A focused status notice, and the detail is replaced by the response |
 | Change the reason / Cancel / Escape | click / key | not busy | Back to the previous stage, or close; focus returns to the opening button | — | — |
@@ -1415,9 +1415,7 @@ All IMPLEMENTED.
 - Tables have sr-only captions. Chips carry their meaning in text. Money signs ("+"/"−") are written out.
 - Escape closes the freeze, cancel and staff panels, and focus returns to the opening button.
 
-**Missing** (GAP, all frontend-only):
-- `RefreshFailed` is not a live region.
-- The KYC submit and money confirm panels ignore Escape.
+**Missing:** none found in the UI-B10 QA pass. `RefreshFailed` became a polite `role="status"`, and KYC submit (a `ConfirmDialog`) and the money confirms close on Escape.
 
 ## Recommendations
 
@@ -1434,21 +1432,21 @@ Every item here is PROPOSED. None replaces an as-built decision without the owne
 | R7 | Only the customer search has a 429 countdown (`CustomerWalletPage.tsx:100-151`). KYC and transfer decisions, freeze/unfreeze, investigation close and the audit log stay enabled during a 429 | Reuse `useCountdown` or the search's countdown on those confirm buttons | No hammering; consistent staff feedback | No |
 | R8 | KYC 403 text names the staff role only, and the panel stays open (`KycDecision.tsx:123`) | Close the panel and use text that covers both causes; a distinct error code needs a doc 06 entry | Accurate wording | Optional |
 | R9 | **Partly done in UI-B9:** the Dashboard shows the pending KYC, held transfer and open investigation totals. The list pages still show no count (KYC, transfer reviews, investigations, audit log) | Show "12 pending" and "N entries" from `page.totalElements` | Visible backlog | No |
-| R10 | Decision controls sit above the evidence: transfer decision (`TransferReviewPage.tsx:166-173`) and the investigation close form (`InvestigationPage.tsx:147-155`) | Move them below the evidence, or add a summary next to them | Decisions based on the evidence | No |
-| R11 | A `danger` button variant now exists (`Button.tsx:6,25`) and is used for Freeze (`CustomerWalletPage.tsx:451,467`). KYC reject (`KycDecision.tsx:283-290`), transfer reject (`TransferDecision.tsx:302-309`) and "Yes, close it" (`InvestigationClose.tsx:127-136`) are still primary blue | Use `danger` for those irreversible confirms too | Destructive intent is clear and consistent | No |
+| R10 | Decision controls sit above the evidence: transfer decision (`TransferReviewPage.tsx:166-173`) and the investigation close form (`InvestigationPage.tsx:151`) | Move them below the evidence, or add a summary next to them | Decisions based on the evidence | No |
+| R11 | **Decided:** the final KYC and transfer rejects use `danger` (UI-B8, B8-Q2); "Yes, close it" stays primary, because it records a review outcome, not a rejection or a money action (UI-B10, B10-Q1) | — | Destructive intent is clear and consistent | No |
 | R13 | Remaining daily limit is not shown | Show used and remaining amounts next to "Per day" | Explains `DAILY_LIMIT_EXCEEDED` before it happens | **Yes** |
 | R16 | **Done in UI-B9 (B9-Q5):** the panel is the "Service status" Card with plain wording and no codes. It stays on the anonymous home, the customer Overview and the staff Dashboard (the owner chose not to limit it to signed-out visitors) | — | Accurate, no technical codes | No |
-| R17 | **Done for the customer tables in UI-B7** (Activity, Transfers). The staff tables still align money differently without `tabular-nums` (for example `InvestigationsPage.tsx:235`) | Right-align them and use `tabular-nums` | Easier scanning | No |
+| R17 | **Done:** the customer tables in UI-B7, the staff tables in UI-B8 to UI-B10, the limits table in UI-B10 (right-aligned, `tabular-nums`) | — | Easier scanning | No |
 | R18 | **Done in UI-B6:** the available balance is the dominant element of the Overview (`text-4xl`) and of My Wallet (`text-3xl`) | — | Dashboard hierarchy | No |
-| R19 | **Done in UI-B6 for the wallet number** (My Wallet, B6-Q7), in UI-B7 for transfer references, and in UI-B8 for the KYC and transfer review IDs (B8-Q4). Still no copy action for the IDs in the investigation detail and audit log | A Copy button with the same toast for those IDs | Easier hand-off | No |
+| R19 | **Done in UI-B6 for the wallet number** (My Wallet, B6-Q7), in UI-B7 for transfer references, and in UI-B8 for the KYC and transfer review IDs (B8-Q4), and in UI-B10 for the investigation ID, transfer reference and sender's customer ID (B10-Q2). Still none in the audit-log table (backlog) | A Copy button with the same toast for those IDs | Easier hand-off | No |
 | R20 | No unsaved-changes guard anywhere (no `beforeunload` or `useBlocker`), including staff reasons and the investigation outcome | Warn before leaving a form with unsent input | No lost input | No |
 | R21 | Confirm steps repeat few key facts: KYC and transfer approve repeat none; the freeze dialog shows only the masked wallet number (`CustomerWalletPage.tsx:477-486`) | Repeat the name and level (KYC), the amount, reference and parties (transfer), and the masked name and email (freeze) | Fewer decisions on the wrong record | No |
 | R22 | `RISK_BLOCKED` gives a bare refusal | Add a "See it in your transfers" link and a support hint, without a reason | A clear next step | No |
-| R23 | The risk score has no scale (transfer review; `InvestigationsPage.tsx:238`, `InvestigationPage.tsx:231`); the API documents 0–100 (`InvestigationSummaryResponse.java:15`) | Show it as "62 / 100" | Easier to read | No |
-| R24 | Two confirm patterns for staff: the KYC and transfer decisions use inline amber panels (`KycDecision.tsx:185-309`, `TransferDecision.tsx:200-328`); freeze and investigation close use the modal `ConfirmDialog` | Move the decisions onto `ConfirmDialog` (focus trap, inert page) | One consistent pattern for staff | No |
-| R25 | The audit-log Action select lists raw codes such as `KYC_APPLICATION_APPROVE` (`AuditLogPage.tsx:111-114`) | Plain labels with the code in brackets, grouped by area | Faster filtering | No |
-| R26 | Audit-log Apply and Refresh have no busy or disabled state (`AuditLogPage.tsx:197,269`). A quick double Apply sends two reads, and each successful read is audited as `AUDIT_LOG_READ` (`AuditLogController.java:63`) | Disable Apply and Refresh while a read is in flight | Fewer duplicate audit rows; clear feedback | No |
-| R27 | A failed audit-log Refresh replaces the table with the error (`AuditLogPage.tsx:201-208,274-288`), unlike other lists, which keep the data and show `RefreshFailed` | Keep the last rows and show `RefreshFailed` | Consistent; no lost context | No |
+| R23 | The risk score has no scale (transfer review; `InvestigationsPage.tsx:237`, `InvestigationPage.tsx:252`); the API documents 0–100 (`InvestigationSummaryResponse.java:15`) | Show it as "62 / 100" | Easier to read | No |
+| R24 | Two confirm patterns for staff: the KYC and transfer decisions use inline warning-tone `Card`s (`KycDecision.tsx`, `TransferDecision.tsx`); freeze and investigation close use the modal `ConfirmDialog` | Move the decisions onto `ConfirmDialog` (focus trap, inert page) | One consistent pattern for staff | No |
+| R25 | The audit-log Action select lists raw codes such as `KYC_APPLICATION_APPROVE` (`AuditLogPage.tsx:147-150`) | Plain labels with the code in brackets, grouped by area | Faster filtering | No |
+| R26 | **Done in UI-B10 (B10-Q3):** one read at a time; Apply, Refresh, Try again and the pager wait for the read in flight, so a double click sends one audited read | — | Fewer duplicate audit rows; clear feedback | No |
+| R27 | **Done in UI-B10 (B10-Q3):** a failed Refresh keeps the rows and shows `RefreshFailed`, like the other lists | — | Consistent; no lost context | No |
 | R28 | The customer-search email check only requires `@` (`pages/auth/validation.ts:25`), but every 400 counts toward the 10-a-minute limit (`CustomerSearchController.java:49-52`) | A stricter client email check, close to `@Email` | Fewer wasted searches before a lock-out | No |
 
 Removed since 0.1 because they are done: R12 (PR 12: the ADMIN finds a customer and reads the wallet status), R14 and R15 (UI-B2). The other ids are kept stable for [07](07-traceability-and-open-questions.md).

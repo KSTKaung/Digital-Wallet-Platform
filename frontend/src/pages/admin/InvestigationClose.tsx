@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { ApiError } from '../../api/client';
 import {
   describeError,
@@ -8,8 +8,10 @@ import {
 } from '../../api/errorMessages';
 import { closeInvestigation, type InvestigationDetail } from '../../api/investigations';
 import { Button } from '../../components/Button';
+import { Card } from '../../components/Card';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { useFocusFirstInvalid, useSubmitGuard } from '../../components/formHooks';
+import { RequiredLegend } from '../../components/RequiredLegend';
 import { TextAreaField } from '../../components/TextAreaField';
 import { CLOSE_INVESTIGATION_WARNING, OUTCOME_HINT, outcomeError } from './investigationText';
 
@@ -41,6 +43,7 @@ export function InvestigationClose({
   const focusFirstInvalid = useFocusFirstInvalid(formRef);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const [refocusField, setRefocusField] = useState(0);
+  const legendId = useId();
 
   // After a server field error the dialog closes and hands focus back to the button that opened
   // it (the dialog's own cleanup). This parent effect runs after that, so the field gets focus last.
@@ -102,14 +105,24 @@ export function InvestigationClose({
     });
 
   return (
-    <section
+    <Card
+      as="section"
+      tone="warning"
       aria-labelledby="investigation-close-heading"
-      className="space-y-3 rounded-lg border border-amber-400 bg-amber-50 p-4 text-amber-950 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100"
+      className="space-y-3"
     >
-      <h2 id="investigation-close-heading" className="text-lg font-medium">
+      <h2 id="investigation-close-heading" className="text-lg font-semibold text-slate-900">
         Close this investigation
       </h2>
-      <form ref={formRef} noValidate onSubmit={onReview} className="space-y-3">
+      <form
+        ref={formRef}
+        noValidate
+        onSubmit={onReview}
+        aria-labelledby="investigation-close-heading"
+        aria-describedby={legendId}
+        className="space-y-3"
+      >
+        <RequiredLegend id={legendId} />
         <TextAreaField
           ref={fieldRef}
           label="Outcome"
@@ -142,6 +155,6 @@ export function InvestigationClose({
           </blockquote>
         </figure>
       </ConfirmDialog>
-    </section>
+    </Card>
   );
 }

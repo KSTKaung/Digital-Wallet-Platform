@@ -35,6 +35,8 @@ function stubs(
   return stubFetch({
     'GET /api/v1/customers/me': () => jsonResponse(200, profile),
     'PUT /api/v1/customers/me': put,
+    // The page also reads the KYC status; without it a RefreshFailed line would be on screen.
+    'GET /api/v1/kyc/status': kycStatus('NOT_STARTED'),
   });
 }
 

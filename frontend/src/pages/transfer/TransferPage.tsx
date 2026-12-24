@@ -25,6 +25,7 @@ import { CheckIcon } from '../../components/icons';
 import { KycRequiredNotice } from '../../components/KycRequiredNotice';
 import { MoneyReview } from '../../components/MoneyReview';
 import { RequiredLegend } from '../../components/RequiredLegend';
+import { LoadingSkeleton } from '../../components/Skeleton';
 import { Stepper } from '../../components/Stepper';
 import {
   LINK_CLASSES,
@@ -130,11 +131,7 @@ export function TransferPage() {
       </h1>
       <p className="text-slate-700">Send simulated money to another wallet by its wallet number.</p>
       <p className="text-sm text-slate-600">{SIMULATED_MONEY_NOTE}</p>
-      {load.kind === 'loading' && (
-        <p role="status" className="text-sm text-slate-600">
-          Loading your wallet…
-        </p>
-      )}
+      {load.kind === 'loading' && <LoadingSkeleton label="Loading your wallet…" />}
       {load.kind === 'kycRequired' && <KycRequiredNotice />}
       {load.kind === 'error' && (
         <ErrorNotice error={load.error}>

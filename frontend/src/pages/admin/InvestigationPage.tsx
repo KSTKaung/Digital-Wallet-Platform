@@ -4,12 +4,17 @@ import { ApiError } from '../../api/client';
 import { STAFF_ERROR_OVERRIDES, type DescribedError } from '../../api/errorMessages';
 import { getInvestigation, type InvestigationDetail } from '../../api/investigations';
 import { BangkokTime } from '../../components/BangkokTime';
+import { Button } from '../../components/Button';
+import { Card, CardHeader } from '../../components/Card';
+import { CopyButton } from '../../components/CopyButton';
 import { useLoad } from '../../components/dataHooks';
 import { ErrorNotice, LoadErrorNotice } from '../../components/ErrorNotice';
 import { useFocusOn } from '../../components/formHooks';
+import { Notice as NoticeBox } from '../../components/Notice';
 import { RefreshFailed } from '../../components/RefreshFailed';
+import { LoadingSkeleton } from '../../components/Skeleton';
 import { StatusChip } from '../../components/StatusChip';
-import { LINK_CLASSES, SECONDARY_BUTTON_CLASSES } from '../../components/SubmitButton';
+import { LINK_CLASSES } from '../../components/SubmitButton';
 import { formatMoney } from '../../format/money';
 import { TransferStatusChip } from '../transfer/TransferParts';
 import { InvestigationClose } from './InvestigationClose';
@@ -64,7 +69,7 @@ function Investigation({ investigationId }: { investigationId: string }) {
   const { load, refreshing, refreshError, reload, retry, setData } = useLoad(fetcher);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [gone, setGone] = useState(false);
-  const doneRef = useRef<HTMLParagraphElement>(null);
+  const doneRef = useRef<HTMLDivElement>(null);
   useFocusOn(doneRef, notice?.kind === 'done' ? notice : null);
 
   const onClosed = useCallback(
@@ -88,11 +93,7 @@ function Investigation({ investigationId }: { investigationId: string }) {
     return <ErrorNotice error={NOT_FOUND_ERROR} />;
   }
   if (load.kind === 'loading') {
-    return (
-      <p role="status" className="text-sm text-slate-600 dark:text-slate-400">
-        Loading the investigation…
-      </p>
-    );
+    return <LoadingSkeleton label="Loading the investigation…" />;
   }
   if (load.kind === 'error') {
     if (isNotFound(load.error)) {
@@ -100,9 +101,9 @@ function Investigation({ investigationId }: { investigationId: string }) {
     }
     return (
       <LoadErrorNotice error={load.error} overrides={STAFF_ERROR_OVERRIDES}>
-        <button type="button" onClick={retry} className={`${SECONDARY_BUTTON_CLASSES} mt-2`}>
+        <Button variant="secondary" size="sm" onClick={retry} className="mt-2">
           Try again
-        </button>
+        </Button>
       </LoadErrorNotice>
     );
   }
@@ -110,39 +111,41 @@ function Investigation({ investigationId }: { investigationId: string }) {
   const detail = load.data;
   const open = detail.investigation?.status === 'OPEN';
   return (
-    <div className="space-y-4 rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <StatusChip tone={investigationStatusTone(detail.investigation?.status)}>
-          {investigationStatusLabel(detail.investigation?.status)}
-        </StatusChip>
-        <button
-          type="button"
-          onClick={reload}
-          disabled={refreshing}
-          aria-busy={refreshing}
-          className={SECONDARY_BUTTON_CLASSES}
-        >
-          {refreshing ? 'Refreshing…' : 'Refresh'}
-        </button>
-      </div>
-      {refreshError && (
-        <RefreshFailed
-          error={refreshError.error}
-          what="investigation"
-          overrides={STAFF_ERROR_OVERRIDES}
-        />
-      )}
-      {notice?.kind === 'done' && (
-        <p
-          ref={doneRef}
-          role="status"
-          tabIndex={-1}
-          className="rounded-md border border-blue-300 bg-blue-50 p-3 font-medium text-blue-950 focus:outline-2 focus:outline-offset-2 focus:outline-blue-600 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-100"
-        >
-          {CLOSED_INVESTIGATION_MESSAGE}
-        </p>
-      )}
-      {notice?.kind === 'stale' && <ErrorNotice error={notice.error} />}
+    <div className="space-y-4">
+      <Card as="div" className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <StatusChip tone={investigationStatusTone(detail.investigation?.status)}>
+            {investigationStatusLabel(detail.investigation?.status)}
+          </StatusChip>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={reload}
+            busy={refreshing}
+            busyText="Refreshing…"
+          >
+            Refresh
+          </Button>
+        </div>
+        {refreshError && (
+          <RefreshFailed
+            error={refreshError.error}
+            what="investigation"
+            overrides={STAFF_ERROR_OVERRIDES}
+          />
+        )}
+        {notice?.kind === 'done' && (
+          <NoticeBox
+            tone="success"
+            ref={doneRef}
+            tabIndex={-1}
+            className="focus:outline-2 focus:outline-offset-2 focus:outline-primary-600"
+          >
+            <p className="font-medium">{CLOSED_INVESTIGATION_MESSAGE}</p>
+          </NoticeBox>
+        )}
+        {notice?.kind === 'stale' && <ErrorNotice error={notice.error} />}
+      </Card>
       <InvestigationSection detail={detail} />
       {open && (
         <InvestigationClose
@@ -168,14 +171,31 @@ function Row({ term, children }: { term: string; children: ReactNode }) {
   );
 }
 
+/** A titled card holding one group of fields. */
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
-    <section aria-labelledby={id} className="space-y-2">
-      <h2 id={id} className="text-lg font-medium">
-        {title}
-      </h2>
+    <Card aria-labelledby={id} className="space-y-3">
+      <CardHeader title={title} id={id} />
       {children}
-    </section>
+    </Card>
+  );
+}
+
+/** An internal id or reference with a Copy button (B10-Q2, as B8-Q4). */
+function Copyable({
+  value,
+  label,
+  mono = false,
+}: {
+  value: string | null | undefined;
+  label: string;
+  mono?: boolean;
+}) {
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <span className={mono ? 'font-mono break-all' : 'break-all'}>{value ?? '—'}</span>
+      <CopyButton value={value ?? undefined} label={label} />
+    </span>
   );
 }
 
@@ -188,7 +208,7 @@ function Code({ code, label }: { code: string | null | undefined; label: string 
     <span className="font-mono">{code}</span>
   ) : (
     <>
-      {label} <span className="font-mono text-slate-600 dark:text-slate-400">({code})</span>
+      {label} <span className="font-mono text-slate-600">({code})</span>
     </>
   );
 }
@@ -215,7 +235,7 @@ function InvestigationSection({ detail }: { detail: InvestigationDetail }) {
           )}
         </Row>
         <Row term="Investigation ID">
-          <span className="break-all">{investigation?.id ?? '—'}</span>
+          <Copyable value={investigation?.id} label="investigation ID" />
         </Row>
       </dl>
     </Section>
@@ -228,11 +248,17 @@ function AssessmentSection({ detail }: { detail: InvestigationDetail }) {
   return (
     <Section id="investigation-assessment" title="Risk assessment">
       <dl className="space-y-2 text-sm">
-        <Row term="Score">{assessment?.score ?? '—'}</Row>
+        <Row term="Score">
+          <span className="tabular-nums">{assessment?.score ?? '—'}</span>
+        </Row>
         <Row term="Decision">
           <Code code={assessment?.decision} label={riskDecisionLabel(assessment?.decision)} />
         </Row>
-        <Row term="Amount">{formatMoney(assessment?.amount, assessment?.currency)}</Row>
+        <Row term="Amount">
+          <span className="tabular-nums">
+            {formatMoney(assessment?.amount, assessment?.currency)}
+          </span>
+        </Row>
         <Row term="Assessed">
           <BangkokTime value={assessment?.assessedAt} />
         </Row>
@@ -244,7 +270,7 @@ function AssessmentSection({ detail }: { detail: InvestigationDetail }) {
           <table className="w-full text-left text-sm">
             <caption className="sr-only">Triggered rules</caption>
             <thead>
-              <tr className="border-b border-slate-300 dark:border-slate-600">
+              <tr className="border-b border-slate-300 text-slate-600">
                 <th scope="col" className="py-2 pr-4 font-medium">
                   Rule
                 </th>
@@ -257,12 +283,12 @@ function AssessmentSection({ detail }: { detail: InvestigationDetail }) {
               {rules.map((rule, index) => (
                 <tr
                   key={`${rule.code ?? ''}-${index}`}
-                  className="border-b border-slate-200 last:border-0 dark:border-slate-700"
+                  className="border-b border-slate-200 last:border-0"
                 >
                   <td className="py-2 pr-4">
                     <Code code={rule.code} label={ruleLabel(rule.code)} />
                   </td>
-                  <td className="py-2 pr-4 text-right">{rule.weight ?? '—'}</td>
+                  <td className="py-2 pr-4 text-right tabular-nums">{rule.weight ?? '—'}</td>
                 </tr>
               ))}
             </tbody>
@@ -280,7 +306,7 @@ function TransferSection({ detail }: { detail: InvestigationDetail }) {
       {transfer ? (
         <dl className="space-y-2 text-sm">
           <Row term="Reference">
-            <span className="font-mono break-all">{transfer.reference ?? '—'}</span>
+            <Copyable value={transfer.reference} label="reference" mono />
           </Row>
           <Row term="Status">
             <TransferStatusChip status={transfer.status} />
@@ -304,7 +330,7 @@ function SenderSection({ detail }: { detail: InvestigationDetail }) {
       <dl className="space-y-2 text-sm">
         <Row term="Legal name">{legalName || '—'}</Row>
         <Row term="Customer ID">
-          <span className="break-all">{sender?.customerId ?? '—'}</span>
+          <Copyable value={sender?.customerId} label="sender's customer ID" />
         </Row>
       </dl>
     </Section>

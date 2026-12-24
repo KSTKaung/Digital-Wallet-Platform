@@ -168,21 +168,21 @@ function FreezeSection({
   const { busy, run } = useSubmitGuard();
   const confirmHeadingRef = useRef<HTMLHeadingElement>(null);
   const freezeButtonRef = useRef<HTMLButtonElement>(null);
-  const doneRef = useRef<HTMLParagraphElement>(null);
+  const doneRef = useRef<HTMLDivElement>(null);
   useFocusOn(confirmHeadingRef, confirming);
   useFocusOn(freezeButtonRef, returnFocus);
   useFocusOn(doneRef, frozenNow);
 
   if (frozenNow && status === 'FROZEN') {
     return (
-      <p
+      <Notice
+        tone="success"
         ref={doneRef}
-        role="status"
         tabIndex={-1}
-        className="rounded-md border border-l-4 border-primary-600 bg-primary-50 p-3 font-medium text-slate-900 focus:outline-2 focus:outline-offset-2 focus:outline-primary-600"
+        className="focus:outline-2 focus:outline-offset-2 focus:outline-primary-600"
       >
-        {FROZEN_DONE_MESSAGE}
-      </p>
+        <p className="font-medium">{FROZEN_DONE_MESSAGE}</p>
+      </Notice>
     );
   }
   if (!canMoveMoney(status)) {
