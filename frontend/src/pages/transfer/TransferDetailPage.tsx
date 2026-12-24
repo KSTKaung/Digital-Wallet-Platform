@@ -130,7 +130,12 @@ function TransferDetail({ id }: { id: string }) {
       {refreshError && <RefreshFailed error={refreshError.error} what="transfer" />}
       <Card as="div" className="space-y-4 print:border-slate-400 print:shadow-none">
         <Receipt transfer={transfer} />
-        <CancelTransfer transfer={transfer} onCancelled={setData} onStale={reload} />
+        <CancelTransfer
+          transfer={transfer}
+          onCancelled={setData}
+          onStale={reload}
+          headingLevel={2}
+        />
         <p className="text-sm text-slate-600">{SIMULATED_MONEY_NOTE}</p>
       </Card>
     </>

@@ -10,6 +10,11 @@ import {
   CUSTOMER_ID,
   PENDING_DETAIL,
 } from '../../test/kycReviewFixtures';
+import {
+  INVESTIGATION_ID,
+  OPEN_DETAIL,
+  OPEN_ITEM as OPEN_INVESTIGATION,
+} from '../../test/investigationFixtures';
 import { renderRoute } from '../../test/render';
 import { page } from '../../test/transferFixtures';
 import {
@@ -215,5 +220,59 @@ describe('UI-B8 staff screens', () => {
     await user.type(screen.getByLabelText('Customer email'), 'somchai@example.com');
     await user.click(screen.getByRole('button', { name: 'Search' }));
     expectLegend(await screen.findByRole('form', { name: 'Change wallet status' }));
+  });
+});
+
+// UI-B10 (documentations/08 §4H.12): Investigations on the B1 components, Copy on the ids and the
+// reference only (B10-Q2), the legend on the close form, tabular figures (R17).
+describe('Investigation screens (UI-B10)', () => {
+  const DETAIL = `/api/v1/admin/investigations/${INVESTIGATION_ID}`;
+
+  it('groups the investigation into cards, with Copy on the ids and the reference only', async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    setClipboard(writeText);
+    setSession(COMPLIANCE, 900);
+    stubFetch({ [`GET ${DETAIL}`]: () => jsonResponse(200, OPEN_DETAIL) });
+    renderRoute(`/admin/investigations/${INVESTIGATION_ID}`);
+
+    const details = await screen.findByRole('region', { name: 'Investigation details' });
+    fireEvent.click(within(details).getByRole('button', { name: 'Copy investigation ID' }));
+    expect(writeText).toHaveBeenCalledWith(INVESTIGATION_ID);
+    expect(region('Transfer').getByRole('button', { name: 'Copy reference' })).toBeInTheDocument();
+    expect(region('Transfer').getAllByRole('button', { name: /^Copy/ })).toHaveLength(1);
+    expect(
+      region('Sender').getByRole('button', { name: "Copy sender's customer ID" }),
+    ).toBeInTheDocument();
+    expect(region('Sender').getAllByRole('button', { name: /^Copy/ })).toHaveLength(1);
+    expect(region('Risk assessment').queryByRole('button', { name: /^Copy/ })).toBeNull();
+    expect(region('Risk assessment').getByText('250,000.00 THB')).toHaveClass('tabular-nums');
+    expect(region('Risk assessment').getByRole('cell', { name: '50' })).toHaveClass('tabular-nums');
+  });
+
+  it('shows the required legend on the close form, in a warning card', async () => {
+    setSession(COMPLIANCE, 900);
+    stubFetch({ [`GET ${DETAIL}`]: () => jsonResponse(200, OPEN_DETAIL) });
+    renderRoute(`/admin/investigations/${INVESTIGATION_ID}`);
+
+    const close = await screen.findByRole('region', { name: 'Close this investigation' });
+    expect(close).toHaveClass('bg-warning-50');
+    expect(close.querySelector('form')).toHaveAccessibleDescription(
+      'Fields marked * are required.',
+    );
+  });
+
+  it('right-aligns the list amount and score with tabular figures', async () => {
+    setSession(COMPLIANCE, 900);
+    stubFetch({
+      'GET /api/v1/admin/investigations': () => jsonResponse(200, page([OPEN_INVESTIGATION])),
+    });
+    renderRoute('/admin/investigations');
+
+    const row = (await screen.findAllByRole('row'))[1]!;
+    const cells = within(row).getAllByRole('cell');
+    const amount = cells.find((cell) => cell.textContent === '250,000.00 THB')!;
+    expect(amount).toHaveClass('text-right', 'tabular-nums');
+    const score = cells.find((cell) => cell.textContent === '90')!;
+    expect(score).toHaveClass('text-right', 'tabular-nums');
   });
 });

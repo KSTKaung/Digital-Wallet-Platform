@@ -76,6 +76,15 @@ describe('KYC application detail', () => {
     );
   });
 
+  it('names the reject form by its heading (UI-B10 QA F17)', async () => {
+    const user = userEvent.setup({ delay: null });
+    setup({ [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_DETAIL) });
+    renderRoute(PAGE);
+
+    await openReject(user);
+    expect(screen.getByRole('form', { name: 'Reject this application' })).toBeInTheDocument();
+  });
+
   it('offers no decision once approved, and shows the reviewer and decision time', async () => {
     setup({ [`GET ${DETAIL}`]: () => jsonResponse(200, APPROVED_DETAIL) });
     renderRoute(PAGE);

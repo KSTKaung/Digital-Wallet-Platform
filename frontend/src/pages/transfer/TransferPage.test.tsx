@@ -365,7 +365,8 @@ describe('Transfer page: confirm and result', () => {
     await user.click(screen.getByRole('button', { name: 'Yes, cancel the transfer' }));
 
     const cancelled = within(await screen.findByRole('region', { name: 'Transfer cancelled' }));
-    expect(cancelled.getByText(CANCELLED_MESSAGE)).toHaveFocus();
+    // The success Notice around the message has the focus (UI-B10 QA F3, as the staff screens).
+    expect(cancelled.getByText(CANCELLED_MESSAGE).closest('[role="status"]')).toHaveFocus();
     expect(cancelled.getByText('Cancelled')).toBeInTheDocument();
     expect(cancelled.queryByRole('button', { name: 'Cancel transfer' })).not.toBeInTheDocument();
     const [cancel] = http.callsTo('POST', `${TRANSFERS}/${HELD_TRANSFER.id}/cancel`);

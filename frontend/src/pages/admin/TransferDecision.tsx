@@ -214,7 +214,7 @@ export function TransferDecision({
           id="transfer-approve-heading"
           ref={approveHeadingRef}
           tabIndex={-1}
-          className="font-semibold focus:outline-none"
+          className="text-lg font-semibold text-slate-900 focus:outline-none"
         >
           Approve this transfer?
         </h2>
@@ -252,13 +252,14 @@ export function TransferDecision({
         onKeyDown={onKeyDown}
         className="space-y-3"
       >
-        <h2 id="transfer-reject-heading" className="font-semibold">
+        <h2 id="transfer-reject-heading" className="text-lg font-semibold text-slate-900">
           Reject this transfer
         </h2>
         <form
           ref={formRef}
           noValidate
           onSubmit={onReview}
+          aria-labelledby="transfer-reject-heading"
           aria-describedby={legendId}
           className="space-y-3"
         >
@@ -303,7 +304,7 @@ export function TransferDecision({
         id="transfer-reject-confirm-heading"
         ref={confirmHeadingRef}
         tabIndex={-1}
-        className="font-semibold focus:outline-none"
+        className="text-lg font-semibold text-slate-900 focus:outline-none"
       >
         Reject this transfer?
       </h2>

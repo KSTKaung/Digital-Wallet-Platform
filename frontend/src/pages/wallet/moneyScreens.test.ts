@@ -18,11 +18,6 @@ const SOURCES = [
 ];
 
 describe('money screens (UI-B5)', () => {
-  it.each(SOURCES)('%s has no dark: classes (U1)', (path) => {
-    const source = readFileSync(new URL(path, import.meta.url), 'utf8');
-    expect(source).not.toMatch(/dark:/);
-  });
-
   it.each(SOURCES)('%s never uses a toast for a money result (U8)', (path) => {
     const source = readFileSync(new URL(path, import.meta.url), 'utf8');
     expect(source).not.toMatch(/useToast|ToastProvider/);

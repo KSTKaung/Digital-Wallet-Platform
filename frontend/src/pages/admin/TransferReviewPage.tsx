@@ -302,7 +302,9 @@ function RiskSection({ transfer }: { transfer: TransferReviewDetail }) {
   return (
     <Section id="transfer-review-risk" title="Risk assessment">
       <dl className="space-y-2 text-sm">
-        <Row term="Score">{risk?.score ?? '—'}</Row>
+        <Row term="Score">
+          <span className="tabular-nums">{risk?.score ?? '—'}</span>
+        </Row>
         <Row term="Decision">
           <Code code={risk?.decision} label={riskDecisionLabel(risk?.decision)} />
         </Row>

@@ -163,7 +163,8 @@ describe('Closing an investigation', () => {
     await user.click(dialog().getByRole('button', { name: 'Yes, close it' }));
 
     const done = await screen.findByText(CLOSED_INVESTIGATION_MESSAGE);
-    expect(done).toHaveFocus();
+    // The success Notice around the message has the focus (UI-B10, as the B8 review screens).
+    expect(done.closest('[role="status"]')).toHaveFocus();
     const [call] = http.callsTo('POST', CLOSE);
     expect(JSON.parse(call!.body!)).toEqual({ outcome: OUTCOME });
     expect(call!.headers.has('Idempotency-Key')).toBe(false);

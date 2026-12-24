@@ -4,7 +4,7 @@
 | --- | --- |
 | Document | 07 — Traceability and Open Questions |
 | Version | 0.2 |
-| Baseline commit | `d7d904a7f4f7cbd55342cbbb3def445dbd38a152` (`main`); working tree includes the PR 13 documentation edits (docs 02, 05, 06, 07, 08, 08a); rows updated by UI-B1…B9 are dated in place |
+| Baseline commit | `d7d904a7f4f7cbd55342cbbb3def445dbd38a152` (`main`); working tree includes the PR 13 documentation edits (docs 02, 05, 06, 07, 08, 08a); rows updated by UI-B1…B10 are dated in place |
 | Date | 2026-12-22 |
 | Status | Draft (as-built specification) |
 | Previous version | 0.1 at `27dca4b`, archived in [revisions/2026-11-27-27dca4b](revisions/2026-11-27-27dca4b/07-traceability-and-open-questions.md) |
@@ -99,9 +99,9 @@ These are GAPs: functionality that a document or an ADR requires or targets, but
 | U8 | Profile has no Refresh button or focus refetch, unlike the other data screens (D7) | doc 08 §4D D7 | **Closed** 2026-12-22 by UI-B4 (B4-Q4) | No |
 | U9 | Not explained in the UI: KYC level "Full" gives tier "Verified" | MVP-ADR-18 | **Closed** 2026-12-22 by UI-B4: level hint (`kycText.ts` `LEVEL_HINT`, B4-Q6) | No |
 | U10 | No in-app notice when a KYC decision or a held transfer is decided; email only | UX | D7 rules out polling | Optional |
-| U11 | No "* Required field" legend (WCAG 3.3.2); no placeholders | UX | **Partly closed by UI-B1:** `Field` shows an `aria-hidden` `*` on required fields (`Field.tsx:29-38`); legend on the auth forms since UI-B3 (`RequiredLegend.tsx`), Profile and KYC (UI-B4), the money forms (UI-B5), the staff review and Wallet management forms (UI-B8); the Investigation close and Audit log filter forms remain (B10) | No |
+| U11 | No "* Required field" legend (WCAG 3.3.2); no placeholders | UX | **Closed** 2026-12-24 by UI-B10. `Field` shows an `aria-hidden` `*` on required fields (`Field.tsx:29-38`); legend on the auth forms since UI-B3 (`RequiredLegend.tsx`), Profile and KYC (UI-B4), the money forms (UI-B5), the staff review and Wallet management forms (UI-B8), the Investigation close and Audit log filter forms (UI-B10). No placeholders, by design | No |
 | U12 | No idle-session warning, although doc 05 §4 states a 30 min session expiry | doc 05 §4 | none | No |
-| U13 | No copy action for the wallet number or IDs | UX | **Partly closed** 2026-12-23 by UI-B6: Copy for the wallet number on My Wallet (B6-Q7); staff IDs still open (06 R19) | No |
+| U13 | No copy action for the wallet number or IDs | UX | **Partly closed:** the wallet number on My Wallet (UI-B6, B6-Q7), transfer references (UI-B7), the KYC and transfer review IDs (UI-B8, B8-Q4) and the investigation IDs (UI-B10, B10-Q2); the audit-log table still has none (06 R19, doc 08 §5 backlog) | No |
 | U14 | `ToastProvider` is mounted but no page calls `useToast` | doc 08 §4H U8 | **Closed** 2026-12-23 by UI-B6: the wallet-number Copy uses it; money results never do | No |
 | U15 | The staff 429 countdown exists only on the customer search; other staff forms show the wait in the error notice | 06 R7 | `CustomerWalletPage.tsx:134-151` | No |
 | U16 | Staff list totals are never shown, although the API returns `totalElements` | 06 R9 | **Partly closed** 2026-12-24 by UI-B9: the Dashboard shows the three queue totals; the list pages still do not | No |
@@ -176,8 +176,8 @@ These are places where a document disagrees with the code, or with another docum
 | X19 | Unused endpoints | Never calls #18, #19, #28 | Implemented | Informational; the UI calls 43 of 46 operations |
 | X20 | Customer-search email | Trimmed, ≤ 254, contains `@` (`customerWalletText.ts:40-53`) | `@Email @Size(254)`, no Cc/Cs, checked after the attempt is counted (`CustomerSearchService.java:303-308`) | A client-passing, server-invalid email costs one of the 10 searches a minute (06 R28) |
 | X21 | Customer-search wallet number | 11 digits only | Also the check digit, answered with the identical `404` without a wallet query | By design (MVP-ADR-29; INFERRED) |
-| X22 | Audit-log Apply and Refresh | No busy or disabled state (`AuditLogPage.tsx:197,269`); a failed Refresh replaces the table | Each successful read writes an `AUDIT_LOG_READ` row | A double Apply writes two audit rows (06 R26, R27) |
-| X23 | Dual staff roles | `AuditLogPage.tsx:80` prefers the ADMIN action list | The controller refuses a token with both roles (`403`) | **Unreachable:** `auth.users.role` holds one role (`ck_users_role`, `V7`) and the token carries `List.of(role)` (`AccessTokenIssuer.java:36`) |
+| X22 | Audit-log Apply and Refresh | One read at a time: Apply, Refresh, Try again and the pager wait for the read in flight; a failed Refresh keeps the rows | Each successful read writes an `AUDIT_LOG_READ` row | **Closed** 2026-12-24 by UI-B10 (06 R26, R27): a double click sends one read |
+| X23 | Dual staff roles | `AuditLogPage.tsx:94` prefers the ADMIN action list | The controller refuses a token with both roles (`403`) | **Unreachable:** `auth.users.role` holds one role (`ck_users_role`, `V7`) and the token carries `List.of(role)` (`AccessTokenIssuer.java:36`) |
 
 ### Technical risks
 
@@ -202,8 +202,8 @@ All items are PROPOSED and ranked roughly by value against effort. Each one need
 | --- | --- | --- | --- |
 | 1 | Align the client format checks with the server: E.164 phone, ISO country select, letter rule on names, a stricter customer-search email check | UI | [06 R1–R2, R28](06-ui-ux-and-form-design-specification.md#recommendations); X2, X3, X6, X20 |
 | 2 | Put server field errors on the field in every form (auth forms done in UI-B3) | UI | 06 R4 |
-| 3 | Staff UX: one-line reason with counter, 429 countdown everywhere, 403 handling, queue counts, decisions on `ConfirmDialog`, busy state on audit-log Apply and Refresh | UI | 06 R6–R11, R24, R26, R27 |
-| 4 | Replace raw colours on the PR 10 pages with B1 tokens and `Notice`; move customer confirm panels to `ConfirmDialog` if the owner wants one pattern | UI | 06 §4.1 "Design-system debt"; OQ-31 |
+| 3 | Staff UX: one-line reason with counter, 429 countdown everywhere, 403 handling, queue counts, decisions on `ConfirmDialog` | UI | 06 R6–R10, R24 (R11, R26, R27 done or decided in UI-B8 and UI-B10) |
+| 4 | Move the customer confirm panels to `ConfirmDialog` if the owner wants one pattern (the PR 10 pages moved onto the B1 tokens in UI-B10) | UI | OQ-31 |
 | 5 | Make OpenAPI complete: patterns, enums, `minLength`, `format: email`, headers, `servers`, the tag description, configuration keys instead of literals | API | D-19, D-22, D-27, D-28; [03 Recommendations](03-api-interface-specification.md#recommendations) |
 | 6 | Correct the remaining stale comments and doc wording | Docs / code comments | D-03, D-15, D-21, D-23–D-25, D-30, D-31 |
 | 7 | Map 406, the binding exceptions and `ReviewAlreadyRecordedException` explicitly (a new code needs a doc 06 entry) | Backend | G-15 |
