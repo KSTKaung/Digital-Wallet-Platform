@@ -297,7 +297,7 @@ describe('Transfer page: confirm and result', () => {
     expect(result.getByText('Posted')).toBeInTheDocument();
     expect(result.getByText('20 Nov 2026, 10:00')).toBeInTheDocument();
     expect(result.queryByRole('button', { name: 'Cancel transfer' })).not.toBeInTheDocument();
-    expect(result.getByRole('link', { name: 'View transfer details' })).toHaveAttribute(
+    expect(result.getByRole('link', { name: 'View receipt' })).toHaveAttribute(
       'href',
       `/transfers/${COMPLETED_TRANSFER.id}`,
     );
@@ -356,6 +356,9 @@ describe('Transfer page: confirm and result', () => {
     expect(result.getAllByText('(Bangkok time)').length).toBeGreaterThan(0);
     expect(result.getByText('Held for review')).toBeInTheDocument();
     expect(result.getByText('Not posted')).toBeInTheDocument();
+    // Only a completed transfer has a receipt (B7-Q3).
+    expect(result.getByRole('link', { name: 'View transfer details' })).toBeInTheDocument();
+    expect(result.queryByRole('link', { name: 'View receipt' })).not.toBeInTheDocument();
 
     await user.click(result.getByRole('button', { name: 'Cancel transfer' }));
     expect(screen.getByRole('heading', { name: 'Cancel this transfer?' })).toHaveFocus();

@@ -4,7 +4,7 @@
 | --- | --- |
 | Document | 06 — UI/UX and Form Design Specification |
 | Version | 0.2 |
-| Baseline commit | `d7d904a7f4f7cbd55342cbbb3def445dbd38a152` (`main`); updated for UI-B3 (auth screens, doc 08 §4H.5) UI-B4 (Profile and KYC, §4H.6), UI-B5 (money forms, §4H.7) and UI-B6 (Overview and My Wallet, §4H.8), 2026-12-23 |
+| Baseline commit | `d7d904a7f4f7cbd55342cbbb3def445dbd38a152` (`main`); updated for UI-B3 (auth screens, doc 08 §4H.5) UI-B4 (Profile and KYC, §4H.6), UI-B5 (money forms, §4H.7), UI-B6 (Overview and My Wallet, §4H.8) and UI-B7 (Transactions section, §4H.9), 2026-12-23 |
 | Date | 2026-12-22 |
 | Status | Draft (as-built specification) |
 | Previous version | 0.1 at `27dca4b`, archived in [revisions/2026-11-27-27dca4b](revisions/2026-11-27-27dca4b/06-ui-ux-and-form-design-specification.md) |
@@ -65,8 +65,8 @@ Evidence: `auth/RequireAuth.tsx:21-38`, `auth/RequireRole.tsx:11-32`, `auth/Redi
 | `/wallet` | `MyWalletPage` (UI-B6) | My Wallet | `RequireRole [CUSTOMER]` |
 | `/deposit`, `/withdraw` | `MoneyMovementPage kind="deposit"` / `"withdrawal"` | Deposit / Withdrawal | `RequireRole [CUSTOMER]` |
 | `/transfer` | `TransferPage` | Transfer | `RequireRole [CUSTOMER]` |
-| `/transfers`, `/transfers/:id` | `TransfersPage`, `TransferDetailPage` | Transfers / Transfer details | `RequireRole [CUSTOMER]` |
-| `/transactions` | `TransactionsPage` | Transactions | `RequireRole [CUSTOMER]` |
+| `/transfers`, `/transfers/:id` | `TransfersPage` (Transfers tab), `TransferDetailPage` (h1 "Transfer receipt" when completed, else "Transfer details") | Transfers / Transfer details | `RequireRole [CUSTOMER]` |
+| `/transactions` | `TransactionsPage` (Activity tab; `TransactionsLayout` gives both tabs the h1 "Transactions", UI-B7) | Transactions | `RequireRole [CUSTOMER]` |
 | `/admin` | `AdminHome`: `<Navigate replace>` to the role's first staff item (COMPLIANCE_OFFICER → `/admin/kyc`, ADMIN → `/admin/customers`), else `/` | Staff console | `RequireRole STAFF_ROLES` |
 | `/admin/kyc`, `/admin/kyc/:id` | `KycQueuePage`, `KycReviewPage` | KYC reviews / KYC review | staff guard plus `COMPLIANCE_ROLES` |
 | `/admin/transfer-reviews`, `/admin/transfer-reviews/:transferId` | `TransferReviewQueuePage`, `TransferReviewPage` | Transfer reviews / Transfer review | staff guard plus `COMPLIANCE_ROLES` |
@@ -93,7 +93,7 @@ Updated 2026-12-14 (UI-B2, doc 08 §4H.4). The frame is chosen by the session in
 | --- | --- |
 | Restoring | Brand and demo badge only (avoids flicker) |
 | Signed out | Sign in · Register |
-| `CUSTOMER` | Overview · My Wallet (UI-B6) · Deposit · Withdrawal · Transfer; *Activity:* Transactions · Transfers; *Account:* Profile · Verification · Security |
+| `CUSTOMER` | Overview · My Wallet (UI-B6) · Deposit · Withdrawal · Transfer; *Activity:* Transactions (current on `/transactions`, `/transfers` and `/transfers/:id`, UI-B7 B7-Q1; `NavItem.alsoCurrentOn`); *Account:* Profile · Verification · Security |
 | `COMPLIANCE_OFFICER` | *Reviews:* KYC reviews · Transfer reviews · Investigations; *Oversight:* Audit log; *Account:* Account settings |
 | `ADMIN` | *Wallets:* Wallet management; *Oversight:* Audit log; *Account:* Account settings |
 
@@ -318,9 +318,9 @@ Reading the log is itself audited, so the page never refetches on window focus (
 | S12 | Deposit | `/deposit` | CUSTOMER | RequireRole | Simulated deposit | IMPLEMENTED |
 | S13 | Withdrawal | `/withdraw` | CUSTOMER | RequireRole | Simulated withdrawal | IMPLEMENTED |
 | S14 | Transfer | `/transfer` | CUSTOMER | RequireRole | Lookup, amount, confirm, result, cancel | IMPLEMENTED |
-| S15 | Transfers | `/transfers` | CUSTOMER | RequireRole | Paged list of transfers | IMPLEMENTED |
-| S16 | Transfer details | `/transfers/:id` | CUSTOMER | RequireRole | One transfer; cancel while held | IMPLEMENTED |
-| S17 | History | `/transactions` | CUSTOMER | RequireRole | Paged ledger history | IMPLEMENTED |
+| S15 | Transactions: Transfers tab | `/transfers` | CUSTOMER | RequireRole | Paged list of transfers | IMPLEMENTED |
+| S16 | Transfer receipt / details | `/transfers/:id` | CUSTOMER | RequireRole | One transfer as a printable receipt when completed; cancel while held | IMPLEMENTED |
+| S17 | Transactions: Activity tab | `/transactions` | CUSTOMER | RequireRole | Paged ledger history with a detail dialog per row | IMPLEMENTED |
 | S18 | Admin landing | `/admin` | staff | staff guard | Redirect: COMPLIANCE_OFFICER → `/admin/kyc`, ADMIN → `/admin/customers` | IMPLEMENTED |
 | S19 | KYC reviews | `/admin/kyc` | COMPLIANCE_OFFICER | staff + compliance | Review queue by status | IMPLEMENTED |
 | S20 | KYC application | `/admin/kyc/:id` | COMPLIANCE_OFFICER | staff + compliance | Detail, approve, reject | IMPLEMENTED |
@@ -472,9 +472,9 @@ All pages share the shell from §1.1.
 | S11 KYC | `max-w-2xl`; a four-step progress stepper (1 Personal details, 2 Application, 3 Submit, 4 Review and decision; `components/Stepper.tsx`, mapping in `pages/kyc/kycSteps.tsx`; step 1 from `GET /customers/me`, read alongside the status without delaying it: "Unknown" while that read is pending or if it fails, "Done" after a submit whatever it says; UI-B4), then the "Current status" card (Status, Verification level, Wallet created) plus a body per status: NONE → Apply; DRAFT → draft with Edit/Submit; PENDING_REVIEW → waiting; APPROVED → "Go to your wallet"; REJECTED → reason and "Apply again" | `GET /kyc/status` (`status`, `verificationLevel`, `walletCreated`, `applicationId`); `GET /kyc/applications/{id}` (level, type, masked `documentReference`, names, `createdAt`, `submittedAt`, `decidedAt`, `rejectionReason`) | status, detail, create, update, submit | conflicts: notice and reload |
 | S12/S13 Deposit / Withdrawal | `max-w-4xl` (UI-B5): a wallet card (balance and operation limits; beside the main column from `lg`), a `Stepper` card (Details, Review, Done) and the step card: form (required legend) → review (`components/MoneyReview.tsx`: amount large in `tabular-nums`, then "From: Simulated bank (demo)" on a deposit or "To: Simulated bank (demo)" on a withdrawal, then the detail rows) → result card. `h1` "Withdrawal" on `/withdraw` (B5-Q5) | Result: Amount (`amount`), Reference (`reference`), Status (`status`), Ledger chip (`ledgerStatus`). `id` and `walletNumber` are not shown | `GET /wallet`, `GET /wallet/limits`, `POST /wallet/deposits` or `/withdrawals` | not active: amber box instead of the form; unknown outcome: history link |
 | S14 Transfer | `max-w-4xl` (UI-B5): wallet card, `Stepper` card (Recipient, Details, Review, Done) and the step card: recipient → details (required legend) → review (`MoneyReview`, no bank line) → result card | Recipient (`maskedName`, `maskedWalletNumber`); result `TransferSummary` (Status, Reason, Direction, To, Amount, Reference, Created, Review deadline, Ledger) | lookup, `POST /transfers`, `GET /transfers/{id}`, cancel | held: amber with deadline; blocked: "The transfer was refused." with a "See your transfers" link (B5-Q3) |
-| S15 Transfers | full width; table and Pager | Created, Direction, Other party (masked), Amount (signed), Status chip with category, Ledger, Details link | `GET /transfers?page&size` | empty: "No transfers yet." |
-| S16 Transfer details | `max-w-xl` | `TransferSummary` and held note | `GET /transfers/{id}`, cancel | 404/400: "We could not find this transfer." |
-| S17 History | full width | Posted (`postedAt`), Type, In or out, Amount (signed), Reference, Ledger | `GET /transactions?page&size` | empty: "No transactions yet." |
+| S15 Transfers tab | full width; `TransactionsLayout` (h1 "Transactions", tabs Activity / Transfers with `aria-current`, "Make a transfer"), intro, list Card (h2 "Your transfers, page N", Refresh), table and Pager | Created, Direction, Other party (masked), Amount (signed, right-aligned, `tabular-nums`, R17), Status chip with category, Ledger, Details link | `GET /transfers?page&size` | Loading skeleton; empty: "No transfers yet." |
+| S16 Transfer receipt / details | `max-w-xl`; h1 "Transfer receipt" (`COMPLETED`) or "Transfer details" (other statuses, loading, errors), [Print receipt] (completed only, `window.print`) and Refresh, then a Card; print styles hide the shell, navigation, buttons and the back link (B7-Q3) | Status chip (check icon when completed), amount (`text-3xl`; signed only when completed, as no money moved otherwise), held note, Reason (rejected), Direction, From and To ("You" and the masked other party), Reference with Copy (toast), Created, Review deadline (held), Ledger; Cancel while held | `GET /transfers/{id}`, cancel | Loading skeleton. 404/400: "We could not find this transfer." |
+| S17 Activity tab | full width; `TransactionsLayout`, intro, list Card (h2 "Transactions, page N", Refresh), table and Pager | Posted (`postedAt`), Type, In or out, Amount (signed, right-aligned, `tabular-nums`), Reference, Ledger, [Details] (`aria-label` "Details of {reference}") opening a `Dialog` with the focus on Close: type as title, signed amount, In or out, From/To "Simulated bank (demo)" for a deposit/withdrawal, Posted, Reference with Copy (inline live message, as a toast would sit behind the modal), Ledger; a transfer item says its other party and status are on the Transfers tab, with a link (G3) | `GET /transactions?page&size` | Loading skeleton; empty: "No transactions yet." |
 | S18 Admin landing | `<Navigate replace>` to the first `staffItemsFor` item, else `/` | — | — | — |
 | S19 KYC reviews | full width; Status select (`max-w-xs`), table, Pager | Submitted, Name (`maskedName`, Customer ID), Level, Document (type plus masked reference, mono), Status chip, Decided, Review/Details | `GET /admin/kyc/applications` | per-status empty messages |
 | S20 KYC application | `max-w-2xl`; status chip, detail rows, decision block | Legal name, DOB and Country (at submission), level, type, masked reference, Submitted, Decided, Rejection reason, Reviewer ID, Customer ID, Application ID, Created, Last updated | detail, approve, reject | 409 stale: reload |
@@ -1146,6 +1146,9 @@ Form submits are covered in §6. This section covers the other interactive eleme
 | Pager "Previous page" / "Next page" (`nav aria-label` "Transfer pages" / "History pages") | click | Previous is disabled on page 1; Next is disabled on the last page; the pager is hidden when there is only one page | Writes `?page=` to the URL and focuses the list heading | GET with `page-1` | "Page N of M" |
 | Go to the first page | click | an empty page beyond page 1 | `onPage(1)` | GET page 0 | — |
 | Row links (Details, Review) | click | the row has an id | navigation | — | sr-only context, e.g. "of transfer {reference}" |
+| Activity [Details] | click | — | Opens the detail dialog for that row; Close or Escape closes it and focus returns to the button | — | — |
+| Transactions tabs | click | — | Link to `/transactions` or `/transfers` (no `?page=`; each tab keeps its own) | the tab's GET | Route focus to the h1 (B2) |
+| Print receipt | click | transfer `COMPLETED` | `window.print()` | — | The browser's print dialog |
 | KYC queue / investigation list status select | change | — | Replaces the search params (the default, Pending review or Open, has no parameter); resets to page 1. Investigations "All" sends no `status` | `GET /admin/kyc/applications…&status=` · `GET /admin/investigations…[&status=]` | Heading "{Status}, page 1" (`KycQueuePage.tsx:32-42`, `InvestigationsPage.tsx:30-40,119`) |
 | Investigation row link | click | the row has `investigationId` | Navigate to `/admin/investigations/{id}`. The label is "Review" when OPEN, otherwise "Details", with sr-only "of the investigation for {amount}" | — | — (`InvestigationsPage.tsx:243-252`) |
 | Audit log Apply | submit | none (never disabled) | Client checks, then a new search on page 1; the `to` instant is fixed for every page of the search | `GET /admin/audit-logs?from=&to=&…&page=&size=20` | Skeleton, then table, empty state or `LoadErrorNotice` |
@@ -1431,7 +1434,7 @@ Every item here is PROPOSED. None replaces an as-built decision without the owne
 | R11 | A `danger` button variant now exists (`Button.tsx:6,25`) and is used for Freeze (`CustomerWalletPage.tsx:451,467`). KYC reject (`KycDecision.tsx:283-290`), transfer reject (`TransferDecision.tsx:302-309`) and "Yes, close it" (`InvestigationClose.tsx:127-136`) are still primary blue | Use `danger` for those irreversible confirms too | Destructive intent is clear and consistent | No |
 | R13 | Remaining daily limit is not shown | Show used and remaining amounts next to "Per day" | Explains `DAILY_LIMIT_EXCEEDED` before it happens | **Yes** |
 | R16 | "Gateway" wording and raw error codes in the health panel (`HealthStatus.tsx:21-22,52`) | Rename to "Service status", show plain text, show it only when signed out | Accurate, no technical codes | No |
-| R17 | Money columns are aligned differently across tables, and none uses `tabular-nums` (for example `InvestigationsPage.tsx:235`) | Right-align them and use `tabular-nums` | Easier scanning | No |
+| R17 | **Done for the customer tables in UI-B7** (Activity, Transfers). The staff tables still align money differently without `tabular-nums` (for example `InvestigationsPage.tsx:235`) | Right-align them and use `tabular-nums` | Easier scanning | No |
 | R18 | **Done in UI-B6:** the available balance is the dominant element of the Overview (`text-4xl`) and of My Wallet (`text-3xl`) | — | Dashboard hierarchy | No |
 | R19 | **Done in UI-B6 for the wallet number** (My Wallet, B6-Q7). Still no copy action for the IDs in the investigation detail and audit log | A Copy button with the same toast for those IDs | Easier hand-off | No |
 | R20 | No unsaved-changes guard anywhere (no `beforeunload` or `useBlocker`), including staff reasons and the investigation outcome | Warn before leaving a form with unsent input | No lost input | No |

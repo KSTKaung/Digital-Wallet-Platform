@@ -44,7 +44,7 @@ describe('Transaction history', () => {
     const http = setup({ [`GET ${HISTORY}`]: () => jsonResponse(200, page(ITEMS)) });
     renderRoute('/transactions');
 
-    expect(screen.getByRole('heading', { level: 1, name: 'History' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Transactions' })).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Loading your history…');
     await findTable();
     const rows = screen.getAllByRole('row');
@@ -184,7 +184,7 @@ describe('Transaction history', () => {
     const http = stubFetch({ 'GET /actuator/health': () => jsonResponse(200, { status: 'UP' }) });
     renderRoute('/transactions');
 
-    expect(await screen.findByRole('heading', { level: 1 })).not.toHaveTextContent('History');
+    expect(await screen.findByRole('heading', { level: 1 })).not.toHaveTextContent('Transactions');
     expect(http.callsTo('GET', HISTORY)).toHaveLength(0);
   });
 });

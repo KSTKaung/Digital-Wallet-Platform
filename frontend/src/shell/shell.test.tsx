@@ -55,7 +55,6 @@ describe('navigation items by role', () => {
       'Withdrawal',
       'Transfer',
       'Transactions',
-      'Transfers',
       'Profile',
       'Verification',
       'Security',
@@ -191,18 +190,22 @@ describe('active item', () => {
     await screen.findByRole('heading', { level: 1 });
   });
 
-  it('marks Transfers, not Transfer, current on /transfers/:id', async () => {
-    setSession(CUSTOMER, 900);
-    stubs();
-    renderRoute(`/transfers/${TRANSFER_ID}`);
+  it.each(['/transactions', '/transfers', `/transfers/${TRANSFER_ID}`])(
+    'marks Transactions, not Transfer, current on %s (B7-Q1)',
+    async (path) => {
+      setSession(CUSTOMER, 900);
+      stubs();
+      renderRoute(path);
 
-    expect(sidebar().getByRole('link', { name: 'Transfers' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
-    expect(sidebar().getByRole('link', { name: 'Transfer' })).not.toHaveAttribute('aria-current');
-    await screen.findByRole('heading', { level: 1 });
-  });
+      expect(sidebar().getByRole('link', { name: 'Transactions' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+      expect(sidebar().getByRole('link', { name: 'Transfer' })).not.toHaveAttribute('aria-current');
+      expect(sidebar().getByRole('link', { name: 'Overview' })).not.toHaveAttribute('aria-current');
+      await screen.findByRole('heading', { level: 1 });
+    },
+  );
 });
 
 describe('mobile drawer', () => {
@@ -221,7 +224,7 @@ describe('mobile drawer', () => {
 
     const dialog = screen.getByRole('dialog', { name: 'Menu' });
     const mobile = within(dialog).getByRole('navigation', { name: 'Mobile' });
-    expect(within(mobile).getAllByRole('link')).toHaveLength(10);
+    expect(within(mobile).getAllByRole('link')).toHaveLength(9);
     expect(dialog.contains(document.activeElement)).toBe(true);
     // The sidebar stays the only "Main" navigation.
     expect(screen.getAllByRole('navigation', { name: 'Main' })).toHaveLength(1);

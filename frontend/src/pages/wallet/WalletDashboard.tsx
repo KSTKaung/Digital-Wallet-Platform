@@ -4,13 +4,12 @@ import { freezeWallet, type Wallet } from '../../api/wallet';
 import { BangkokTime } from '../../components/BangkokTime';
 import { Button, buttonClasses, ButtonLink } from '../../components/Button';
 import { Card, CardHeader } from '../../components/Card';
+import { CopyButton } from '../../components/CopyButton';
 import { ErrorNotice } from '../../components/ErrorNotice';
 import { useFocusOn, useSubmitGuard } from '../../components/formHooks';
-import { CopyIcon } from '../../components/icons';
 import { KycRequiredNotice } from '../../components/KycRequiredNotice';
 import { LoadingSkeleton } from '../../components/Skeleton';
 import { Notice } from '../../components/Notice';
-import { useToast } from '../../components/Toast';
 import { formatMoney } from '../../format/money';
 import { useWalletOverview } from './useWalletOverview';
 import { WalletStatusChip } from './WalletChips';
@@ -111,7 +110,7 @@ function WalletDetails({ wallet }: { wallet: Wallet }) {
         <dt className="font-medium">Wallet number</dt>
         <dd className="flex flex-wrap items-center gap-2">
           <span className="tabular-nums">{wallet.walletNumber ?? '—'}</span>
-          <CopyWalletNumber value={wallet.walletNumber} />
+          <CopyButton value={wallet.walletNumber} label="wallet number" />
         </dd>
         <dt className="font-medium">Status</dt>
         <dd>
@@ -126,33 +125,6 @@ function WalletDetails({ wallet }: { wallet: Wallet }) {
       </dl>
       <p className="text-sm text-slate-600">{SIMULATED_MONEY_NOTE}</p>
     </>
-  );
-}
-
-function clipboardAvailable(): boolean {
-  return typeof navigator !== 'undefined' && typeof navigator.clipboard?.writeText === 'function';
-}
-
-/**
- * Copies the wallet number (spec 06 R19; B6-Q7) and says so in a toast, which is not a money
- * result (U8). Not shown when the browser offers no clipboard (e.g. an insecure origin).
- */
-function CopyWalletNumber({ value }: { value: string | undefined }) {
-  const toast = useToast();
-  if (!value || !clipboardAvailable()) {
-    return null;
-  }
-  const copy = () => {
-    navigator.clipboard.writeText(value).then(
-      () => toast.show({ tone: 'success', message: WALLET_NUMBER_COPIED }),
-      () => toast.show({ tone: 'danger', message: WALLET_NUMBER_NOT_COPIED }),
-    );
-  };
-  return (
-    <Button variant="ghost" size="sm" onClick={copy} aria-label="Copy wallet number">
-      <CopyIcon className="h-4 w-4" />
-      Copy
-    </Button>
   );
 }
 

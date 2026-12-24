@@ -39,11 +39,11 @@ export function Frame({ mode }: { mode: FrameMode }) {
   const sections = staff ? staffSections(hasRole) : CUSTOMER_SECTIONS;
 
   return (
-    <div className="flex min-h-screen bg-canvas">
+    <div className="flex min-h-screen bg-canvas print:bg-white">
       {shell && (
         <aside
           aria-label="Sidebar"
-          className="hidden w-64 shrink-0 flex-col gap-6 overflow-y-auto bg-navy-900 p-4 lg:sticky lg:top-0 lg:flex lg:h-screen"
+          className="hidden w-64 shrink-0 flex-col gap-6 overflow-y-auto bg-navy-900 p-4 lg:sticky lg:top-0 lg:flex lg:h-screen print:hidden!"
         >
           <div className="px-3 pt-1">
             <Brand tone="dark" />
@@ -54,7 +54,7 @@ export function Frame({ mode }: { mode: FrameMode }) {
       )}
       <div className="flex min-w-0 flex-1 flex-col">
         {shell ? (
-          <header className="sticky top-0 z-30 border-b border-slate-200 bg-white">
+          <header className="sticky top-0 z-30 border-b border-slate-200 bg-white print:hidden">
             <div className="flex items-center gap-3 px-4 py-2 lg:px-8">
               <Button
                 variant="secondary"

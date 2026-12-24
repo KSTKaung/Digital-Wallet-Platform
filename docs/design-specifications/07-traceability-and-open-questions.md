@@ -53,7 +53,7 @@ How to read the columns:
 | FR-INV-03 Close an investigation | `investigations`, `audit_logs` | #45 | §15.2 | S29 / §6.11.6 | IMPLEMENTED (PR 10) |
 | FR-REV-01/02 Transfer review | `transfers`, `risk_reviews`, wallet and ledger tables | #37–#40 | §6.2 | S21, S22 / §6.11.3 | IMPLEMENTED |
 | FR-REV-03 Expiry and reminder | `transfers`, `notifications` | — | §6.3, §6.4 | — | IMPLEMENTED |
-| FR-HIST-01 History | `ledger.ledger_entries`, `ledger_accounts` | #30 | §8 | S17; S02 activity (UI-B6) | IMPLEMENTED |
+| FR-HIST-01 History | `ledger.ledger_entries`, `ledger_accounts` | #30 | §8 | S17 (with the detail dialog, UI-B7); S02 activity (UI-B6) | IMPLEMENTED |
 | FR-NOTIF-01/02 Email | `notification.notifications` | — | §12 | — | IMPLEMENTED |
 | FR-NOTIF-03 Outbox retention purge | `notification.notifications` (V13 delete guard) | — | §12.1 | — | IMPLEMENTED (PR 9) |
 | FR-AUD-01 Audit | `audit.audit_logs` | — | 05 §5.7 row 19 | — | IMPLEMENTED |
@@ -87,7 +87,7 @@ These are GAPs: functionality that a document or an ADR requires or targets, but
 | G-16 | Metrics, tracing, dashboards; no load test | doc 04 §4.2, §6 | Actuator exposes `health,info` only | Yes |
 | G-17 | Staff customer search; wallet-status read for ADMIN; staff dashboard | doc 05 F-ADMIN; doc 08 §4D D5 | **Closed (PR 12) for the search and the status read** (#41, #42; MVP-ADR-29). The staff dashboard is not built (doc 02 §2.7 "Not Implemented"; UI-B3…B10 roadmap) | Yes (dashboard) |
 | G-18 | Remaining daily allowance is not shown to the customer | — (UX) | `WalletLimitsResponse` holds configured limits only | Yes |
-| G-19 | No filters or search on History and Transfers | doc 05 §2.3 (backlog) | Only `page` and `size` | Yes |
+| G-19 | No filters or search on History and Transfers | doc 05 §2.3 (backlog) | Only `page` and `size`; UI-B7 adds no page-only filter, as it would silently hide items on other pages (B7-Q5) | Yes |
 | G-20 | The nginx `413` carries nginx's `$request_id` (not a UUID) as `correlationId` and no `X-Correlation-Id` header (INFERRED) | MVP-ADR-26 (body only) | `nginx.conf:41-47` | No (nginx) |
 | G-21 | The service-level `page`/`size` messages of the investigation list and the audit-log read cannot be reached over HTTP: the controller `@Min`/`@Max` answer first with `<param>: invalid value` (INFERRED, cosmetic) | — | `AuditLogController.java:94-95`; `InvestigationController.java:69-71` | No |
 | U1 | No per-route `document.title` | accessibility | **Closed** 2026-12-14 by UI-B2 (`routes/RouteFocus.tsx`) | No |
@@ -144,7 +144,7 @@ These are places where a document disagrees with the code, or with another docum
 | D-26 | MVP-ADR-26 and doc 02 §1.7 say `413` applies "on every path"; `/internal/**` gets its `404` first (filter order +1 before +2; INFERRED) | doc 06 MVP-ADR-26; doc 02 §1.7 | `InternalPathBlockingFilter.java:24`; `RequestBodyLimitFilter.java:53` | **Open** (OQ-27) |
 | D-27 | Configuration values written as literals in contract text: "(1 MiB)" in every 413 description and "10 per minute per ADMIN"; doc 02 states the same literal | `OpenApiDocumentation.java:117`; `CustomerSearchController.java:49-52`; doc 02 §2.7 | `app.http.max-request-body`, `app.admin.customer-search.limit` | **Open** (OQ-26) |
 | D-28 | OpenAPI lists `413` only on operations with a body; the filter applies to every request | `OpenApiDocumentation.java:112-118` | `RequestBodyLimitFilter.java:36-38` | **Open** |
-| D-29 | Route titles differ from page `h1`s: `/verify` "Verify your email" vs "Verify your account"; `/kyc` "Verification" vs "KYC verification"; `/withdraw` "Withdrawal" vs "Withdraw"; `/transactions` "Transactions" vs "History" | `router.tsx` | the pages | **Partly resolved:** `/verify` now "Verify your account" (UI-B3, B3-Q5), `/kyc` now "KYC verification" (UI-B4, B4-Q5), `/withdraw` heading now "Withdrawal" (UI-B5, B5-Q5); `/transactions` **Open** (OQ-29) |
+| D-29 | Route titles differ from page `h1`s: `/verify` "Verify your email" vs "Verify your account"; `/kyc` "Verification" vs "KYC verification"; `/withdraw` "Withdrawal" vs "Withdraw"; `/transactions` "Transactions" vs "History" | `router.tsx` | the pages | **Partly resolved:** `/verify` now "Verify your account" (UI-B3, B3-Q5), `/kyc` now "KYC verification" (UI-B4, B4-Q5), `/withdraw` heading now "Withdrawal" (UI-B5, B5-Q5); `/transactions` and `/transfers` share the h1 "Transactions" (UI-B7, B7-Q1). The remaining differences are deliberate: the document title names the tab (`/transfers` "Transfers") or the page (`/transfers/:id` "Transfer details", whose h1 is "Transfer receipt" when the transfer is completed). **Closed** 2026-12-23 |
 | D-30 | MVP-ADR-29 B-Q6 calls the ADMIN page the "Customers screen"; the UI calls it "Wallet management" | doc 06 MVP-ADR-29 | `staffNav.ts`; `CustomerWalletPage.tsx` | **Open** (naming) |
 | D-31 | Stale frontend comments: `InvestigationClose.tsx:17-18` says the browser checks only "not blank and not too long" (it applies every `requireReason` rule); `auth/roles.ts:1-3` lists only kyc, transfer-reviews and customers as staff paths | the comments | `investigationText.ts:61-74`; `router.tsx` | **Open** (code comments) |
 | D-32 | Self-corrections of spec 0.1, all fixed in 0.2: `lock_timeout` 5 s (is 2 s); example wallet number `00000000001` (fails Luhn); paging message `page: must be at least 0` (is `page: invalid value`); the §4.6.8 risk example whose rules did not add up to its score; the error-code count "22 thrown, 20 never" (was 24/18; now 26/18 of 44); the §4.2 "Not present" list (modal, toasts, icons, skeleton, drawer and danger button all exist); Brand size, breakpoints, widths and Toast live region | spec 0.1 | the code | **Resolved (0.2)** |
@@ -246,7 +246,7 @@ These are open questions that the owner must decide. Rows marked **Answered** or
 | OQ-26 | Should OpenAPI descriptions name configuration keys instead of literal values? | D-27 |
 | OQ-27 | Does MVP-ADR-26 "every path" need to cover `/internal/**`, or should the wording exclude it? | D-26 |
 | OQ-28 | Should nginx also send `X-Correlation-Id` on its own 413? | G-20 |
-| OQ-29 | Should the route titles be aligned with the page `h1`s and nav labels? | D-29 |
+| OQ-29 | Should the route titles be aligned with the page `h1`s and nav labels? **Answered** by UI-B3 to UI-B7 (D-29 closed) | D-29 |
 | OQ-30 | Should a customer who opens an unknown `/admin/...` path see "Not available" (current) or "Page not found"? | 06 §1.3 |
 | OQ-31 | Should customer confirm panels stay inline, or move to `ConfirmDialog` like the newer staff screens? (Replaces Q-UX5) **KYC submit moved to `ConfirmDialog` in UI-B4 (B4-Q3); the money confirm steps stay on the page (UI-B5, B5-Q1)**; the self-freeze and cancel panels remain inline | 06 §4.2; UI-B3…B10 roadmap |
 | OQ-32 | Should closing an investigation hand off to an ADMIN action (for example a freeze)? A compliance officer cannot open `/admin/customers`, and the detail shows no wallet number | 06 §6.11.6; `InvestigationDetailResponse.java:10-14` |

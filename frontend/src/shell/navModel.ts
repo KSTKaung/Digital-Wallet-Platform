@@ -8,7 +8,6 @@ import {
   ArrowDownIcon,
   ArrowUpIcon,
   HomeIcon,
-  ListIcon,
   ReceiptIcon,
   ShieldCheckIcon,
   ShieldIcon,
@@ -25,6 +24,8 @@ export interface NavItem {
   icon: ComponentType<IconProps>;
   /** Active only on exactly this path (not on its sub-paths). */
   end?: boolean;
+  /** Other paths (and their sub-paths) on which the item is also current. */
+  alsoCurrentOn?: readonly string[];
 }
 
 export interface NavSection {
@@ -46,9 +47,14 @@ export const CUSTOMER_SECTIONS: readonly NavSection[] = [
   {
     heading: 'Activity',
     items: [
-      { to: '/transactions', label: 'Transactions', icon: ReceiptIcon },
-      // Not `end`: it stays current on /transfers/:id.
-      { to: '/transfers', label: 'Transfers', icon: ListIcon },
+      // One section with Activity and Transfers tabs (documentations/08 B7-Q1); current on the
+      // transfer receipt too.
+      {
+        to: '/transactions',
+        label: 'Transactions',
+        icon: ReceiptIcon,
+        alsoCurrentOn: ['/transfers'],
+      },
     ],
   },
   {
