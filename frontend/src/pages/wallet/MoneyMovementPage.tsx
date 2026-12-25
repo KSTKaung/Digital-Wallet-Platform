@@ -32,6 +32,7 @@ import {
   SubmitButton,
 } from '../../components/SubmitButton';
 import { TextField } from '../../components/TextField';
+import { UnsavedChangesGuard } from '../../components/UnsavedChangesGuard';
 import { checkAmount, CURRENCY, formatMoney } from '../../format/money';
 import { serverFieldError } from '../auth/serverFieldError';
 import { moneySteps } from './moneySteps';
@@ -129,9 +130,13 @@ export function MoneyMovementPage({ kind }: { kind: MovementKind }) {
   const [noteInput, setNoteInput] = useState('');
   // Focus moves to a step's heading only after the customer moved between steps.
   const [moved, setMoved] = useState(false);
+  // The draft may have been sent (an unknown outcome): the page itself then points elsewhere, and
+  // leaving is never "unsent input" (UI-B11 review M2). Any step change starts afresh.
+  const [maybeSent, setMaybeSent] = useState(false);
 
   const goTo = (next: Step) => {
     setMoved(true);
+    setMaybeSent(false);
     setStep(next);
   };
 
@@ -139,9 +144,16 @@ export function MoneyMovementPage({ kind }: { kind: MovementKind }) {
   // follows) replaces the steps with the explanation and a way back.
   const walletStatus = load.kind === 'loaded' ? load.overview.wallet.status : undefined;
   const active = load.kind === 'loaded' && notActiveExplanation(walletStatus) === null;
+  // Unsent input (B11-Q4): an amount or note on the form, or a draft waiting for confirmation.
+  const dirty =
+    active &&
+    step.kind !== 'done' &&
+    !maybeSent &&
+    (amountInput.trim() !== '' || noteInput.trim() !== '');
 
   return (
     <section aria-labelledby={`${kind}-heading`} className="mx-auto max-w-4xl space-y-5">
+      <UnsavedChangesGuard dirty={dirty} />
       <h1 id={`${kind}-heading`} className="text-xl font-semibold text-slate-900">
         {text.title}
       </h1>
@@ -215,6 +227,7 @@ export function MoneyMovementPage({ kind }: { kind: MovementKind }) {
                   reload();
                 }}
                 onWalletChanged={reload}
+                onMaybeSent={() => setMaybeSent(true)}
               />
             )}
             {step.kind === 'done' && (
@@ -353,6 +366,7 @@ function ConfirmStep({
   onFieldError,
   onDone,
   onWalletChanged,
+  onMaybeSent,
 }: {
   kind: MovementKind;
   draft: Draft;
@@ -362,6 +376,7 @@ function ConfirmStep({
   onFieldError: (error: FieldError) => void;
   onDone: (result: MoneyMovement) => void;
   onWalletChanged: () => void;
+  onMaybeSent: () => void;
 }) {
   const text = TEXT[kind];
   const { busy, run } = useSubmitGuard();
@@ -419,6 +434,9 @@ function ConfirmStep({
           code: caught instanceof ApiError ? caught.errorCode : undefined,
           unknownOutcome: isUnknownOutcome(caught),
         });
+        if (isUnknownOutcome(caught)) {
+          onMaybeSent();
+        }
       }
     });
 

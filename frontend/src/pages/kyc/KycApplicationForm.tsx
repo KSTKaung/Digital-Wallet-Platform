@@ -13,6 +13,7 @@ import { RequiredLegend } from '../../components/RequiredLegend';
 import { SelectField } from '../../components/SelectField';
 import { SubmitButton } from '../../components/SubmitButton';
 import { TextField } from '../../components/TextField';
+import { UnsavedChangesGuard } from '../../components/UnsavedChangesGuard';
 import { FORM_CLASSES } from '../auth/AuthPage';
 import { collectErrors } from '../auth/validation';
 import { DOCUMENT_OPTIONS, LEVEL_HINT, LEVEL_OPTIONS } from './kycText';
@@ -76,12 +77,14 @@ export function KycApplicationForm({
   const legendId = useId();
   const focusFirstInvalid = useFocusFirstInvalid(formRef);
   const { busy, run } = useSubmitGuard();
-  const [verificationLevel, setVerificationLevel] = useState<VerificationLevel>(
-    isLevel(initial.verificationLevel) ? initial.verificationLevel : 'BASIC',
-  );
-  const [documentType, setDocumentType] = useState<DocumentType>(
-    isDocumentType(initial.documentType) ? initial.documentType : 'ID_CARD',
-  );
+  const startLevel: VerificationLevel = isLevel(initial.verificationLevel)
+    ? initial.verificationLevel
+    : 'BASIC';
+  const startDocumentType: DocumentType = isDocumentType(initial.documentType)
+    ? initial.documentType
+    : 'ID_CARD';
+  const [verificationLevel, setVerificationLevel] = useState<VerificationLevel>(startLevel);
+  const [documentType, setDocumentType] = useState<DocumentType>(startDocumentType);
   const [documentReference, setDocumentReference] = useState('');
   const [firstName, setFirstName] = useState(initial.firstName ?? '');
   const [lastName, setLastName] = useState(initial.lastName ?? '');
@@ -127,82 +130,93 @@ export function KycApplicationForm({
     });
   };
 
+  // Unsent input (B11-Q4): any field that differs from what the form started with.
+  const dirty =
+    verificationLevel !== startLevel ||
+    documentType !== startDocumentType ||
+    documentReference !== '' ||
+    firstName !== (initial.firstName ?? '') ||
+    lastName !== (initial.lastName ?? '');
+
   return (
-    <form
-      ref={formRef}
-      noValidate
-      onSubmit={onSubmit}
-      aria-labelledby={headingId}
-      aria-describedby={legendId}
-      className={FORM_CLASSES}
-    >
-      <RequiredLegend id={legendId} />
-      {error && <ErrorNotice error={error} />}
-      <SelectField
-        label="Verification level"
-        name="verificationLevel"
-        value={verificationLevel}
-        onChange={setVerificationLevel}
-        options={LEVEL_OPTIONS}
-        hint={LEVEL_HINT}
-        error={fieldErrors.verificationLevel}
-        required
-      />
-      <SelectField
-        label="Document type"
-        name="documentType"
-        value={documentType}
-        onChange={setDocumentType}
-        options={DOCUMENT_OPTIONS}
-        error={fieldErrors.documentType}
-        required
-      />
-      <TextField
-        label="Document reference"
-        name="documentReference"
-        autoComplete="off"
-        value={documentReference}
-        onChange={setDocumentReference}
-        maxLength={DOCUMENT_REFERENCE_MAX_LENGTH}
-        hint={
-          editing
-            ? `Enter the reference again: it is only shown masked after saving. Up to ${DOCUMENT_REFERENCE_MAX_LENGTH} characters.`
-            : `The number on your document, up to ${DOCUMENT_REFERENCE_MAX_LENGTH} characters. It is only shown masked after saving.`
-        }
-        error={fieldErrors.documentReference}
-        required
-      />
-      <TextField
-        label="First name"
-        name="firstName"
-        autoComplete="given-name"
-        value={firstName}
-        onChange={setFirstName}
-        maxLength={NAME_MAX_LENGTH}
-        hint="As on your document."
-        error={fieldErrors.firstName}
-        required
-      />
-      <TextField
-        label="Last name"
-        name="lastName"
-        autoComplete="family-name"
-        value={lastName}
-        onChange={setLastName}
-        maxLength={NAME_MAX_LENGTH}
-        error={fieldErrors.lastName}
-        required
-      />
-      <div className="flex flex-wrap gap-2">
-        <SubmitButton busy={busy} busyText={busyText}>
-          {submitLabel}
-        </SubmitButton>
-        {onCancel && (
-          <Button variant="secondary" onClick={onCancel} disabled={busy}>
-            Cancel
-          </Button>
-        )}
-      </div>
-    </form>
+    <>
+      <UnsavedChangesGuard dirty={dirty} />
+      <form
+        ref={formRef}
+        noValidate
+        onSubmit={onSubmit}
+        aria-labelledby={headingId}
+        aria-describedby={legendId}
+        className={FORM_CLASSES}
+      >
+        <RequiredLegend id={legendId} />
+        {error && <ErrorNotice error={error} />}
+        <SelectField
+          label="Verification level"
+          name="verificationLevel"
+          value={verificationLevel}
+          onChange={setVerificationLevel}
+          options={LEVEL_OPTIONS}
+          hint={LEVEL_HINT}
+          error={fieldErrors.verificationLevel}
+          required
+        />
+        <SelectField
+          label="Document type"
+          name="documentType"
+          value={documentType}
+          onChange={setDocumentType}
+          options={DOCUMENT_OPTIONS}
+          error={fieldErrors.documentType}
+          required
+        />
+        <TextField
+          label="Document reference"
+          name="documentReference"
+          autoComplete="off"
+          value={documentReference}
+          onChange={setDocumentReference}
+          maxLength={DOCUMENT_REFERENCE_MAX_LENGTH}
+          hint={
+            editing
+              ? `Enter the reference again: it is only shown masked after saving. Up to ${DOCUMENT_REFERENCE_MAX_LENGTH} characters.`
+              : `The number on your document, up to ${DOCUMENT_REFERENCE_MAX_LENGTH} characters. It is only shown masked after saving.`
+          }
+          error={fieldErrors.documentReference}
+          required
+        />
+        <TextField
+          label="First name"
+          name="firstName"
+          autoComplete="given-name"
+          value={firstName}
+          onChange={setFirstName}
+          maxLength={NAME_MAX_LENGTH}
+          hint="As on your document."
+          error={fieldErrors.firstName}
+          required
+        />
+        <TextField
+          label="Last name"
+          name="lastName"
+          autoComplete="family-name"
+          value={lastName}
+          onChange={setLastName}
+          maxLength={NAME_MAX_LENGTH}
+          error={fieldErrors.lastName}
+          required
+        />
+        <div className="flex flex-wrap gap-2">
+          <SubmitButton busy={busy} busyText={busyText}>
+            {submitLabel}
+          </SubmitButton>
+          {onCancel && (
+            <Button variant="secondary" onClick={onCancel} disabled={busy}>
+              Cancel
+            </Button>
+          )}
+        </div>
+      </form>
+    </>
   );
 }

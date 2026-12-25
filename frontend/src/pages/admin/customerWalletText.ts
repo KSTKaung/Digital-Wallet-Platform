@@ -6,7 +6,8 @@
 import { WALLET_STATUS_REASON_MAX_LENGTH } from '../../api/admin';
 import { waitSeconds } from '../../api/errorMessages';
 import type { ChipTone } from '../../components/StatusChip';
-import { emailError, EMAIL_MAX_LENGTH } from '../auth/validation';
+import { EMAIL_MAX_LENGTH } from '../auth/validation';
+import { emailCertainlyInvalid } from './searchEmail';
 import { staffReasonError } from './staffReason';
 
 export type WalletStatusAction = 'freeze' | 'unfreeze';
@@ -46,10 +47,10 @@ export function searchTermError(mode: SearchMode, value: string): string | undef
     if (email.length > SEARCH_EMAIL_MAX_LENGTH) {
       return `Email must have at most ${SEARCH_EMAIL_MAX_LENGTH} characters.`;
     }
-    // The same check as registration: whatever the server could have registered is accepted.
-    return emailError(email) === undefined
-      ? undefined
-      : 'Enter a valid email, such as name@example.com.';
+    // Only what the server's @Email certainly refuses (B11-Q6): each refused search is counted.
+    return emailCertainlyInvalid(email)
+      ? 'Enter a valid email, such as name@example.com.'
+      : undefined;
   }
   if (value === '') {
     return 'Enter the wallet number.';

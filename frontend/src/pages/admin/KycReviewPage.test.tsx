@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { setSession } from '../../auth/tokenStore';
+import { endSession, setSession } from '../../auth/tokenStore';
 import { deferred, errorResponse, jsonResponse, stubFetch } from '../../test/http';
 import {
   APPLICATION_ID,
@@ -258,7 +258,9 @@ describe('Reject', () => {
     const field = await openReject(user);
     expect(field).toHaveFocus();
     expect(field).toBeRequired();
-    expect(field).toHaveAccessibleDescription(`${REJECT_REASON_HINT} ${REJECT_REASON_FORMAT_HINT}`);
+    expect(field).toHaveAccessibleDescription(
+      `${REJECT_REASON_HINT} ${REJECT_REASON_FORMAT_HINT} 0 of 500 characters`,
+    );
 
     await user.click(screen.getByRole('button', { name: 'Continue' }));
     expect(field).toHaveAttribute('aria-invalid', 'true');
@@ -270,22 +272,22 @@ describe('Reject', () => {
     expect(http.callsTo('POST', REJECT)).toHaveLength(0);
   });
 
-  it.each([
-    ['a line break', 'Photo{Enter}unreadable', 'Reason must be on one line, without line breaks.'],
-    ['punctuation only', '?!.', 'Reason must contain a letter or a digit.'],
-  ])('refuses %s in the browser without a request', async (_name, typed, message) => {
-    const user = userEvent.setup({ delay: null });
-    const http = setup({ [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_DETAIL) });
-    renderRoute(PAGE);
+  it.each([['punctuation only', '?!.', 'Reason must contain a letter or a digit.']])(
+    'refuses %s in the browser without a request',
+    async (_name, typed, message) => {
+      const user = userEvent.setup({ delay: null });
+      const http = setup({ [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_DETAIL) });
+      renderRoute(PAGE);
 
-    const field = await openReject(user);
-    await user.type(field, typed);
-    await user.click(screen.getByRole('button', { name: 'Continue' }));
+      const field = await openReject(user);
+      await user.type(field, typed);
+      await user.click(screen.getByRole('button', { name: 'Continue' }));
 
-    expect(screen.getByText(message)).toBeInTheDocument();
-    expect(field).toHaveFocus();
-    expect(http.callsTo('POST', REJECT)).toHaveLength(0);
-  });
+      expect(screen.getByText(message)).toBeInTheDocument();
+      expect(field).toHaveFocus();
+      expect(http.callsTo('POST', REJECT)).toHaveLength(0);
+    },
+  );
 
   it('refuses a reason over 500 characters', async () => {
     const user = userEvent.setup({ delay: null });
@@ -298,6 +300,57 @@ describe('Reject', () => {
     await user.click(screen.getByRole('button', { name: 'Continue' }));
 
     expect(screen.getByText('Reason must have at most 500 characters.')).toBeInTheDocument();
+  });
+
+  it('takes the reason on one line: a pasted line break is a space, Enter continues (B11-Q2)', async () => {
+    const user = userEvent.setup({ delay: null });
+    setup({ [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_DETAIL) });
+    renderRoute(PAGE);
+
+    const field = await openReject(user);
+    await user.click(field);
+    await user.paste('Photo\nunreadable');
+    expect(field).toHaveValue('Photo unreadable');
+    expect(field).toHaveAccessibleDescription(/ 16 of 500 characters$/);
+
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('heading', { name: 'Reject this application?' })).toHaveFocus();
+    expect(screen.getByText('Reason the customer will see').closest('figure')).toHaveTextContent(
+      'Photo unreadable',
+    );
+  });
+
+  it('asks before leaving with a typed reason, and never holds back a session end (B11-Q4, Q5)', async () => {
+    const user = userEvent.setup({ delay: null });
+    setup({ [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_DETAIL) });
+    const router = renderRoute(PAGE);
+
+    const field = await openReject(user);
+    await user.type(field, 'Photo unreadable');
+    await user.click(screen.getAllByRole('link', { name: 'KYC reviews' })[0]!);
+    const leave = within(screen.getByRole('dialog', { name: 'Leave this page?' }));
+    await user.click(leave.getByRole('button', { name: 'Stay on this page' }));
+    expect(router.state.location.pathname).toBe(PAGE);
+    expect(field).toHaveValue('Photo unreadable');
+
+    // End to end: RequireAuth drops the page (and its guard) and the redirect goes through; the
+    // guard's own /login exemption is tested in UnsavedChangesGuard.test.tsx.
+    await act(async () => {
+      endSession();
+    });
+    expect(router.state.location.pathname).toBe('/login');
+    expect(screen.queryByRole('dialog', { name: 'Leave this page?' })).not.toBeInTheDocument();
+  });
+
+  it('counts the reason as @Size does, in UTF-16 units (B11-Q3)', async () => {
+    const user = userEvent.setup({ delay: null });
+    setup({ [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_DETAIL) });
+    renderRoute(PAGE);
+
+    const field = await openReject(user);
+    await user.click(field);
+    await user.paste(' 😀 ');
+    expect(field).toHaveAccessibleDescription(/ 4 of 500 characters$/);
   });
 
   it('confirms the reason, rejects once on a double click and shows the updated detail', async () => {

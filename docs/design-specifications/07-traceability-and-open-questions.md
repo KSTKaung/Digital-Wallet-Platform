@@ -94,7 +94,7 @@ These are GAPs: functionality that a document or an ADR requires or targets, but
 | U2 | No focus move or announcement on route change | accessibility | **Closed** 2026-12-14 by UI-B2 | No |
 | U3 | Anonymous Home has no welcome text or call to action | UX | `HomePage.tsx:13-20` | No |
 | U5 | No mobile navigation pattern | UX | **Closed** 2026-12-14 by UI-B2: navigation drawer below `lg` | No |
-| U6 | No unsaved-changes guard on any form, staff reason and outcome fields included | UX | none (06 R20) | No |
+| U6 | **Closed in UI-B11:** `UnsavedChangesGuard` on every form with unsent input (06 R20) | UX | none (06 R20) | No |
 | U7 | Signed-in users are not redirected away from `/register`, `/verify` and the reset pages | UX | **Closed** 2026-12-22 by UI-B3: `auth/RedirectSignedIn.tsx` (B3-Q4) | No |
 | U8 | Profile has no Refresh button or focus refetch, unlike the other data screens (D7) | doc 08 §4D D7 | **Closed** 2026-12-22 by UI-B4 (B4-Q4) | No |
 | U9 | Not explained in the UI: KYC level "Full" gives tier "Verified" | MVP-ADR-18 | **Closed** 2026-12-22 by UI-B4: level hint (`kycText.ts` `LEVEL_HINT`, B4-Q6) | No |
@@ -174,7 +174,7 @@ These are places where a document disagrees with the code, or with another docum
 | X17 | Late transfer reject | Client requires a valid reason | After the deadline the server expires the transfer whatever the body | The officer types a reason just to trigger the expiry |
 | X18 | Approve 409 on KYC when a legal name is already set | "another officer has already decided" and reload | The application can still be `PENDING_REVIEW` (`KycReviewService.java:130-138`) | Approve may reappear (INFERRED rare) |
 | X19 | Unused endpoints | Never calls #18, #19, #28 | Implemented | Informational; the UI calls 43 of 46 operations |
-| X20 | Customer-search email | Trimmed, ≤ 254, contains `@` (`customerWalletText.ts:40-53`) | `@Email @Size(254)`, no Cc/Cs, checked after the attempt is counted (`CustomerSearchService.java:303-308`) | A client-passing, server-invalid email costs one of the 10 searches a minute (06 R28) |
+| X20 | Customer-search email | Trimmed, ≤ 254, refused only where `@Email` certainly refuses (`searchEmail.ts`, UI-B11) | `@Email @Size(254)`, no Cc/Cs, checked after the attempt is counted (`CustomerSearchService.java:303-308`) | Resolved in UI-B11 (06 R28): the browser still lets through, and the server may refuse, only what it leaves to the server: a quoted local part, an IP literal, a non-ASCII domain, a character outside the BMP in the local part |
 | X21 | Customer-search wallet number | 11 digits only | Also the check digit, answered with the identical `404` without a wallet query | By design (MVP-ADR-29; INFERRED) |
 | X22 | Audit-log Apply and Refresh | One read at a time: Apply, Refresh, Try again and the pager wait for the read in flight; a failed Refresh keeps the rows | Each successful read writes an `AUDIT_LOG_READ` row | **Closed** 2026-12-24 by UI-B10 (06 R26, R27): a double click sends one read |
 | X23 | Dual staff roles | `AuditLogPage.tsx:94` prefers the ADMIN action list | The controller refuses a token with both roles (`403`) | **Unreachable:** `auth.users.role` holds one role (`ck_users_role`, `V7`) and the token carries `List.of(role)` (`AccessTokenIssuer.java:36`) |
@@ -200,9 +200,9 @@ All items are PROPOSED and ranked roughly by value against effort. Each one need
 
 | # | Improvement | Area | Detail |
 | --- | --- | --- | --- |
-| 1 | Align the client format checks with the server: E.164 phone, ISO country select, letter rule on names, a stricter customer-search email check | UI | [06 R1–R2, R28](06-ui-ux-and-form-design-specification.md#recommendations); X2, X3, X6, X20 |
-| 2 | Put server field errors on the field in every form (auth forms done in UI-B3) | UI | 06 R4 |
-| 3 | Staff UX: one-line reason with counter, 429 countdown everywhere, 403 handling, queue counts, decisions on `ConfirmDialog` | UI | 06 R6–R10, R24 (R11, R26, R27 done or decided in UI-B8 and UI-B10) |
+| 1 | Align the client format checks with the server: E.164 phone, ISO country select, letter rule on names (the customer-search email check done in UI-B11) | UI | [06 R1–R2, R28](06-ui-ux-and-form-design-specification.md#recommendations); X2, X3, X6, X20 |
+| 2 | **Done:** server field errors on the field in every form (auth forms in UI-B3, money forms in UI-B5) | UI | 06 R4 |
+| 3 | Staff UX: 429 countdown everywhere, 403 handling, queue counts, decisions on `ConfirmDialog` | UI | 06 R6–R10, R24 (R6 done in UI-B11; R11, R26, R27 done or decided in UI-B8 and UI-B10) |
 | 4 | Move the customer confirm panels to `ConfirmDialog` if the owner wants one pattern (the PR 10 pages moved onto the B1 tokens in UI-B10) | UI | OQ-31 |
 | 5 | Make OpenAPI complete: patterns, enums, `minLength`, `format: email`, headers, `servers`, the tag description, configuration keys instead of literals | API | D-19, D-22, D-27, D-28; [03 Recommendations](03-api-interface-specification.md#recommendations) |
 | 6 | Correct the remaining stale comments and doc wording | Docs / code comments | D-03, D-15, D-21, D-23–D-25, D-30, D-31 |

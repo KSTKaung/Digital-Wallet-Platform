@@ -6,14 +6,20 @@ import {
   validationErrorField,
   type DescribedError,
 } from '../../api/errorMessages';
-import { closeInvestigation, type InvestigationDetail } from '../../api/investigations';
+import {
+  closeInvestigation,
+  INVESTIGATION_OUTCOME_MAX_LENGTH,
+  type InvestigationDetail,
+} from '../../api/investigations';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { useFocusFirstInvalid, useSubmitGuard } from '../../components/formHooks';
 import { RequiredLegend } from '../../components/RequiredLegend';
 import { TextAreaField } from '../../components/TextAreaField';
+import { UnsavedChangesGuard } from '../../components/UnsavedChangesGuard';
 import { CLOSE_INVESTIGATION_WARNING, OUTCOME_HINT, outcomeError } from './investigationText';
+import { reasonTextLength } from './transferReviewText';
 
 /**
  * Closes an `OPEN` investigation with the officer's staff-only outcome (doc 02 §2.7). The browser
@@ -132,11 +138,14 @@ export function InvestigationClose({
           hint={OUTCOME_HINT}
           error={fieldError}
           required
+          singleLine
+          counter={{ max: INVESTIGATION_OUTCOME_MAX_LENGTH, count: reasonTextLength }}
         />
         <Button type="submit" disabled={confirming}>
           Close investigation
         </Button>
       </form>
+      <UnsavedChangesGuard dirty={outcome.trim() !== ''} />
       <ConfirmDialog
         open={confirming}
         title="Close this investigation?"

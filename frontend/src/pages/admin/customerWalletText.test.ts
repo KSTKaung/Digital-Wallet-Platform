@@ -18,7 +18,8 @@ describe('searchTermError and searchTermToSend (email)', () => {
     ['a@b.co'],
     ['user@localhost'],
     ['  somchai@example.com  '],
-    [`${'a'.repeat(64)}@${'b'.repeat(180)}.com`],
+    // 254 characters, labels within 63 (a 180-character label is refused by @Email, UI-B11).
+    [`${'a'.repeat(64)}@${'b'.repeat(63)}.${'b'.repeat(63)}.${'c'.repeat(61)}`],
   ])('accepts %j', (value) => {
     expect(searchTermError('email', value)).toBeUndefined();
   });
@@ -34,7 +35,11 @@ describe('searchTermError and searchTermToSend (email)', () => {
     expect(searchTermError('email', value)).toBe('Enter the customer email.');
   });
 
-  it.each([['no at sign', 'somchai.example.com']])('refuses an email with %s', (_n, value) => {
+  it.each([
+    ['no at sign', 'somchai.example.com'],
+    ['a double dot', 'somchai..p@example.com'],
+    ['a domain label over 63 characters', `a@${'b'.repeat(64)}.com`],
+  ])('refuses an email with %s', (_n, value) => {
     expect(searchTermError('email', value)).toBe('Enter a valid email, such as name@example.com.');
   });
 
