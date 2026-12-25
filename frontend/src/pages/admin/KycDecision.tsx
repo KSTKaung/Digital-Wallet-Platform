@@ -1,5 +1,10 @@
 import { useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { approveKycApplication, rejectKycApplication, type KycReviewDetail } from '../../api/admin';
+import {
+  approveKycApplication,
+  KYC_REJECTION_REASON_MAX_LENGTH,
+  rejectKycApplication,
+  type KycReviewDetail,
+} from '../../api/admin';
 import { ApiError } from '../../api/client';
 import {
   describeError,
@@ -15,6 +20,7 @@ import { useFocusFirstInvalid, useFocusOn, useSubmitGuard } from '../../componen
 import { RequiredLegend } from '../../components/RequiredLegend';
 import { PRIMARY_BUTTON_CLASSES, SECONDARY_BUTTON_CLASSES } from '../../components/SubmitButton';
 import { TextAreaField } from '../../components/TextAreaField';
+import { UnsavedChangesGuard } from '../../components/UnsavedChangesGuard';
 import {
   APPROVE_WARNING,
   KYC_APPLICATION_NOT_FOUND_MESSAGE,
@@ -23,6 +29,7 @@ import {
   REJECT_WARNING,
   rejectReasonError,
 } from './kycReviewText';
+import { staffReasonLength } from './staffReason';
 
 /** The last step of a rejection (spec 06 R11). */
 const DANGER_BUTTON_CLASSES = buttonClasses({ variant: 'danger' });
@@ -163,57 +170,182 @@ export function KycDecision({
     setStage('rejectConfirm');
   };
 
+  // Unsent input (B11-Q4): a reason typed while the reject form or its confirmation is open.
+  const dirty = (stage === 'rejectEdit' || stage === 'rejectConfirm') && reason.trim() !== '';
+  const guard = <UnsavedChangesGuard dirty={dirty} />;
+
   if (stage === 'idle') {
     return (
-      <div className="flex flex-wrap gap-2">
-        <button
-          ref={approveButtonRef}
-          type="button"
-          onClick={() => open('approve')}
-          className={PRIMARY_BUTTON_CLASSES}
-        >
-          Approve
-        </button>
-        <button
-          ref={rejectButtonRef}
-          type="button"
-          onClick={() => open('rejectEdit')}
-          className={SECONDARY_BUTTON_CLASSES}
-        >
-          Reject
-        </button>
-      </div>
+      <>
+        {guard}
+        <div className="flex flex-wrap gap-2">
+          <button
+            ref={approveButtonRef}
+            type="button"
+            onClick={() => open('approve')}
+            className={PRIMARY_BUTTON_CLASSES}
+          >
+            Approve
+          </button>
+          <button
+            ref={rejectButtonRef}
+            type="button"
+            onClick={() => open('rejectEdit')}
+            className={SECONDARY_BUTTON_CLASSES}
+          >
+            Reject
+          </button>
+        </div>
+      </>
     );
   }
 
   if (stage === 'approve') {
     return (
+      <>
+        {guard}
+        <Card
+          as="section"
+          tone="warning"
+          aria-labelledby="kyc-approve-heading"
+          onKeyDown={onKeyDown}
+          className="space-y-3"
+        >
+          <h2
+            id="kyc-approve-heading"
+            ref={approveHeadingRef}
+            tabIndex={-1}
+            className="text-lg font-semibold text-slate-900 focus:outline-none"
+          >
+            Approve this application?
+          </h2>
+          <p>{APPROVE_WARNING}</p>
+          {panelError && <ErrorNotice error={panelError} />}
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={approve}
+              disabled={busy}
+              aria-busy={busy}
+              className={PRIMARY_BUTTON_CLASSES}
+            >
+              {busy ? 'Approving…' : 'Yes, approve and create the wallet'}
+            </button>
+            <button
+              type="button"
+              onClick={close}
+              disabled={busy}
+              className={SECONDARY_BUTTON_CLASSES}
+            >
+              Cancel
+            </button>
+          </div>
+        </Card>
+      </>
+    );
+  }
+
+  if (stage === 'rejectEdit') {
+    return (
+      <>
+        {guard}
+        <Card
+          as="section"
+          tone="warning"
+          aria-labelledby="kyc-reject-heading"
+          onKeyDown={onKeyDown}
+          className="space-y-3"
+        >
+          <h2 id="kyc-reject-heading" className="text-lg font-semibold text-slate-900">
+            Reject this application
+          </h2>
+          <form
+            ref={formRef}
+            noValidate
+            onSubmit={onReview}
+            aria-labelledby="kyc-reject-heading"
+            aria-describedby={legendId}
+            className="space-y-3"
+          >
+            <RequiredLegend id={legendId} />
+            <TextAreaField
+              ref={reasonRef}
+              label="Reason"
+              name="reason"
+              value={reason}
+              onChange={setReason}
+              hint={
+                <>
+                  <p className="font-medium">{REJECT_REASON_HINT}</p>
+                  <p>{REJECT_REASON_FORMAT_HINT}</p>
+                </>
+              }
+              error={reasonError}
+              required
+              singleLine
+              counter={{ max: KYC_REJECTION_REASON_MAX_LENGTH, count: staffReasonLength }}
+            />
+            <div className="flex flex-wrap gap-2">
+              <button type="submit" className={PRIMARY_BUTTON_CLASSES}>
+                Continue
+              </button>
+              <button type="button" onClick={close} className={SECONDARY_BUTTON_CLASSES}>
+                Cancel
+              </button>
+            </div>
+          </form>
+        </Card>
+      </>
+    );
+  }
+
+  return (
+    <>
+      {guard}
       <Card
         as="section"
         tone="warning"
-        aria-labelledby="kyc-approve-heading"
+        aria-labelledby="kyc-reject-confirm-heading"
         onKeyDown={onKeyDown}
         className="space-y-3"
       >
         <h2
-          id="kyc-approve-heading"
-          ref={approveHeadingRef}
+          id="kyc-reject-confirm-heading"
+          ref={confirmHeadingRef}
           tabIndex={-1}
           className="text-lg font-semibold text-slate-900 focus:outline-none"
         >
-          Approve this application?
+          Reject this application?
         </h2>
-        <p>{APPROVE_WARNING}</p>
+        <p>{REJECT_WARNING}</p>
+        <figure className="space-y-1">
+          <figcaption className="text-sm font-medium">Reason the customer will see</figcaption>
+          <blockquote className="rounded-md border border-warning-500 bg-white p-3 break-words whitespace-pre-wrap text-slate-900">
+            {reason}
+          </blockquote>
+        </figure>
         {panelError && <ErrorNotice error={panelError} />}
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={approve}
+            onClick={reject}
             disabled={busy}
             aria-busy={busy}
-            className={PRIMARY_BUTTON_CLASSES}
+            className={DANGER_BUTTON_CLASSES}
           >
-            {busy ? 'Approving…' : 'Yes, approve and create the wallet'}
+            {busy ? 'Rejecting…' : 'Yes, reject the application'}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setPanelError(null);
+              setStage('rejectEdit');
+              setFocusReason((n) => n + 1);
+            }}
+            disabled={busy}
+            className={SECONDARY_BUTTON_CLASSES}
+          >
+            Change the reason
           </button>
           <button
             type="button"
@@ -225,108 +357,6 @@ export function KycDecision({
           </button>
         </div>
       </Card>
-    );
-  }
-
-  if (stage === 'rejectEdit') {
-    return (
-      <Card
-        as="section"
-        tone="warning"
-        aria-labelledby="kyc-reject-heading"
-        onKeyDown={onKeyDown}
-        className="space-y-3"
-      >
-        <h2 id="kyc-reject-heading" className="text-lg font-semibold text-slate-900">
-          Reject this application
-        </h2>
-        <form
-          ref={formRef}
-          noValidate
-          onSubmit={onReview}
-          aria-labelledby="kyc-reject-heading"
-          aria-describedby={legendId}
-          className="space-y-3"
-        >
-          <RequiredLegend id={legendId} />
-          <TextAreaField
-            ref={reasonRef}
-            label="Reason"
-            name="reason"
-            value={reason}
-            onChange={setReason}
-            hint={
-              <>
-                <p className="font-medium">{REJECT_REASON_HINT}</p>
-                <p>{REJECT_REASON_FORMAT_HINT}</p>
-              </>
-            }
-            error={reasonError}
-            required
-          />
-          <div className="flex flex-wrap gap-2">
-            <button type="submit" className={PRIMARY_BUTTON_CLASSES}>
-              Continue
-            </button>
-            <button type="button" onClick={close} className={SECONDARY_BUTTON_CLASSES}>
-              Cancel
-            </button>
-          </div>
-        </form>
-      </Card>
-    );
-  }
-
-  return (
-    <Card
-      as="section"
-      tone="warning"
-      aria-labelledby="kyc-reject-confirm-heading"
-      onKeyDown={onKeyDown}
-      className="space-y-3"
-    >
-      <h2
-        id="kyc-reject-confirm-heading"
-        ref={confirmHeadingRef}
-        tabIndex={-1}
-        className="text-lg font-semibold text-slate-900 focus:outline-none"
-      >
-        Reject this application?
-      </h2>
-      <p>{REJECT_WARNING}</p>
-      <figure className="space-y-1">
-        <figcaption className="text-sm font-medium">Reason the customer will see</figcaption>
-        <blockquote className="rounded-md border border-warning-500 bg-white p-3 break-words whitespace-pre-wrap text-slate-900">
-          {reason}
-        </blockquote>
-      </figure>
-      {panelError && <ErrorNotice error={panelError} />}
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={reject}
-          disabled={busy}
-          aria-busy={busy}
-          className={DANGER_BUTTON_CLASSES}
-        >
-          {busy ? 'Rejecting…' : 'Yes, reject the application'}
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setPanelError(null);
-            setStage('rejectEdit');
-            setFocusReason((n) => n + 1);
-          }}
-          disabled={busy}
-          className={SECONDARY_BUTTON_CLASSES}
-        >
-          Change the reason
-        </button>
-        <button type="button" onClick={close} disabled={busy} className={SECONDARY_BUTTON_CLASSES}>
-          Cancel
-        </button>
-      </div>
-    </Card>
+    </>
   );
 }

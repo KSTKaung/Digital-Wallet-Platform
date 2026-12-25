@@ -92,6 +92,27 @@ describe('ProfilePage', () => {
     expect(screen.getByText('Ada Lovelace')).toBeInTheDocument();
   });
 
+  it('asks before leaving an unsaved change, and not after saving (UI-B11 B11-Q4)', async () => {
+    setSession(CUSTOMER, 900);
+    const user = userEvent.setup({ delay: null });
+    stubs();
+    const router = renderRoute('/profile');
+
+    await user.type(await screen.findByLabelText('Country code'), 'th');
+    await act(() => router.navigate('/settings/password'));
+    const leave = within(screen.getByRole('dialog', { name: 'Leave this page?' }));
+    await user.click(leave.getByRole('button', { name: 'Stay on this page' }));
+    expect(router.state.location.pathname).toBe('/profile');
+    expect(screen.getByLabelText('Country code')).toHaveValue('th');
+
+    await user.type(screen.getByLabelText('Date of birth'), '1990-05-01');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('status')).toHaveTextContent(PROFILE_SAVED_MESSAGE);
+    await act(() => router.navigate('/settings/password'));
+    expect(router.state.location.pathname).toBe('/settings/password');
+    expect(screen.queryByRole('dialog', { name: 'Leave this page?' })).not.toBeInTheDocument();
+  });
+
   it('checks the fields before sending and focuses the first invalid one', async () => {
     setSession(CUSTOMER, 900);
     const user = userEvent.setup({ delay: null });

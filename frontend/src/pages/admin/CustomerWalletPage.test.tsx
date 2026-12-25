@@ -99,6 +99,12 @@ describe('/admin/customers', () => {
       'Enter a valid email, such as name@example.com.',
     ],
     [
+      'an email @Email refuses although it has an @ (B11-Q6)',
+      'email',
+      'somchai..p@example.com',
+      'Enter a valid email, such as name@example.com.',
+    ],
+    [
       'an email over 254',
       'email',
       `${'a'.repeat(250)}@b.co`,
@@ -394,12 +400,38 @@ describe('/admin/customers', () => {
     );
     expect(reason).toHaveFocus();
 
-    fireEvent.change(reason, { target: { value: 'one\ntwo' } });
+    fireEvent.change(reason, { target: { value: '?!.' } });
     await user.click(button);
-    expect(
-      screen.getByText('Reason must be on one line, without line breaks.'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Reason must contain a letter or a digit.')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(http.calls.filter((c) => c.path.endsWith('/freeze'))).toHaveLength(0);
+  });
+
+  it('asks before leaving a typed reason (UI-B11 B11-Q4)', async () => {
+    const { user, router } = setup({ [SEARCH]: () => jsonResponse(200, summary('ACTIVE')) });
+    await searchByEmail(user);
+    await user.type(await screen.findByLabelText('Reason'), 'Customer request');
+
+    await act(() => router.navigate('/admin'));
+    const leave = within(screen.getByRole('dialog', { name: 'Leave this page?' }));
+    await user.click(leave.getByRole('button', { name: 'Stay on this page' }));
+    expect(router.state.location.pathname).toBe(PAGE);
+    expect(screen.getByLabelText('Reason')).toHaveValue('Customer request');
+  });
+
+  it('takes the reason on one line with a counter; Enter opens the confirmation (B11-Q2, Q3)', async () => {
+    const { user, http } = setup({ [SEARCH]: () => jsonResponse(200, summary('ACTIVE')) });
+    await searchByEmail(user);
+    const reason = await screen.findByLabelText('Reason');
+    expect(reason).toHaveAccessibleDescription(/ 0 of 500 characters$/);
+
+    await user.click(reason);
+    await user.paste('Customer\nrequest');
+    expect(reason).toHaveValue('Customer request');
+    expect(reason).toHaveAccessibleDescription(/ 16 of 500 characters$/);
+
+    await user.keyboard('{Enter}');
+    expect(dialog('Freeze this wallet?').getByText('Customer request')).toBeInTheDocument();
     expect(http.calls.filter((c) => c.path.endsWith('/freeze'))).toHaveLength(0);
   });
 

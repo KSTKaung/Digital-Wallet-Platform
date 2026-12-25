@@ -137,6 +137,15 @@ const JAVA_WHITESPACE =
   '(?![\\u00A0\\u2007\\u202F])[\\t\\n\\u000B\\f\\r\\u001C-\\u001F\\p{Zs}\\u2028\\u2029]';
 const JAVA_STRIP = new RegExp(`^(?:${JAVA_WHITESPACE})+|(?:${JAVA_WHITESPACE})+$`, 'gu');
 
+function strippedText(text: string): string {
+  return text.normalize('NFC').replace(JAVA_STRIP, '');
+}
+
+/** The length TextRules.requireReason checks: code points after NFC and stripping the ends. */
+export function reasonTextLength(text: string): number {
+  return Array.from(strippedText(text)).length;
+}
+
 /**
  * The format checks of TextRules.requireReason, in its order: the text is NFC-normalised and
  * stripped, then it must not be blank, must not contain control, surrogate or format characters
@@ -159,7 +168,7 @@ export function reasonTextError(
   text: string,
   rule: { label: string; whenBlank: string; maxLength: number },
 ): string | undefined {
-  const checked = text.normalize('NFC').replace(JAVA_STRIP, '');
+  const checked = strippedText(text);
   if (checked === '') {
     return rule.whenBlank;
   }
@@ -169,7 +178,7 @@ export function reasonTextError(
   if (/[\p{Cc}\p{Cs}\p{Cf}]/u.test(checked)) {
     return `${rule.label} must not contain control characters or invisible formatting characters.`;
   }
-  if (Array.from(checked).length > rule.maxLength) {
+  if (reasonTextLength(text) > rule.maxLength) {
     return `${rule.label} must have at most ${rule.maxLength} characters.`;
   }
   if (!/[\p{L}\p{N}]/u.test(checked)) {

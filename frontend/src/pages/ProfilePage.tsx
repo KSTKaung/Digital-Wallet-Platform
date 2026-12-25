@@ -16,6 +16,7 @@ import { RequiredLegend } from '../components/RequiredLegend';
 import { LoadingSkeleton } from '../components/Skeleton';
 import { LINK_CLASSES, SubmitButton } from '../components/SubmitButton';
 import { TextField } from '../components/TextField';
+import { UnsavedChangesGuard } from '../components/UnsavedChangesGuard';
 import { countryName, typedCountryName } from '../format/country';
 import { bangkokToday, formatCalendarDate } from '../format/dateTime';
 import { FORM_CLASSES } from './auth/AuthPage';
@@ -316,8 +317,12 @@ function ProfileForm({
     });
   };
 
+  // Unsent input (B11-Q4): a field that differs from the values it was last initialised from.
+  const dirty = dateOfBirth !== baseline.dateOfBirth || countryCode !== baseline.countryCode;
+
   return (
     <Card aria-labelledby="profile-edit-heading">
+      <UnsavedChangesGuard dirty={dirty} />
       <CardHeader
         title="Date of birth and country"
         id="profile-edit-heading"

@@ -4,6 +4,7 @@ import {
   getCustomerWalletSummary,
   searchCustomer,
   unfreezeCustomerWallet,
+  WALLET_STATUS_REASON_MAX_LENGTH,
   type CustomerSummary,
 } from '../../api/admin';
 import { ApiError } from '../../api/client';
@@ -26,6 +27,7 @@ import { RequiredLegend } from '../../components/RequiredLegend';
 import { StatusChip } from '../../components/StatusChip';
 import { TextAreaField } from '../../components/TextAreaField';
 import { TextField } from '../../components/TextField';
+import { UnsavedChangesGuard } from '../../components/UnsavedChangesGuard';
 import {
   accountStatusLabel,
   accountStatusTone,
@@ -60,6 +62,7 @@ import {
   type SearchMode,
   type WalletStatusAction,
 } from './customerWalletText';
+import { staffReasonLength } from './staffReason';
 
 const OVERRIDES: ErrorOverrides = {
   ...STAFF_ERROR_OVERRIDES,
@@ -432,6 +435,10 @@ export function CustomerWalletPage() {
               noValidate
               onSubmit={(event) => {
                 event.preventDefault();
+                // Enter in the one-line reason (B11-Q2) acts as the action button.
+                if (!change.busy && confirming === null) {
+                  review(action);
+                }
               }}
               aria-label="Change wallet status"
               aria-describedby={reasonLegendId}
@@ -452,6 +459,8 @@ export function CustomerWalletPage() {
                 }
                 error={reasonError}
                 required
+                singleLine
+                counter={{ max: WALLET_STATUS_REASON_MAX_LENGTH, count: staffReasonLength }}
               />
               <Button
                 variant={action === 'freeze' ? 'danger' : 'primary'}
@@ -465,6 +474,9 @@ export function CustomerWalletPage() {
         </Card>
       )}
 
+      <UnsavedChangesGuard
+        dirty={summary !== null && action !== undefined && reason.trim() !== ''}
+      />
       <ConfirmDialog
         open={confirming !== null}
         title={confirming ? CONFIRM_HEADINGS[confirming] : ''}

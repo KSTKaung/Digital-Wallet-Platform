@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { setSession } from '../../auth/tokenStore';
@@ -174,6 +174,27 @@ describe('Closing an investigation', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('asks before leaving a typed outcome, and not after the close (UI-B11 B11-Q4)', async () => {
+    const user = userEvent.setup({ delay: null });
+    setup({
+      [`GET ${DETAIL}`]: () => jsonResponse(200, OPEN_DETAIL),
+      [`POST ${CLOSE}`]: () => jsonResponse(200, CLOSED_DETAIL),
+    });
+    const router = renderRoute(PAGE);
+
+    await typeOutcome(user);
+    await act(() => router.navigate('/admin'));
+    const leave = within(screen.getByRole('dialog', { name: 'Leave this page?' }));
+    await user.click(leave.getByRole('button', { name: 'Stay on this page' }));
+    expect(router.state.location.pathname).toBe(PAGE);
+
+    await user.click(screen.getByRole('button', { name: 'Close investigation' }));
+    await user.click(dialog().getByRole('button', { name: 'Yes, close it' }));
+    await screen.findByText(CLOSED_INVESTIGATION_MESSAGE);
+    await act(() => router.navigate('/admin'));
+    expect(router.state.location.pathname).toBe('/admin');
+  });
+
   it('sends nothing when the confirmation is cancelled', async () => {
     const user = userEvent.setup({ delay: null });
     const http = setup({ [`GET ${DETAIL}`]: () => jsonResponse(200, OPEN_DETAIL) });
@@ -201,6 +222,23 @@ describe('Closing an investigation', () => {
     expect(field).toHaveFocus();
     expect(field).toHaveAccessibleDescription(/Enter an outcome\./);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(http.callsTo('POST', CLOSE)).toHaveLength(0);
+  });
+
+  it('takes the outcome on one line with a counter; Enter opens the confirmation (B11-Q2, Q3)', async () => {
+    const user = userEvent.setup({ delay: null });
+    const http = setup({ [`GET ${DETAIL}`]: () => jsonResponse(200, OPEN_DETAIL) });
+    renderRoute(PAGE);
+
+    const field = await screen.findByRole('textbox', { name: /Outcome/ });
+    expect(field).toHaveAccessibleDescription(/ 0 of 500 characters$/);
+    await user.click(field);
+    await user.paste('No fraud\nfound');
+    expect(field).toHaveValue('No fraud found');
+    expect(field).toHaveAccessibleDescription(/ 14 of 500 characters$/);
+
+    await user.keyboard('{Enter}');
+    expect(dialog().getByText('No fraud found')).toBeInTheDocument();
     expect(http.callsTo('POST', CLOSE)).toHaveLength(0);
   });
 

@@ -403,6 +403,29 @@ describe('KycPage create, edit and submit', () => {
     expect(router.state.location.state).toBeNull();
   });
 
+  it('asks before leaving a filled form, and not once the draft is saved (UI-B11 B11-Q4)', async () => {
+    setSession(CUSTOMER, 900);
+    const user = userEvent.setup({ delay: null });
+    stubKyc(status('NONE'), {
+      'POST /api/v1/kyc/applications': () => jsonResponse(201, DRAFT),
+    });
+    const router = renderRoute('/kyc');
+
+    await screen.findByRole('heading', { name: 'Apply' });
+    await fillForm(user);
+    await act(() => router.navigate('/settings/password'));
+    const leave = within(screen.getByRole('dialog', { name: 'Leave this page?' }));
+    await user.click(leave.getByRole('button', { name: 'Stay on this page' }));
+    expect(router.state.location.pathname).toBe('/kyc');
+    expect(screen.getByLabelText('First name')).toHaveValue('Ada');
+
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+    expect(await screen.findByText(DRAFT_SAVED_MESSAGE)).toBeInTheDocument();
+    await act(() => router.navigate('/settings/password'));
+    expect(router.state.location.pathname).toBe('/settings/password');
+    expect(screen.queryByRole('dialog', { name: 'Leave this page?' })).not.toBeInTheDocument();
+  });
+
   it('checks the form before sending', async () => {
     setSession(CUSTOMER, 900);
     const user = userEvent.setup({ delay: null });

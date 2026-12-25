@@ -34,6 +34,7 @@ import {
   SubmitButton,
 } from '../../components/SubmitButton';
 import { TextField } from '../../components/TextField';
+import { UnsavedChangesGuard } from '../../components/UnsavedChangesGuard';
 import { checkAmount, CURRENCY, formatMoney } from '../../format/money';
 import { serverFieldError } from '../auth/serverFieldError';
 import { FROZEN_HINT } from '../wallet/MoneyMovementPage';
@@ -108,9 +109,13 @@ export function TransferPage() {
   const [descriptionInput, setDescriptionInput] = useState('');
   // Focus moves to a step's heading only after the customer moved between steps.
   const [moved, setMoved] = useState(false);
+  // The draft may have been sent (an unknown outcome or a risk refusal): the page itself then points elsewhere, and
+  // leaving is never "unsent input" (UI-B11 review M2). Any step change starts afresh.
+  const [maybeSent, setMaybeSent] = useState(false);
 
   const goTo = (next: Step) => {
     setMoved(true);
+    setMaybeSent(false);
     setStep(next);
   };
 
@@ -123,9 +128,16 @@ export function TransferPage() {
 
   const walletStatus = load.kind === 'loaded' ? load.overview.wallet.status : undefined;
   const active = load.kind === 'loaded' && notActiveExplanation(walletStatus) === null;
+  // Unsent input (B11-Q4): an amount or description entered, before the transfer is sent.
+  const dirty =
+    active &&
+    step.kind !== 'done' &&
+    !maybeSent &&
+    (amountInput.trim() !== '' || descriptionInput.trim() !== '');
 
   return (
     <section aria-labelledby="transfer-heading" className="mx-auto max-w-4xl space-y-5">
+      <UnsavedChangesGuard dirty={dirty} />
       <h1 id="transfer-heading" className="text-xl font-semibold text-slate-900">
         Transfer
       </h1>
@@ -213,6 +225,7 @@ export function TransferPage() {
                   reload();
                 }}
                 onWalletChanged={reload}
+                onMaybeSent={() => setMaybeSent(true)}
               />
             )}
             {step.kind === 'done' && (
@@ -495,6 +508,7 @@ function ConfirmStep({
   onChangeRecipient,
   onDone,
   onWalletChanged,
+  onMaybeSent,
 }: {
   draft: Draft;
   idempotencyKey: string;
@@ -504,6 +518,7 @@ function ConfirmStep({
   onChangeRecipient: () => void;
   onDone: (transfer: Transfer) => void;
   onWalletChanged: () => void;
+  onMaybeSent: () => void;
 }) {
   const { busy, run } = useSubmitGuard();
   const { seconds: waitSeconds, start: startWait } = useCountdown(0);
@@ -562,6 +577,12 @@ function ConfirmStep({
           code: caught instanceof ApiError ? caught.errorCode : undefined,
           unknownOutcome: isUnknownOutcome(caught),
         });
+        if (
+          isUnknownOutcome(caught) ||
+          (caught instanceof ApiError && caught.errorCode === 'RISK_BLOCKED')
+        ) {
+          onMaybeSent();
+        }
       }
     });
 

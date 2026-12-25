@@ -4,6 +4,11 @@
 // transfer rejection reason has its own rules (TextRules.requireReason: NFC, stripped, code
 // points), so it keeps its own check in transferReviewText.ts. The server decides in every case.
 
+/** The length @Size(max = 500) checks: UTF-16 units of the text as sent, ends included. */
+export function staffReasonLength(reason: string): number {
+  return reason.length;
+}
+
 /**
  * Not blank, at most `maxLength` characters (UTF-16 units, as @Size counts), no control,
  * surrogate or format characters (a line break is a control character, so the reason is one line)
@@ -13,7 +18,7 @@ export function staffReasonError(reason: string, maxLength: number): string | un
   if (reason.trim() === '') {
     return 'Enter a reason.';
   }
-  if (reason.length > maxLength) {
+  if (staffReasonLength(reason) > maxLength) {
     return `Reason must have at most ${maxLength} characters.`;
   }
   if (/[\r\n]/.test(reason)) {

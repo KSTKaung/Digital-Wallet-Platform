@@ -494,7 +494,7 @@ describe('Reject', () => {
     expect(field).toHaveFocus();
     expect(field).toBeRequired();
     expect(field).toHaveAccessibleDescription(
-      `${REJECT_TRANSFER_REASON_HINT} ${REJECT_TRANSFER_REASON_FORMAT_HINT}`,
+      `${REJECT_TRANSFER_REASON_HINT} ${REJECT_TRANSFER_REASON_FORMAT_HINT} 0 of 500 characters`,
     );
 
     await user.click(screen.getByRole('button', { name: 'Continue' }));
@@ -509,7 +509,6 @@ describe('Reject', () => {
 
   it.each([
     ['blank text', '   ', 'Enter a reason.'],
-    ['a line break', 'Known{Enter}scam', 'Reason must be on one line, without line breaks.'],
     ['punctuation only', '?!.', 'Reason must contain a letter or a digit.'],
   ])('refuses %s in the browser without a request', async (_name, typed, message) => {
     const user = userEvent.setup({ delay: null });
@@ -536,6 +535,35 @@ describe('Reject', () => {
     await user.click(screen.getByRole('button', { name: 'Continue' }));
 
     expect(screen.getByText('Reason must have at most 500 characters.')).toBeInTheDocument();
+  });
+
+  it('takes the reason on one line: a pasted line break is a space, Enter continues (B11-Q2)', async () => {
+    const user = userEvent.setup({ delay: null });
+    setup({ [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_REVIEW_DETAIL) });
+    renderRoute(PAGE);
+
+    const field = await openReject(user);
+    await user.click(field);
+    await user.paste('Known\r\nscam');
+    expect(field).toHaveValue('Known scam');
+
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('heading', { name: 'Reject this transfer?' })).toHaveFocus();
+    expect(screen.getByText('Your reason (staff only)').closest('figure')).toHaveTextContent(
+      'Known scam',
+    );
+  });
+
+  it('counts the reason as the server does: code points after NFC, ends stripped (B11-Q3)', async () => {
+    const user = userEvent.setup({ delay: null });
+    setup({ [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_REVIEW_DETAIL) });
+    renderRoute(PAGE);
+
+    const field = await openReject(user);
+    await user.click(field);
+    // "e" + combining acute becomes one code point under NFC; the emoji is one code point.
+    await user.paste(' e\u0301😀 ');
+    expect(field).toHaveAccessibleDescription(/ 2 of 500 characters$/);
   });
 
   it('confirms the reason, rejects once on a double click and shows the committed detail', async () => {

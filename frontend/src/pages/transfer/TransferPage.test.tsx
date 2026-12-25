@@ -975,6 +975,25 @@ describe('Transfer page: UI-B5 RISK_BLOCKED link (B5-Q3) and frozen wallet (B5-Q
     expect(screen.queryByText(TRANSFER_UNKNOWN_OUTCOME_MESSAGE)).not.toBeInTheDocument();
   });
 
+  it('asks before leaving an unsent draft, but not on the link after RISK_BLOCKED (UI-B11, review M2)', async () => {
+    const user = userEvent.setup({ delay: null });
+    const { router } = await open({
+      [`POST ${TRANSFERS}`]: () => errorResponse(403, 'RISK_BLOCKED'),
+    });
+
+    const confirm = await toConfirm(user);
+    await user.click(screen.getAllByRole('link', { name: 'Overview' })[0]!);
+    const leave = within(screen.getByRole('dialog', { name: 'Leave this page?' }));
+    await user.click(leave.getByRole('button', { name: 'Stay on this page' }));
+    expect(router.state.location.pathname).toBe('/transfer');
+
+    await user.click(confirm.getByRole('button', { name: 'Confirm transfer' }));
+    const alert = await screen.findByRole('alert');
+    await user.click(within(alert).getByRole('link', { name: 'See your transfers' }));
+    expect(router.state.location.pathname).toBe('/transfers');
+    expect(screen.queryByRole('dialog', { name: 'Leave this page?' })).not.toBeInTheDocument();
+  });
+
   it('no other error shows the link', async () => {
     const user = userEvent.setup({ delay: null });
     await open({ [`POST ${TRANSFERS}`]: () => errorResponse(409, 'INSUFFICIENT_BALANCE') });

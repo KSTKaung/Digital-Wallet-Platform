@@ -270,6 +270,19 @@ describe('Deposit page', () => {
     expect(second).not.toBe(first);
   });
 
+  it('does not ask on the history link after an unknown outcome (UI-B11, review M2)', async () => {
+    const user = userEvent.setup({ delay: null });
+    const { router } = await open('/deposit', {
+      [`POST ${DEPOSITS}`]: () => Promise.reject(new TypeError('Failed to fetch')),
+    });
+
+    await review(user, '150.50');
+    await user.click(screen.getByRole('button', { name: 'Confirm deposit' }));
+    await user.click(await screen.findByRole('link', { name: 'Open your transaction history' }));
+    expect(router.state.location.pathname).toBe('/transactions');
+    expect(screen.queryByRole('dialog', { name: 'Leave this page?' })).not.toBeInTheDocument();
+  });
+
   it('a known refusal (400) shows no unknown-outcome note', async () => {
     const user = userEvent.setup({ delay: null });
     await open('/deposit', {
@@ -296,6 +309,34 @@ describe('Deposit page', () => {
     await screen.findByRole('region', { name: 'Deposit completed' });
     const [first, second] = keysOf(http, DEPOSITS);
     expect(second).not.toBe(first);
+  });
+
+  it('asks before leaving with an amount entered or a draft unconfirmed, not after the deposit (B11-Q4)', async () => {
+    const user = userEvent.setup({ delay: null });
+    const { router } = await open('/deposit');
+    const overview = () => screen.getAllByRole('link', { name: 'Overview' })[0]!;
+
+    await user.type(screen.getByLabelText('Amount (THB)'), '150.50');
+    await user.click(overview());
+    const leave = within(screen.getByRole('dialog', { name: 'Leave this page?' }));
+    await user.click(leave.getByRole('button', { name: 'Stay on this page' }));
+    expect(router.state.location.pathname).toBe('/deposit');
+    expect(screen.getByLabelText('Amount (THB)')).toHaveValue('150.50');
+
+    await user.click(screen.getByRole('button', { name: 'Review' }));
+    await user.click(overview());
+    expect(screen.getByRole('dialog', { name: 'Leave this page?' })).toBeInTheDocument();
+    await user.click(
+      within(screen.getByRole('dialog', { name: 'Leave this page?' })).getByRole('button', {
+        name: 'Stay on this page',
+      }),
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Confirm deposit' }));
+    await screen.findByRole('region', { name: 'Deposit completed' });
+    await user.click(overview());
+    expect(router.state.location.pathname).toBe('/');
+    expect(screen.queryByRole('dialog', { name: 'Leave this page?' })).not.toBeInTheDocument();
   });
 
   it('shows the KYC notice when the deposit answers 403 KYC_REQUIRED', async () => {
