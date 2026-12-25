@@ -1,7 +1,12 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ADMIN_AUDIT_ACTIONS, COMPLIANCE_AUDIT_ACTIONS } from '../../api/auditLogs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  ADMIN_AUDIT_ACTIONS,
+  AUDIT_ACTION_GROUPS,
+  auditActionOptionLabel,
+  COMPLIANCE_AUDIT_ACTIONS,
+} from '../../api/auditLogs';
 import { setSession } from '../../auth/tokenStore';
 import {
   AUDIT_ACTOR_ID,
@@ -109,8 +114,24 @@ describe('Audit log screen', () => {
     const options = within(screen.getByLabelText('Action'))
       .getAllByRole('option')
       .map((o) => o.textContent);
-    expect(options).toEqual(['All actions', ...ADMIN_AUDIT_ACTIONS]);
-    expect(options).not.toContain('TRANSFER');
+    expect(options).toEqual([
+      'All actions',
+      ...AUDIT_ACTION_GROUPS.ADMIN.flatMap((g) => g.actions.map(auditActionOptionLabel)),
+    ]);
+    expect(options).toHaveLength(ADMIN_AUDIT_ACTIONS.length + 1);
+    expect(options).toContain('Customer wallet viewed (CUSTOMER_WALLET_READ)');
+    expect(options.join()).not.toMatch(/\(TRANSFER\)/);
+    const groups = within(screen.getByLabelText('Action'))
+      .getAllByRole('group')
+      .map((g) => g.getAttribute('label'));
+    expect(groups).toEqual([
+      'Wallet',
+      'Sign-in and sessions',
+      'Security',
+      'Account',
+      'Customer search',
+      'Audit log',
+    ]);
   });
 
   it('offers the compliance list only to a compliance officer', async () => {
@@ -121,8 +142,14 @@ describe('Audit log screen', () => {
     const options = within(screen.getByLabelText('Action'))
       .getAllByRole('option')
       .map((o) => o.textContent);
-    expect(options).toEqual(['All actions', ...COMPLIANCE_AUDIT_ACTIONS]);
-    expect(options).not.toContain('LOGIN');
+    expect(options).toEqual([
+      'All actions',
+      ...AUDIT_ACTION_GROUPS.COMPLIANCE_OFFICER.flatMap((g) =>
+        g.actions.map(auditActionOptionLabel),
+      ),
+    ]);
+    expect(options).toHaveLength(COMPLIANCE_AUDIT_ACTIONS.length + 1);
+    expect(options.join()).not.toMatch(/\(LOGIN\)/);
   });
 
   it('applies filters to the request, with a past To day ending at 00:00 after it', async () => {
@@ -460,5 +487,159 @@ describe('Audit log screen', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: 'Not available' })).toBeInTheDocument();
     expect(http.callsTo('GET', LIST)).toHaveLength(0);
+  });
+});
+
+describe('Rate limit on the audit log (spec 06 R7)', () => {
+  const limited = (headers: Record<string, string>) => () =>
+    jsonResponse(
+      429,
+      { success: false, errorCode: 'RATE_LIMITED', message: 'x', correlationId: 'srv-1' },
+      headers,
+    );
+  const tick = (ms: number) =>
+    act(async () => {
+      vi.advanceTimersByTime(ms);
+    });
+
+  beforeEach(() => {
+    // The file fakes only Date; the countdown needs setTimeout too.
+    vi.useRealTimers();
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(new Date(NOW));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('holds Apply and Refresh with "Wait N s" after a refused Refresh, then frees both', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const http = setup(ADMIN, {
+      [`GET ${LIST}`]: [
+        () => jsonResponse(200, page([WALLET_FREEZE_ENTRY])),
+        limited({ 'Retry-After': '2' }),
+        () => jsonResponse(200, page([WALLET_FREEZE_ENTRY])),
+      ],
+    });
+    renderRoute(PATH);
+    await findTable();
+
+    await user.click(screen.getByRole('button', { name: 'Refresh' }));
+    await screen.findByText(/The audit entries could not be refreshed\./);
+    // Chromium drops the focus from the disabled button (see the Apply focus test above).
+    const stand = document.body.appendChild(document.createElement('button'));
+    stand.focus();
+    stand.remove();
+    const waiting = screen.getAllByRole('button', { name: 'Wait 2 s' });
+    expect(waiting).toHaveLength(2);
+    waiting.forEach((button) => expect(button).toBeDisabled());
+    await tick(1000);
+    expect(screen.getAllByRole('button', { name: 'Wait 1 s' })).toHaveLength(2);
+    await tick(1000);
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled();
+    // The button that started the read gets the focus back once it is enabled again.
+    expect(screen.getByRole('button', { name: 'Refresh' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Apply' })).toBeEnabled();
+
+    await user.click(screen.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() => expect(http.callsTo('GET', LIST)).toHaveLength(3));
+  });
+
+  it('holds Try again after a refused first read', async () => {
+    setup(ADMIN, { [`GET ${LIST}`]: limited({ 'Retry-After': '1' }) });
+    renderRoute(PATH);
+
+    await screen.findByRole('alert');
+    expect(screen.getAllByRole('button', { name: 'Wait 1 s' })).toHaveLength(2);
+    // The countdown's timer is set when the effects of the answer's render have run.
+    await tick(0);
+    await tick(1000);
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Apply' })).toBeEnabled();
+  });
+
+  it('keeps the usual labels and enabled buttons without Retry-After', async () => {
+    setup(ADMIN, { [`GET ${LIST}`]: limited({}) });
+    renderRoute(PATH);
+
+    await screen.findByRole('alert');
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Apply' })).toBeEnabled();
+  });
+});
+
+describe('Copy and links in the table (spec 06 R19, U18)', () => {
+  const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+  afterEach(() => {
+    if (original) {
+      Object.defineProperty(navigator, 'clipboard', original);
+    } else {
+      Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
+  function giveClipboard() {
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    return writeText;
+  }
+
+  const REVIEW_ENTRY = {
+    ...WALLET_FREEZE_ENTRY,
+    id: 201,
+    action: 'TRANSFER_REVIEW',
+    resource: 'TRANSFER',
+    resourceId: AUDIT_RESOURCE_ID,
+  };
+  const CREATE_ENTRY = {
+    ...WALLET_FREEZE_ENTRY,
+    id: 202,
+    action: 'KYC_APPLICATION_CREATE',
+    resource: 'KYC_APPLICATION',
+  };
+
+  it('copies the resource ID and the correlation ID of a row', async () => {
+    const user = userEvent.setup({ delay: null });
+    // After the setup: user-event installs a clipboard of its own.
+    const writeText = giveClipboard();
+    setup(ADMIN, { [`GET ${LIST}`]: () => jsonResponse(200, page([WALLET_FREEZE_ENTRY])) });
+    renderRoute(PATH);
+    const table = await findTable();
+
+    await user.click(table.getByRole('button', { name: 'Copy resource ID' }));
+    await user.click(table.getByRole('button', { name: 'Copy correlation ID' }));
+    expect(writeText).toHaveBeenNthCalledWith(1, AUDIT_RESOURCE_ID);
+    expect(writeText).toHaveBeenNthCalledWith(2, 'corr-101');
+  });
+
+  it('offers no Copy for a missing id', async () => {
+    giveClipboard();
+    setup(ADMIN, { [`GET ${LIST}`]: () => jsonResponse(200, page([LOGIN_DENIED_ENTRY])) });
+    renderRoute(PATH);
+    const table = await findTable();
+
+    expect(table.queryByRole('button', { name: /^Copy/ })).not.toBeInTheDocument();
+  });
+
+  it('links a transfer review row for a compliance officer, and not a draft KYC step', async () => {
+    setup(COMPLIANCE, {
+      [`GET ${LIST}`]: () => jsonResponse(200, page([REVIEW_ENTRY, CREATE_ENTRY])),
+    });
+    renderRoute(PATH);
+    const table = await findTable();
+
+    const links = table.getAllByRole('link');
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveTextContent('Open the transfer review');
+    expect(links[0]).toHaveAttribute('href', `/admin/transfer-reviews/${AUDIT_RESOURCE_ID}`);
+  });
+
+  it('links nothing for an administrator', async () => {
+    setup(ADMIN, { [`GET ${LIST}`]: () => jsonResponse(200, page([REVIEW_ENTRY])) });
+    renderRoute(PATH);
+    const table = await findTable();
+
+    expect(table.queryByRole('link')).not.toBeInTheDocument();
   });
 });

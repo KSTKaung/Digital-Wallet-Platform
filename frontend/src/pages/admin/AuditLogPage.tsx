@@ -7,9 +7,11 @@ import {
   useState,
   type FormEvent,
 } from 'react';
+import { Link } from 'react-router';
 import { useAuth } from '../../auth/authContext';
 import {
-  auditActionsFor,
+  AUDIT_ACTION_GROUPS,
+  auditActionOptionLabel,
   listAuditLogs,
   type AuditLogEntry,
   type AuditLogPage as AuditLogPageData,
@@ -20,6 +22,7 @@ import { ApiError } from '../../api/http';
 import { BangkokTime } from '../../components/BangkokTime';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
+import { CopyButton } from '../../components/CopyButton';
 import { EmptyState } from '../../components/EmptyState';
 import { LoadErrorNotice } from '../../components/ErrorNotice';
 import { useFocusFirstInvalid, useFocusOn } from '../../components/formHooks';
@@ -30,6 +33,9 @@ import { SelectField } from '../../components/SelectField';
 import { LoadingSkeleton } from '../../components/Skeleton';
 import { StatusChip } from '../../components/StatusChip';
 import { TextField } from '../../components/TextField';
+import { LINK_CLASSES } from '../../components/SubmitButton';
+import { useRateLimitWait } from '../../components/useRateLimitWait';
+import { auditResourceLink } from './auditLinks';
 import { bangkokToday } from '../../format/dateTime';
 import {
   actorTypeLabel,
@@ -92,7 +98,6 @@ type Busy = 'load' | 'apply' | 'refresh';
 export function AuditLogPage() {
   const { hasRole } = useAuth();
   const role: AuditRole = hasRole('ADMIN') ? 'ADMIN' : 'COMPLIANCE_OFFICER';
-  const actions = auditActionsFor(role);
 
   const [draft, setDraft] = useState<AuditDraft>(initialDraft);
   const [errors, setErrors] = useState<AuditDraftErrors>({});
@@ -111,7 +116,18 @@ export function AuditLogPage() {
     busyRef.current = next;
     setBusyState(next);
   }, []);
-  const onSettled = useCallback(() => setBusy(null), [setBusy]);
+  // A 429 with Retry-After holds Apply and Refresh for that long (spec 06 R7).
+  const wait = useRateLimitWait();
+  const startWait = wait.startFrom;
+  const onSettled = useCallback(
+    (error?: unknown) => {
+      setBusy(null);
+      if (error !== undefined) {
+        startWait(error);
+      }
+    },
+    [setBusy, startWait],
+  );
   // A browser moves the focus off a button that becomes disabled (Chromium sends it to the body),
   // so the button that started a read gets it back once the read has settled.
   const returnFocus = useRef<HTMLElement | null>(null);
@@ -121,7 +137,8 @@ export function AuditLogPage() {
   }
   useLayoutEffect(() => {
     const target = returnFocus.current;
-    if (busy !== null || !target) {
+    // During a rate-limit wait the button stays disabled, so the focus waits for its end (R7).
+    if (busy !== null || wait.waiting || !target) {
       return;
     }
     returnFocus.current = null;
@@ -129,7 +146,7 @@ export function AuditLogPage() {
     if (target.isConnected && (active === null || active === document.body)) {
       target.focus();
     }
-  }, [busy]);
+  }, [busy, wait.waiting]);
 
   function update<K extends keyof AuditDraft>(key: K, value: AuditDraft[K]) {
     setDraft((current) => ({ ...current, [key]: value }));
@@ -137,7 +154,7 @@ export function AuditLogPage() {
 
   function apply(event: FormEvent) {
     event.preventDefault();
-    if (busyRef.current !== null) {
+    if (busyRef.current !== null || wait.waiting) {
       return;
     }
     const checked = validateAuditDraft(draft);
@@ -155,7 +172,7 @@ export function AuditLogPage() {
   }
 
   function refresh() {
-    if (busyRef.current !== null) {
+    if (busyRef.current !== null || wait.waiting) {
       return;
     }
     rememberFocus();
@@ -164,10 +181,14 @@ export function AuditLogPage() {
     setApplied((current) => search(current.seq, { ...current.filters, to: current.rangeTo }));
   }
 
-  const actionOptions = [
-    { value: '', label: 'All actions' },
-    ...actions.map((action) => ({ value: action, label: action })),
-  ];
+  // Plain labels in groups, the code in brackets; the value sent is the code (B12-Q5).
+  const actionGroups = AUDIT_ACTION_GROUPS[role].map((group) => ({
+    label: group.label,
+    options: group.actions.map((action) => ({
+      value: action,
+      label: auditActionOptionLabel(action),
+    })),
+  }));
 
   return (
     <section aria-labelledby="audit-log-heading" className="space-y-4">
@@ -215,7 +236,8 @@ export function AuditLogPage() {
               name="action"
               value={draft.action}
               onChange={(value) => update('action', value)}
-              options={actionOptions}
+              options={[{ value: '', label: 'All actions' }]}
+              groups={actionGroups}
             />
             <TextField
               label="Resource"
@@ -257,9 +279,9 @@ export function AuditLogPage() {
             type="submit"
             busy={busy === 'apply'}
             busyText="Applying…"
-            disabled={busy !== null && busy !== 'apply'}
+            disabled={(busy !== null && busy !== 'apply') || wait.waiting}
           >
-            Apply
+            {wait.label('Apply')}
           </Button>
         </form>
       </Card>
@@ -267,6 +289,9 @@ export function AuditLogPage() {
         key={`${applied.seq}-${page}`}
         filters={applied.filters}
         busy={busy}
+        // The linked screens are the compliance officer's (U18).
+        links={role === 'COMPLIANCE_OFFICER'}
+        waitLabel={wait.waiting ? wait.label : null}
         onRefresh={refresh}
         onSettled={onSettled}
         page={page}
@@ -299,18 +324,24 @@ function AuditResults({
   busy,
   page,
   focusHeading,
+  links,
+  waitLabel,
   onPage,
   onRefresh,
   onSettled,
 }: {
   filters: AuditFilters;
   busy: Busy | null;
+  /** While a rate-limit wait runs: the "Wait N s" label for Refresh and Try again; otherwise null. */
+  waitLabel: ((text: string) => string) | null;
   page: number;
   focusHeading: boolean;
+  /** Whether a row links to the screen of its resource (U18). */
+  links: boolean;
   onPage: (page: number) => void;
   onRefresh: () => void;
-  /** Called when a read has answered (or failed), so the page accepts the next one. */
-  onSettled: () => void;
+  /** Called when a read has answered (with no argument) or failed (with the error). */
+  onSettled: (error?: unknown) => void;
 }) {
   const [state, setState] = useState<ResultsState>({ kind: 'loading' });
   const [refreshError, setRefreshError] = useState<{ error: unknown } | null>(null);
@@ -343,7 +374,7 @@ function AuditResults({
         } else {
           setState({ kind: 'error', error });
         }
-        settled.current();
+        settled.current(error);
       });
     return () => controller.abort();
   }, [filters, page]);
@@ -366,9 +397,9 @@ function AuditResults({
             onClick={onRefresh}
             busy={busy === 'refresh'}
             busyText="Refreshing…"
-            disabled={busy !== null && busy !== 'refresh'}
+            disabled={(busy !== null && busy !== 'refresh') || waitLabel !== null}
           >
-            Refresh
+            {waitLabel ? waitLabel('Refresh') : 'Refresh'}
           </Button>
         )}
       </div>
@@ -383,9 +414,10 @@ function AuditResults({
               onClick={onRefresh}
               busy={busy === 'refresh'}
               busyText="Trying again…"
+              disabled={waitLabel !== null}
               className="mt-2"
             >
-              Try again
+              {waitLabel ? waitLabel('Try again') : 'Try again'}
             </Button>
           )}
         </LoadErrorNotice>
@@ -399,7 +431,7 @@ function AuditResults({
               overrides={STAFF_ERROR_OVERRIDES}
             />
           )}
-          <AuditTable items={state.data.items} page={page} onPage={onPage} />
+          <AuditTable items={state.data.items} page={page} onPage={onPage} links={links} />
           <Pager
             label="Audit log pages"
             page={page}
@@ -417,10 +449,12 @@ function AuditTable({
   items,
   page,
   onPage,
+  links,
 }: {
   items: AuditLogEntry[];
   page: number;
   onPage: (page: number) => void;
+  links: boolean;
 }) {
   if (items.length === 0) {
     return (
@@ -468,28 +502,43 @@ function AuditTable({
           </tr>
         </thead>
         <tbody>
-          {items.map((item) => (
-            <tr key={item.id} className="border-b border-slate-200 align-top last:border-0">
-              <td className="py-2 pr-4 whitespace-nowrap">
-                <BangkokTime value={item.occurredAt} />
-              </td>
-              <td className="py-2 pr-4 font-mono text-xs break-all">{item.action}</td>
-              <td className="py-2 pr-4">
-                <StatusChip tone={auditResultTone(item.result)}>
-                  {auditResultLabel(item.result)}
-                </StatusChip>
-              </td>
-              <td className="py-2 pr-4">
-                <div>{actorTypeLabel(item.actorType)}</div>
-                <div className="font-mono text-xs break-all">{item.actorId ?? '—'}</div>
-              </td>
-              <td className="py-2 pr-4">
-                <div className="font-mono text-xs break-all">{item.resource}</div>
-                <div className="font-mono text-xs break-all">{item.resourceId ?? '—'}</div>
-              </td>
-              <td className="py-2 font-mono text-xs break-all">{item.correlationId ?? '—'}</td>
-            </tr>
-          ))}
+          {items.map((item) => {
+            const link = links ? auditResourceLink(item) : null;
+            return (
+              <tr key={item.id} className="border-b border-slate-200 align-top last:border-0">
+                <td className="py-2 pr-4 whitespace-nowrap">
+                  <BangkokTime value={item.occurredAt} />
+                </td>
+                <td className="py-2 pr-4 font-mono text-xs break-all">{item.action}</td>
+                <td className="py-2 pr-4">
+                  <StatusChip tone={auditResultTone(item.result)}>
+                    {auditResultLabel(item.result)}
+                  </StatusChip>
+                </td>
+                <td className="py-2 pr-4">
+                  <div>{actorTypeLabel(item.actorType)}</div>
+                  <div className="font-mono text-xs break-all">{item.actorId ?? '—'}</div>
+                </td>
+                <td className="py-2 pr-4">
+                  <div className="font-mono text-xs break-all">{item.resource}</div>
+                  <div className="font-mono text-xs break-all">{item.resourceId ?? '—'}</div>
+                  {/* Copy for the Resource ID filter or a ticket (spec 06 R19). */}
+                  <CopyButton value={item.resourceId} label="resource ID" />
+                  {link && (
+                    <div>
+                      <Link to={link.to} className={`text-sm ${LINK_CLASSES}`}>
+                        {link.label}
+                      </Link>
+                    </div>
+                  )}
+                </td>
+                <td className="py-2">
+                  <div className="font-mono text-xs break-all">{item.correlationId ?? '—'}</div>
+                  <CopyButton value={item.correlationId} label="correlation ID" />
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>

@@ -7,7 +7,8 @@ import { ErrorNotice } from './ErrorNotice';
 /**
  * Confirm / cancel dialog. While `busy` it cannot be dismissed and Cancel is disabled. An `error`
  * from the confirmed action is shown inside the dialog. The server decides the outcome; this
- * only asks the user to confirm.
+ * only asks the user to confirm. `confirmDisabled` disables only the confirm button (for example
+ * while a rate-limit wait runs).
  */
 export function ConfirmDialog({
   open,
@@ -18,6 +19,7 @@ export function ConfirmDialog({
   tone = 'primary',
   busy = false,
   busyText,
+  confirmDisabled = false,
   error,
   errorChildren,
   onConfirm,
@@ -31,6 +33,7 @@ export function ConfirmDialog({
   tone?: 'primary' | 'danger';
   busy?: boolean;
   busyText?: string;
+  confirmDisabled?: boolean;
   error?: DescribedError | null;
   /** Shown inside the error notice (for example a link to fix the cause). */
   errorChildren?: ReactNode;
@@ -49,7 +52,13 @@ export function ConfirmDialog({
           <Button variant="secondary" onClick={onCancel} disabled={busy}>
             {cancelLabel}
           </Button>
-          <Button variant={tone} onClick={onConfirm} busy={busy} busyText={busyText}>
+          <Button
+            variant={tone}
+            onClick={onConfirm}
+            busy={busy}
+            busyText={busyText}
+            disabled={confirmDisabled}
+          >
             {confirmLabel}
           </Button>
         </>

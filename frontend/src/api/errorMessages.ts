@@ -101,6 +101,17 @@ export const TRANSFER_DECISION_ERROR_OVERRIDES: ErrorOverrides = {
     'You cannot review a transfer you take part in as the sender or the recipient, and only a compliance officer can decide transfers. Nothing has changed.',
 };
 
+/**
+ * A KYC decision: the server answers `403 FORBIDDEN` when the reviewer is the applicant
+ * (KycReviewService "A reviewer cannot decide their own application"), and nothing changes. The
+ * same code is the role refusal, so the text covers both, as for transfers (spec 06 R8, UI-B12).
+ */
+export const KYC_DECISION_ERROR_OVERRIDES: ErrorOverrides = {
+  ...STAFF_ERROR_OVERRIDES,
+  FORBIDDEN:
+    'You cannot decide your own KYC application, and only a compliance officer can decide applications. Nothing has changed.',
+};
+
 /** Codes whose text gets "Please wait N seconds" when the server sent Retry-After. */
 const WAIT_CODES: ReadonlySet<string> = new Set([
   'RATE_LIMITED',

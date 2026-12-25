@@ -8,6 +8,7 @@ import {
 import { ApiError } from '../../api/client';
 import {
   describeError,
+  KYC_DECISION_ERROR_OVERRIDES,
   STAFF_ERROR_OVERRIDES,
   validationErrorField,
   type DescribedError,
@@ -21,6 +22,8 @@ import { RequiredLegend } from '../../components/RequiredLegend';
 import { PRIMARY_BUTTON_CLASSES, SECONDARY_BUTTON_CLASSES } from '../../components/SubmitButton';
 import { TextAreaField } from '../../components/TextAreaField';
 import { UnsavedChangesGuard } from '../../components/UnsavedChangesGuard';
+import { useRateLimitWait } from '../../components/useRateLimitWait';
+import { DecisionFacts, type DecisionFact } from './DecisionFacts';
 import {
   APPROVE_WARNING,
   KYC_APPLICATION_NOT_FOUND_MESSAGE,
@@ -39,7 +42,7 @@ export type KycDecisionKind = 'approved' | 'rejected';
 type Stage = 'idle' | 'approve' | 'rejectEdit' | 'rejectConfirm';
 
 const DECISION_OVERRIDES: ErrorOverrides = {
-  ...STAFF_ERROR_OVERRIDES,
+  ...KYC_DECISION_ERROR_OVERRIDES,
   NOT_FOUND: KYC_APPLICATION_NOT_FOUND_MESSAGE,
 };
 
@@ -49,19 +52,26 @@ const DECISION_OVERRIDES: ErrorOverrides = {
  * and the confirm button is guarded against a double click. Reject first takes the reason the
  * customer will see; the browser checks its format only, and a `400` naming `reason` (also one
  * that repeats the document reference) is shown on the field. `200` hands the updated detail to
- * `onDecided`; `409 INVALID_KYC_STATE` (decided meanwhile) goes to `onStale`, which reloads.
+ * `onDecided`; `409 INVALID_KYC_STATE` (decided meanwhile) goes to `onStale`, which reloads; a `403`
+ * (the reviewer's own application, or the role; nothing changed) closes the panel and goes to
+ * `onRefused` (spec 06 R8, UI-B12 B12-Q2), as on the transfer review.
  */
 export function KycDecision({
   id,
+  facts,
   onStart,
   onDecided,
   onStale,
+  onRefused,
 }: {
   id: string;
+  /** Repeated in each confirmation (spec 06 R21). */
+  facts: DecisionFact[];
   /** A decision panel opened: the page clears its previous notice. */
   onStart: () => void;
   onDecided: (result: KycReviewDetail, decision: KycDecisionKind) => void;
   onStale: (error: DescribedError) => void;
+  onRefused: (error: DescribedError) => void;
 }) {
   const [stage, setStage] = useState<Stage>('idle');
   const [reason, setReason] = useState('');
@@ -71,6 +81,8 @@ export function KycDecision({
     null,
   );
   const { busy, run } = useSubmitGuard();
+  // A 429 with Retry-After disables the confirm buttons with "Wait N s" (B12-Q1).
+  const wait = useRateLimitWait();
   const legendId = useId();
 
   const approveButtonRef = useRef<HTMLButtonElement>(null);
@@ -125,12 +137,18 @@ export function KycDecision({
       onStale(describeError(caught, STAFF_ERROR_OVERRIDES));
       return;
     }
+    if (caught instanceof ApiError && caught.status === 403) {
+      setStage('idle');
+      onRefused(describeError(caught, DECISION_OVERRIDES));
+      return;
+    }
     if (rejecting && validationErrorField(caught) === 'reason') {
       setStage('rejectEdit');
       setReasonError(describeError(caught).message);
       focusFirstInvalid();
       return;
     }
+    wait.startFrom(caught);
     setPanelError(describeError(caught, DECISION_OVERRIDES));
   };
 
@@ -220,16 +238,17 @@ export function KycDecision({
             Approve this application?
           </h2>
           <p>{APPROVE_WARNING}</p>
+          <DecisionFacts facts={facts} label="The application you are approving" />
           {panelError && <ErrorNotice error={panelError} />}
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={approve}
-              disabled={busy}
+              disabled={busy || wait.waiting}
               aria-busy={busy}
               className={PRIMARY_BUTTON_CLASSES}
             >
-              {busy ? 'Approving…' : 'Yes, approve and create the wallet'}
+              {busy ? 'Approving…' : wait.label('Yes, approve and create the wallet')}
             </button>
             <button
               type="button"
@@ -318,6 +337,7 @@ export function KycDecision({
           Reject this application?
         </h2>
         <p>{REJECT_WARNING}</p>
+        <DecisionFacts facts={facts} label="The application you are rejecting" />
         <figure className="space-y-1">
           <figcaption className="text-sm font-medium">Reason the customer will see</figcaption>
           <blockquote className="rounded-md border border-warning-500 bg-white p-3 break-words whitespace-pre-wrap text-slate-900">
@@ -329,11 +349,11 @@ export function KycDecision({
           <button
             type="button"
             onClick={reject}
-            disabled={busy}
+            disabled={busy || wait.waiting}
             aria-busy={busy}
             className={DANGER_BUTTON_CLASSES}
           >
-            {busy ? 'Rejecting…' : 'Yes, reject the application'}
+            {busy ? 'Rejecting…' : wait.label('Yes, reject the application')}
           </button>
           <button
             type="button"

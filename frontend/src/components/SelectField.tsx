@@ -8,6 +8,12 @@ export interface SelectOption<V extends string> {
   label: string;
 }
 
+/** Options shown under an <optgroup> label, after the ungrouped options. */
+export interface SelectOptionGroup<V extends string> {
+  label: string;
+  options: readonly SelectOption<V>[];
+}
+
 /** A labelled native select; hint and error are linked through aria-describedby. */
 export function SelectField<V extends string>({
   label,
@@ -15,6 +21,7 @@ export function SelectField<V extends string>({
   value,
   onChange,
   options,
+  groups = [],
   hint,
   error,
   required = false,
@@ -24,6 +31,7 @@ export function SelectField<V extends string>({
   value: V;
   onChange: (value: V) => void;
   options: readonly SelectOption<V>[];
+  groups?: readonly SelectOptionGroup<V>[];
   hint?: ReactNode;
   error?: string;
   required?: boolean;
@@ -46,6 +54,15 @@ export function SelectField<V extends string>({
           <option key={option.value} value={option.value}>
             {option.label}
           </option>
+        ))}
+        {groups.map((group) => (
+          <optgroup key={group.label} label={group.label}>
+            {group.options.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </optgroup>
         ))}
       </select>
     </Field>

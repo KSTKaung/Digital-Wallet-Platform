@@ -18,6 +18,7 @@ import { useFocusFirstInvalid, useSubmitGuard } from '../../components/formHooks
 import { RequiredLegend } from '../../components/RequiredLegend';
 import { TextAreaField } from '../../components/TextAreaField';
 import { UnsavedChangesGuard } from '../../components/UnsavedChangesGuard';
+import { useRateLimitWait } from '../../components/useRateLimitWait';
 import { CLOSE_INVESTIGATION_WARNING, OUTCOME_HINT, outcomeError } from './investigationText';
 import { reasonTextLength } from './transferReviewText';
 
@@ -45,6 +46,7 @@ export function InvestigationClose({
   const [confirming, setConfirming] = useState(false);
   const [dialogError, setDialogError] = useState<DescribedError | null>(null);
   const { busy, run } = useSubmitGuard();
+  const wait = useRateLimitWait();
   const formRef = useRef<HTMLFormElement>(null);
   const focusFirstInvalid = useFocusFirstInvalid(formRef);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
@@ -95,6 +97,7 @@ export function InvestigationClose({
       setRefocusField((n) => n + 1);
       return;
     }
+    wait.startFrom(caught);
     setDialogError(describeError(caught, STAFF_ERROR_OVERRIDES));
   };
 
@@ -149,7 +152,8 @@ export function InvestigationClose({
       <ConfirmDialog
         open={confirming}
         title="Close this investigation?"
-        confirmLabel="Yes, close it"
+        confirmLabel={wait.label('Yes, close it')}
+        confirmDisabled={wait.waiting}
         busyText="Closing…"
         busy={busy}
         error={dialogError}

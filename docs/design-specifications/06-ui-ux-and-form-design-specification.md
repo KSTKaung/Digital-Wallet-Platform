@@ -4,7 +4,7 @@
 | --- | --- |
 | Document | 06 — UI/UX and Form Design Specification |
 | Version | 0.2 |
-| Baseline commit | `d7d904a7f4f7cbd55342cbbb3def445dbd38a152` (`main`); updated for UI-B3 (auth screens, doc 08 §4H.5) UI-B4 (Profile and KYC, §4H.6), UI-B5 (money forms, §4H.7), UI-B6 (Overview and My Wallet, §4H.8) UI-B7 (Transactions section, §4H.9), 2026-12-23, UI-B8 (staff review screens and Wallet management, §4H.10) UI-B9 (staff Dashboard, §4H.11) and UI-B10 (QA pass, Investigations and the Audit log, §4H.12), 2026-12-24 |
+| Baseline commit | `d7d904a7f4f7cbd55342cbbb3def445dbd38a152` (`main`); updated for UI-B3 (auth screens, doc 08 §4H.5) UI-B4 (Profile and KYC, §4H.6), UI-B5 (money forms, §4H.7), UI-B6 (Overview and My Wallet, §4H.8) UI-B7 (Transactions section, §4H.9), 2026-12-23, UI-B8 (staff review screens and Wallet management, §4H.10) UI-B9 (staff Dashboard, §4H.11) and UI-B10 (QA pass, Investigations and the Audit log, §4H.12), 2026-12-24, UI-B11 (Forms, §4N.1) and UI-B12 (Staff feedback, §4N.2), 2026-12-25 |
 | Date | 2026-12-22 |
 | Status | Draft (as-built specification) |
 | Previous version | 0.1 at `27dca4b`, archived in [revisions/2026-11-27-27dca4b](revisions/2026-11-27-27dca4b/06-ui-ux-and-form-design-specification.md) |
@@ -442,7 +442,7 @@ General text stays on Tailwind's slate scale (`slate-900` primary, `slate-600` s
 | Inline confirm panel | An amber section (the KYC and transfer review decisions: a `Card` with the warning tone since UI-B8, and the final "Yes, reject…" in the danger style, B8-Q2). Its heading takes focus; it has a "Yes, …" primary and a Cancel. Escape closes them (the money confirms through `useEscapeKey`, `MoneyMovementPage.tsx:378`, `TransferPage.tsx:519`). Still used by customer self-freeze, cancel transfer, money confirms, and the KYC and transfer review decisions |
 | Modal confirm (`ConfirmDialog`) | Used by the screens built after B1: Wallet management freeze/unfreeze (danger tone for freeze), Investigation close and the KYC submit confirmation. Shows the typed reason/outcome quoted; errors inside the dialog; a server field error closes it and focuses the field |
 | Step flow on one route | form → confirm → result, held in component state |
-| Retry-After countdown | The button shows "Wait N s" on money confirm, recipient lookup and resend code (`useCountdown`). Wallet management search has its own countdown: a warning Notice "Too many searches. Try again in N seconds.", Search disabled, then "You can search again now." (`CustomerWalletPage.tsx:134-151,375-389`) |
+| Retry-After countdown | The button shows "Wait N s" on money confirm, recipient lookup and resend code (`useCountdown`), and since UI-B12 (R7) on the staff KYC and transfer decision confirmations, the freeze/unfreeze and investigation close confirmations and the audit-log Apply, Refresh and Try again (`useRateLimitWait`). Wallet management search has its own countdown: a warning Notice "Too many searches. Try again in N seconds.", Search disabled, then "You can search again now." (`CustomerWalletPage.tsx:134-151,375-389`) |
 | Unknown values | Every label map falls back to the raw code |
 
 **Not present** (re-verified 2026-12-22):
@@ -478,9 +478,9 @@ All pages share the shell from §1.1.
 | S19 KYC reviews | full width; Status select (`max-w-xs`), list Card (h2 "{status}, page N", Refresh, skeleton while loading), table, Pager | Submitted, Name (`maskedName`, Customer ID), Level, Document (type plus masked reference, mono), Status chip, Decided, Review/Details | `GET /admin/kyc/applications` | per-status empty messages |
 | S20 KYC application | `max-w-2xl`; header Card (status chip, Refresh, result notice), then Cards **Applicant**, **Document**, **Review**, **Identifiers**, then the decision panel (B8-Q3) | Applicant: Legal name, DOB and Country (at submission). Document: level, type, masked reference. Review: Submitted, Decided, Rejection reason, Reviewer ID. Identifiers: Customer ID and Application ID, each with **Copy** (toast; B8-Q4), Created, Last updated | detail, approve, reject | 409 stale: reload |
 | S21 Transfer reviews | full width; two notes, list Card (h2 "Held for review, page N", Refresh, skeleton), table, Pager | Reference (mono), Amount (right-aligned, `tabular-nums`), Held, Review deadline with "Overdue" chip (client clock), Score (right-aligned, `tabular-nums`) | `GET /admin/transfer-reviews` | empty: "No transfers are waiting for review." |
-| S22 Transfer review | `max-w-3xl`. Order: header Card (status chip, "Overdue" chip, amount `text-2xl tabular-nums`, Refresh, notices), Cards **Transfer**, **decision buttons**, **Risk assessment**, **Sender** and **Recipient** (side by side from `sm`), **Review history** (an ordered list in server order) (B8-Q3) | Transfer fields, Reference and Transfer ID with **Copy**; `risk.score`, `decision`, `assessedAt`, rules (code, weight right-aligned); parties (full name, masked number, customer ID with **Copy**); history entries. Copy never on a name, email or reason (B8-Q4) | detail, approve, reject | success message depends on the returned status |
+| S22 Transfer review | `max-w-3xl`. Order: header Card (status chip, "Overdue" chip, amount `text-2xl tabular-nums`, Refresh, notices), Cards **Transfer**, **Risk assessment**, **Sender** and **Recipient** (side by side from `sm`), **Review history** (an ordered list in server order), then the **decision buttons** (B8-Q3; order since UI-B12, R10). The confirmations repeat the amount, reference and both names (R21) | Transfer fields, Reference and Transfer ID with **Copy**; `risk.score`, `decision`, `assessedAt`, rules (code, weight right-aligned); parties (full name, masked number, customer ID with **Copy**); history entries. Copy never on a name, email or reason (B8-Q4) | detail, approve, reject | success message depends on the returned status |
 | S28 Investigations | full width; intro, Status select (`max-w-xs`), list heading "{filter}, page N" with Refresh, table, Pager (§5.2) | Opened (`openedAt`), Status chip (`status`), Amount (`amount`, `currency`, right-aligned), Score (`score`), Closed (`closedAt` or "Not closed"), Review/Details link | `GET /admin/investigations?page&size[&status]` | per-filter empty messages |
-| S29 Investigation | `max-w-3xl`; status chip and Refresh, notices, Investigation details, close panel (OPEN only), Risk assessment, Transfer, Sender (§5.3) | `investigation.*`, `assessment.*` with `rules[].{code,weight}`, `transfer.{reference,status,transferId}`, `sender.{firstName,lastName,customerId}` | `GET /admin/investigations/{id}`, `POST …/close` | 404/400: "We could not find this investigation." |
+| S29 Investigation | `max-w-3xl`; status chip and Refresh, notices, Investigation details, Risk assessment, Transfer, Sender, then the close panel (OPEN only; UI-B12, R10) (§5.3) | `investigation.*`, `assessment.*` with `rules[].{code,weight}`, `transfer.{reference,status,transferId}`, `sender.{firstName,lastName,customerId}` | `GET /admin/investigations/{id}`, `POST …/close` | 404/400: "We could not find this investigation." |
 | S30 Audit log | full width; intro, filter form (grid 1/2/3 columns), results heading "Entries, page N" with Refresh, table, Pager (§5.4) | `occurredAt`, `action`, `result`, `actorType`, `actorId`, `resource`, `resourceId`, `correlationId` | `GET /admin/audit-logs` | skeleton; EmptyState; 400 without Try again |
 | S23 Wallet management | `max-w-2xl`; h1, intro, search Card, status/notice area, Customer Card with an action form, ConfirmDialog (detail in §5.1) | `maskedLegalName`, `maskedEmail`, `accountStatus`, `kycStatus`, `wallet.{maskedWalletNumber,status,tier,createdAt}` | `POST /admin/customers/search`, `GET /admin/customers/{customerId}/wallet`, `POST …/freeze`, `POST …/unfreeze` | §5.1 |
 | S24–S27 | system texts | — | — | — |
@@ -522,7 +522,7 @@ Evidence: the page files named in §3, together with 3a (`WalletDashboard.tsx:29
   - Customer gone.
   - Error.
 - Older responses are dropped through a sequence counter (`CustomerWalletPage.tsx:110,182-196,256-276`).
-- **No Idempotency-Key, no refetch on focus, no Refresh button.** The term and reason stay in component state, never in the URL or storage.
+- **No Idempotency-Key, no refetch on focus.** A **Refresh** on the Customer card (UI-B12, U17) reads the summary again, one read at a time with the actions (each read is audited); a failure keeps the summary with a `RefreshFailed` line, a 404 returns to the search. The term and reason stay in component state, never in the URL or storage.
 - **Responsive:** label/value grid `grid-cols-1`, and `sm:grid-cols-[10rem_1fr]` from `sm`.
 
 ### 5.2 S28 Investigations (`/admin/investigations`, COMPLIANCE_OFFICER) — IMPLEMENTED (PR 10)
@@ -531,7 +531,7 @@ Evidence: the page files named in §3, together with 3a (`WalletDashboard.tsx:29
   - h1 "Investigations", then the intro "The system opens an investigation when a transfer is blocked by the risk rules. The list opens on the open ones.".
   - Status `SelectField` (Open | All | Closed, default Open). The filter is kept in `?status=`, the default has no parameter, and a change resets to page 1 (`InvestigationsPage.tsx:30-40`; `investigationText.ts:16-22`).
   - h2 "{Open|All|Closed}, page N" (focused after a page change), with Refresh ("Refreshing…").
-  - The list in a `Card` (UI-B10). Table (caption "Investigations, newest first"): Opened, Status chip (Open amber, Closed neutral), Amount (right, nowrap, `tabular-nums`), Score (right, `tabular-nums`, "—" if null), Closed ("Not closed"), and a link "Review" (OPEN) or "Details" with sr-only "of the investigation for {amount}".
+  - The list in a `Card` (UI-B10). Table (caption "Investigations, newest first"): Opened, Status chip (Open amber, Closed neutral), Amount (right, nowrap, `tabular-nums`), Score (right, `tabular-nums`, "N / 100", "—" if null; R23), Closed ("Not closed"), and a link "Review" (OPEN) or "Details" with sr-only "of the investigation for {amount}".
   - Pager "Investigation pages".
 - **States:**
   - Loading: `LoadingSkeleton` "Loading investigations…".
@@ -553,7 +553,7 @@ Evidence: the page files named in §3, together with 3a (`WalletDashboard.tsx:29
     - TextAreaField "Outcome" with the hint "Staff only. Record the result of the investigation in your own words, at most 500 characters. The customer never sees it."
     - Button "Close investigation".
     - ConfirmDialog "Close this investigation?": "Closing is final: … cannot be reopened or changed. Customers never see it.", the outcome quoted, "Yes, close it" / "Closing…".
-  - **Risk assessment:** Score, Decision (label plus mono code), Amount, Assessed (score, amount and weights `tabular-nums`); a "Triggered rules" table (Rule label plus code, Weight), or "No rules were triggered.".
+  - **Risk assessment:** Score ("N / 100", R23), Decision (label plus mono code), Amount, Assessed (score, amount and weights `tabular-nums`); a "Triggered rules" table (Rule label plus code, Weight), or "No rules were triggered.".
   - **Transfer:** Reference (mono, with Copy), Status (`TransferStatusChip`), Transfer ID; or "No transfer recorded".
   - **Sender:** Legal name (`firstName lastName`, full), Customer ID (with Copy).
   - Link "Back to investigations".
@@ -573,13 +573,13 @@ Evidence: the page files named in §3, together with 3a (`WalletDashboard.tsx:29
   - h1 "Audit log", then the intro "A read-only record of the actions in your area, newest first. Days are Bangkok calendar days. Reading the log is itself recorded.".
   - Form "Audit log filters" in a `Card`, described by the required legend (UI-B10), in a grid (`grid gap-4 sm:grid-cols-2 lg:grid-cols-3`):
     - From and To (`type="date"`, default today in Bangkok; To hint "Up to 31 days, From and To included.").
-    - Action select: "All actions", plus the role's category list, shown as raw codes.
+    - Action select: "All actions", plus the role's category in `<optgroup>`s by area, each as "Plain label (CODE)"; the code is sent (UI-B12, R25).
     - Resource (hint "Optional, for example WALLET.", maxLength 60).
     - Resource ID and Actor ID (hint "Optional, a UUID.").
     - Outcome select (All outcomes, Success, Failure, Denied).
     - Apply ("Applying…" while its read runs).
   - Results `Card`: h2 "Entries, page N" (focused after a page change) with Refresh ("Refreshing…").
-  - Table (caption "Audit entries, newest first"): Time (BangkokTime), Action (mono), Outcome chip (Success green, Failure red, Denied amber), Actor (type label, then mono id or "—"), Resource (mono resource, then mono resourceId or "—"), Correlation ID (mono or "—").
+  - Table (caption "Audit entries, newest first"): Time (BangkokTime), Action (mono), Outcome chip (Success green, Failure red, Denied amber), Actor (type label, then mono id or "—"), Resource (mono resource, then mono resourceId or "—", with **Copy**), Correlation ID (mono or "—", with **Copy**) (UI-B12, R19). For a compliance officer the Resource cell links to the screen: "Open the KYC application" (`KYC_APPLICATION` on SUBMIT, APPROVE or REJECT rows; a draft is not visible to staff), "Open the investigation" (`INVESTIGATION`), "Open the transfer review" (`TRANSFER` on `TRANSFER_REVIEW` rows) (U18).
   - Pager "Audit log pages", disabled while a read runs (`AuditLogPage.tsx:92-476`).
 - **Role category:** ADMIN if the user has ADMIN, else COMPLIANCE_OFFICER (`AuditLogPage.tsx:94`; `api/auditLogs.ts:26-70`). The list only fills the select; the server enforces the category.
 - **Request:** From/To become `[00:00+07:00 of From, 00:00+07:00 of the day after To)`. `to` is capped at "now" once per search, so paging stays stable (`auditLogText.ts:58-68,170-177`).
@@ -899,7 +899,7 @@ Changing the status replaces the search parameters and resets to page 1. There i
 | --- | --- |
 | 409 `INVALID_KYC_STATE` | Page notice "This application is no longer pending review: …", then a reload |
 | 400 naming `reason` | Back on the field |
-| 403 | "Your staff role does not allow this action." The panel stays open; also used when the reviewer decides their own application ([07 X15](07-traceability-and-open-questions.md#frontendbackend-inconsistencies-and-technical-risks)) |
+| 403 | "You cannot decide your own KYC application, and only a compliance officer can decide applications. Nothing has changed." The panel closes and the text shows as a focused error in the header, without a reload (UI-B12, R8); covers the reviewer deciding their own application ([07 X15](07-traceability-and-open-questions.md#frontendbackend-inconsistencies-and-technical-risks)) |
 | 404 | "We could not find this KYC application." |
 
 ```mermaid
@@ -1023,7 +1023,7 @@ Evidence: `CustomerWalletPage.tsx:236-253,462-489`, `components/ConfirmDialog.ts
 | Re-read fails otherwise | The success notice stays. An `ErrorNotice` appears, plus a warning "The details below may be out of date, so no action is offered until they are reloaded." with [Reload details]. The action form is hidden until a reload succeeds |
 | 400 naming `reason` | The dialog closes; the error goes on the field, which gets focus |
 | 404 (unknown customer or no wallet: one text) | The customer is cleared; info notice "We could not find a wallet for this customer. Search again." |
-| Other (403, 429, 5xx, network) | `ErrorNotice` inside the dialog; the dialog stays open so the admin can retry |
+| Other (403, 429, 5xx, network) | `ErrorNotice` inside the dialog; the dialog stays open so the admin can retry. After a 429 with `Retry-After` the confirm button shows "Wait N s" and is disabled until it has passed (R7) |
 
 Evidence: `CustomerWalletPage.tsx:255-312,397-419`, `customerWalletText.ts:80-87,187-194`. The response is only `{status}`, and a repeat is also 200, so no text claims that this request changed the wallet (`api/admin.ts:189-196`). Status: IMPLEMENTED.
 
@@ -1095,7 +1095,7 @@ Evidence: `InvestigationClose.tsx:72-102`, `InvestigationPage.tsx:70-89`, `error
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | from | From | `TextField type="date"` (native date picker) | Bangkok calendar day `YYYY-MM-DD` | Yes | — | today (Bangkok) | Yes | No | **Client:** present; a real calendar day. **Server:** `from` required, ISO-8601 with an offset | — | Always | — | "Enter the From date." / "Enter the From date as a valid date." | query `from` = `{day}T00:00:00+07:00` | No |
 | to | To | `TextField type="date"` | Bangkok day | Yes | — | today | Yes | No | **Client:** present; real; on or after From; at most 31 days with both ends included. **Server:** `[from, to)`, at most 31 days; `to` defaults to the server's current time | 1–31 days | Always | "Up to 31 days, From and To included." | "Enter the To date." / "Enter the To date as a valid date." / "The To date must be on or after the From date." / "The range can be at most 31 days." | query `to` = 00:00 +07:00 of the day after To, **capped at the browser's "now"** (never before `from`), fixed once per search | No |
-| action | Action | `SelectField`: "All actions" plus the role's action codes, shown as raw codes | string | No | — | "" (all) | Yes | No | **Server:** an action outside the caller's category → 400 naming `action`. The client lists only the caller's category (ADMIN: 20 codes; COMPLIANCE_OFFICER: 14) | — | Always | — | server 400 in the results area | query `action` | No |
+| action | Action | `SelectField`: "All actions" plus the role's action codes in `<optgroup>`s, shown as "Plain label (CODE)" (R25) | string | No | — | "" (all) | Yes | No | **Server:** an action outside the caller's category → 400 naming `action`. The client lists only the caller's category (ADMIN: 20 codes; COMPLIANCE_OFFICER: 14) | — | Always | — | server 400 in the results area | query `action` | No |
 | resource | Resource | `TextField`, `maxLength=60` | string | No | — | "" | Yes | No | **Client:** trimmed; `^[A-Z_]{1,60}$`. **Server:** 1–60 characters A–Z and `_` | 1–60 | Always | "Optional, for example WALLET." | "Use 1 to 60 capital letters A to Z and underscores, for example WALLET." | query `resource` | No |
 | resourceId | Resource ID | `TextField` | UUID | No | — | "" | Yes | No | **Client:** trimmed; UUID pattern (case-insensitive). **Server:** UUID | 36 | Always | "Optional, a UUID." | "Enter a resource ID as a UUID." | query `resourceId` | Identifier |
 | actorId | Actor ID | `TextField` | UUID | No | — | "" | Yes | No | as resourceId | 36 | Always | "Optional, a UUID." | "Enter an actor ID as a UUID." | query `actorId` | Identifier |
@@ -1108,7 +1108,7 @@ Evidence: `AuditLogPage.tsx:46-80,92-270`, `auditLogText.ts:7-132,170-177`, `api
 - **Busy state** (R26, UI-B10): Apply shows "Applying…" and is disabled while its read runs; while any read runs, Apply, Refresh ("Refreshing…"), Try again ("Trying again…") and the pager are disabled, and a ref ignores a second click before the re-render (`AuditLogPage.tsx:92-140,234-244,340-390`).
 - **Results area:**
   - Loading: skeleton "Loading audit entries…".
-  - Table columns: Time (Bangkok) · Action (mono) · Outcome chip (Success/success, Failure/danger, Denied/warning) · Actor (type label and ID, or —) · Resource (code and ID, or —) · Correlation ID. The sr-only caption is "Audit entries, newest first".
+  - Table columns: Time (Bangkok) · Action (mono) · Outcome chip (Success/success, Failure/danger, Denied/warning) · Actor (type label and ID, or —) · Resource (code and ID, or —; Copy, and the U18 link) · Correlation ID (Copy). The sr-only caption is "Audit entries, newest first".
   - Empty: `EmptyState` "No audit entries in this range." with "Try another range or other filters." (page 1), or "There are no entries on this page." and [Go to the first page].
   - Refresh failure: the rows stay and `RefreshFailed` is shown (R27).
 - **Server errors appear in the results area**, not on the fields:
@@ -1429,22 +1429,22 @@ Every item here is PROPOSED. None replaces an as-built decision without the owne
 | R4 | **Done in UI-B5 (B5-Q2):** a server `VALIDATION_ERROR` naming the amount, the note (`reference`) or the transfer `description` returns to the form step with that field marked, and the key is kept (`MoneyMovementPage.tsx` `ConfirmStep`, `TransferPage.tsx`); the amount refusals (`INVALID_AMOUNT`, `SINGLE_LIMIT_EXCEEDED`) stay in the review-step notice (UI-B11, B11-Q1) | — | Error appears next to its cause | No |
 | R5 | **Done in UI-B3:** change password clears the current password only on a 401 | — | Less retyping | No |
 | R6 | **Done in UI-B11 (B11-Q2, Q3):** the four staff texts stay 3-row fields but take one line: Enter submits, line breaks become spaces at once, and a "N / 500" counter counts as the server counts each field | — | Input type matches the rule | No |
-| R7 | Only the customer search has a 429 countdown (`CustomerWalletPage.tsx:100-151`). KYC and transfer decisions, freeze/unfreeze, investigation close and the audit log stay enabled during a 429 | Reuse `useCountdown` or the search's countdown on those confirm buttons | No hammering; consistent staff feedback | No |
-| R8 | KYC 403 text names the staff role only, and the panel stays open (`KycDecision.tsx:123`) | Close the panel and use text that covers both causes; a distinct error code needs a doc 06 entry | Accurate wording | Optional |
+| R7 | **Done in UI-B12 (B12-Q1):** after a 429 with `Retry-After`, the KYC and transfer approve and reject confirmations, the freeze and unfreeze confirmation, the investigation close confirmation and the audit-log Apply, Refresh and Try again show "Wait N s" and are disabled until it has passed (`useRateLimitWait`); without `Retry-After` the error notice only. The customer search keeps its own countdown | — | No hammering; consistent staff feedback | No |
+| R8 | **Done in UI-B12 (B12-Q2):** a 403 on a KYC decision closes the panel and shows a focused header error naming both causes: "You cannot decide your own KYC application, and only a compliance officer can decide applications. Nothing has changed." No reload, no new error code (`KycDecision.tsx` `onRefused`) | — | Accurate wording | No |
 | R9 | **Partly done in UI-B9:** the Dashboard shows the pending KYC, held transfer and open investigation totals. The list pages still show no count (KYC, transfer reviews, investigations, audit log) | Show "12 pending" and "N entries" from `page.totalElements` | Visible backlog | No |
-| R10 | Decision controls sit above the evidence: transfer decision (`TransferReviewPage.tsx:166-173`) and the investigation close form (`InvestigationPage.tsx:151`) | Move them below the evidence, or add a summary next to them | Decisions based on the evidence | No |
+| R10 | **Done in UI-B12 (B12-Q3):** the transfer decision comes after Transfer, Risk assessment, Sender, Recipient and Review history; the investigation close form after Investigation details, Risk assessment, Transfer and Sender | — | Decisions based on the evidence | No |
 | R11 | **Decided:** the final KYC and transfer rejects use `danger` (UI-B8, B8-Q2); "Yes, close it" stays primary, because it records a review outcome, not a rejection or a money action (UI-B10, B10-Q1) | — | Destructive intent is clear and consistent | No |
 | R13 | Remaining daily limit is not shown | Show used and remaining amounts next to "Per day" | Explains `DAILY_LIMIT_EXCEEDED` before it happens | **Yes** |
 | R16 | **Done in UI-B9 (B9-Q5):** the panel is the "Service status" Card with plain wording and no codes. It stays on the anonymous home, the customer Overview and the staff Dashboard (the owner chose not to limit it to signed-out visitors) | — | Accurate, no technical codes | No |
 | R17 | **Done:** the customer tables in UI-B7, the staff tables in UI-B8 to UI-B10, the limits table in UI-B10 (right-aligned, `tabular-nums`) | — | Easier scanning | No |
 | R18 | **Done in UI-B6:** the available balance is the dominant element of the Overview (`text-4xl`) and of My Wallet (`text-3xl`) | — | Dashboard hierarchy | No |
-| R19 | **Done in UI-B6 for the wallet number** (My Wallet, B6-Q7), in UI-B7 for transfer references, and in UI-B8 for the KYC and transfer review IDs (B8-Q4), and in UI-B10 for the investigation ID, transfer reference and sender's customer ID (B10-Q2). Still none in the audit-log table (backlog) | A Copy button with the same toast for those IDs | Easier hand-off | No |
+| R19 | **Done in UI-B6 for the wallet number** (My Wallet, B6-Q7), in UI-B7 for transfer references, and in UI-B8 for the KYC and transfer review IDs (B8-Q4), and in UI-B10 for the investigation ID, transfer reference and sender's customer ID (B10-Q2), and **in UI-B12 for the audit table's Resource ID and Correlation ID** (B12-Q6; no button when the value is missing) | — | Easier hand-off | No |
 | R20 | **Done in UI-B11 (B11-Q4, Q5):** `UnsavedChangesGuard` on the KYC, Profile, money and staff forms; see "Reset button / unsaved-changes warning" | — | No lost input | No |
-| R21 | Confirm steps repeat few key facts: KYC and transfer approve repeat none; the freeze dialog shows only the masked wallet number (`CustomerWalletPage.tsx:477-486`) | Repeat the name and level (KYC), the amount, reference and parties (transfer), and the masked name and email (freeze) | Fewer decisions on the wrong record | No |
+| R21 | **Done in UI-B12 (B12-Q4):** the KYC confirmations repeat the legal name, verification level and document type; the transfer confirmations the amount, reference and both parties' names (`DecisionFacts`); the freeze and unfreeze dialog the masked name, masked email and masked wallet number | — | Fewer decisions on the wrong record | No |
 | R22 | `RISK_BLOCKED` gives a bare refusal | Add a "See it in your transfers" link and a support hint, without a reason | A clear next step | No |
-| R23 | The risk score has no scale (transfer review; `InvestigationsPage.tsx:237`, `InvestigationPage.tsx:252`); the API documents 0–100 (`InvestigationSummaryResponse.java:15`) | Show it as "62 / 100" | Easier to read | No |
+| R23 | **Done in UI-B12:** the risk score shows as "62 / 100" on the transfer review queue and detail and the investigation list and detail (`riskScore.ts`; 0–100 per `InvestigationSummaryResponse.java:15`) | — | Easier to read | No |
 | R24 | Two confirm patterns for staff: the KYC and transfer decisions use inline warning-tone `Card`s (`KycDecision.tsx`, `TransferDecision.tsx`); freeze and investigation close use the modal `ConfirmDialog` | Move the decisions onto `ConfirmDialog` (focus trap, inert page) | One consistent pattern for staff | No |
-| R25 | The audit-log Action select lists raw codes such as `KYC_APPLICATION_APPROVE` (`AuditLogPage.tsx:147-150`) | Plain labels with the code in brackets, grouped by area | Faster filtering | No |
+| R25 | **Done in UI-B12 (B12-Q5):** the Action select shows plain labels with the code in brackets, "Wallet frozen (WALLET_FREEZE)", in `<optgroup>`s by area for the role's category (`AUDIT_ACTION_GROUPS`); the code is what is sent | — | Faster filtering | No |
 | R26 | **Done in UI-B10 (B10-Q3):** one read at a time; Apply, Refresh, Try again and the pager wait for the read in flight, so a double click sends one audited read | — | Fewer duplicate audit rows; clear feedback | No |
 | R27 | **Done in UI-B10 (B10-Q3):** a failed Refresh keeps the rows and shows `RefreshFailed`, like the other lists | — | Consistent; no lost context | No |
 | R28 | **Done in UI-B11 (B11-Q6):** the customer search refuses only what `@Email` certainly refuses (`searchEmail.ts`; each case checked against Hibernate Validator 9.1.5) | — | Fewer wasted searches before a lock-out | No |

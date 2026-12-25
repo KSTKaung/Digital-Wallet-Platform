@@ -18,6 +18,7 @@ import { LINK_CLASSES } from '../../components/SubmitButton';
 import { countryName } from '../../format/country';
 import { formatCalendarDate } from '../../format/dateTime';
 import { DOCUMENT_OPTIONS, LEVEL_OPTIONS, optionLabel } from '../kyc/kycText';
+import type { DecisionFact } from './DecisionFacts';
 import { KycDecision, type KycDecisionKind } from './KycDecision';
 import {
   APPROVED_MESSAGE,
@@ -60,7 +61,7 @@ function isNotFound(error: unknown): boolean {
   return error instanceof ApiError && (error.status === 404 || error.status === 400);
 }
 
-type Notice = { kind: KycDecisionKind } | { kind: 'stale'; error: DescribedError };
+type Notice = { kind: KycDecisionKind } | { kind: 'stale' | 'refused'; error: DescribedError };
 
 function KycReview({ id }: { id: string }) {
   const fetcher = useCallback((signal: AbortSignal) => getKycApplication(id, signal), [id]);
@@ -83,6 +84,12 @@ function KycReview({ id }: { id: string }) {
       reload();
     },
     [reload],
+  );
+
+  // A 403 changed nothing, so the detail on screen is still current: no reload.
+  const onRefused = useCallback(
+    (error: DescribedError) => setNotice({ kind: 'refused', error }),
+    [],
   );
 
   if (load.kind === 'loading') {
@@ -138,15 +145,19 @@ function KycReview({ id }: { id: string }) {
             </p>
           </Notice>
         )}
-        {notice?.kind === 'stale' && <ErrorNotice error={notice.error} />}
+        {(notice?.kind === 'stale' || notice?.kind === 'refused') && (
+          <ErrorNotice error={notice.error} />
+        )}
       </Card>
       <ApplicationDetails application={application} />
       {application.status === 'PENDING_REVIEW' && application.id !== undefined && (
         <KycDecision
           id={application.id}
+          facts={kycDecisionFacts(application)}
           onStart={onStart}
           onDecided={onDecided}
           onStale={onStale}
+          onRefused={onRefused}
         />
       )}
     </div>
@@ -180,6 +191,19 @@ function CopyableId({ value, label }: { value: string | undefined; label: string
       <CopyButton value={value} label={label} />
     </span>
   );
+}
+
+/** What the KYC confirmations repeat (B12-Q4). */
+function kycDecisionFacts(application: KycReviewDetail): DecisionFact[] {
+  const legalName = [application.firstName, application.lastName].filter(Boolean).join(' ');
+  return [
+    { term: 'Legal name', value: legalName || '—' },
+    {
+      term: 'Verification level',
+      value: optionLabel(LEVEL_OPTIONS, application.verificationLevel),
+    },
+    { term: 'Document type', value: optionLabel(DOCUMENT_OPTIONS, application.documentType) },
+  ];
 }
 
 function ApplicationDetails({ application }: { application: KycReviewDetail }) {

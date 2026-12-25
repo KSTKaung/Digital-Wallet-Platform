@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setSession } from '../../auth/tokenStore';
 import { deferred, errorResponse, jsonResponse, stubFetch } from '../../test/http';
 import { COMPLIANCE } from '../../test/kycReviewFixtures';
@@ -94,7 +94,7 @@ describe('Transfer review detail', () => {
     expect(value('Ledger', 'Transfer')).toHaveTextContent('Not posted');
     expect(value('Transfer ID', 'Transfer')).toHaveTextContent(TRANSFER_ID);
 
-    expect(value('Score', 'Risk assessment')).toHaveTextContent('70');
+    expect(value('Score', 'Risk assessment')).toHaveTextContent('70 / 100');
     expect(value('Decision', 'Risk assessment')).toHaveTextContent('Manual review (MANUAL_REVIEW)');
     expect(value('Assessed', 'Risk assessment')).toHaveTextContent(
       '21 Nov 2026, 10:00 (Bangkok time)',
@@ -711,3 +711,107 @@ describe('Reject', () => {
     expect(screen.getByRole('button', { name: 'Reject' })).toHaveFocus();
   });
 });
+
+describe('Rate limit (spec 06 R7)', () => {
+  const limited = (headers: Record<string, string>) => () =>
+    jsonResponse(
+      429,
+      { success: false, errorCode: 'RATE_LIMITED', message: 'x', correlationId: 'srv-1' },
+      headers,
+    );
+  const tick = (ms: number) =>
+    act(async () => {
+      vi.advanceTimersByTime(ms);
+    });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function limitedSetup(route: string, headers: Record<string, string>) {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const http = setup({
+      [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_REVIEW_DETAIL),
+      [route]: limited(headers),
+    });
+    renderRoute(PAGE);
+    return { user, http };
+  }
+
+  it('holds the approve confirmation with "Wait N s" until Retry-After has passed', async () => {
+    const { user } = limitedSetup(`POST ${APPROVE}`, { 'Retry-After': '2' });
+    await user.click(await screen.findByRole('button', { name: 'Approve' }));
+    await user.click(screen.getByRole('button', { name: CONFIRM_APPROVE }));
+    await screen.findByRole('alert');
+
+    const button = screen.getByRole('button', { name: 'Wait 2 s' });
+    expect(button).toBeDisabled();
+    await tick(1000);
+    expect(button).toHaveTextContent('Wait 1 s');
+    await tick(1000);
+    expect(button).toHaveTextContent(CONFIRM_APPROVE);
+    expect(button).toBeEnabled();
+  });
+
+  it('holds the reject confirmation the same way', async () => {
+    const { user } = limitedSetup(`POST ${REJECT}`, { 'Retry-After': '1' });
+    await confirmReject(user, 'Matches a known mule pattern');
+    await screen.findByRole('alert');
+
+    expect(screen.getByRole('button', { name: 'Wait 1 s' })).toBeDisabled();
+    await tick(1000);
+    expect(screen.getByRole('button', { name: CONFIRM_REJECT })).toBeEnabled();
+  });
+
+  it('keeps the usual label and an enabled button without Retry-After', async () => {
+    const { user } = limitedSetup(`POST ${APPROVE}`, {});
+    await user.click(await screen.findByRole('button', { name: 'Approve' }));
+    await user.click(screen.getByRole('button', { name: CONFIRM_APPROVE }));
+    await screen.findByRole('alert');
+
+    expect(screen.getByRole('button', { name: CONFIRM_APPROVE })).toBeEnabled();
+  });
+});
+
+describe('Order and confirmation facts (spec 06 R10, R21)', () => {
+  it('puts the decision after the details, risk, parties and history', async () => {
+    setup({ [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_REVIEW_DETAIL) });
+    renderRoute(PAGE);
+    const approve = await screen.findByRole('button', { name: 'Approve' });
+
+    for (const name of ['Transfer', 'Risk assessment', 'Sender', 'Recipient', 'Review history']) {
+      expect(
+        screen.getByRole('region', { name }).compareDocumentPosition(approve) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+  });
+
+  it('repeats the amount, reference and both names in each confirmation', async () => {
+    const user = userEvent.setup({ delay: null });
+    setup({ [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_REVIEW_DETAIL) });
+    renderRoute(PAGE);
+
+    await user.click(await screen.findByRole('button', { name: 'Approve' }));
+    const approving = within(screen.getByLabelText('The transfer you are approving'));
+    expect(approving.getByText('Amount').nextElementSibling).toHaveTextContent('45,000.00 THB');
+    expect(approving.getByText('Reference').nextElementSibling).toHaveTextContent(
+      'TRF-20261121-0001',
+    );
+    expect(approving.getByText('Sender').nextElementSibling).toHaveTextContent('Somchai Jaidee');
+    expect(approving.getByText('Recipient').nextElementSibling).toHaveTextContent('Malee Suksan');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    await confirmRejectFacts(user);
+  });
+});
+
+async function confirmRejectFacts(user: ReturnType<typeof userEvent.setup>) {
+  const field = await openReject(user);
+  await user.type(field, 'Matches a known mule pattern');
+  await user.click(screen.getByRole('button', { name: 'Continue' }));
+  const facts = within(screen.getByLabelText('The transfer you are rejecting'));
+  expect(facts.getByText('Amount').nextElementSibling).toHaveTextContent('45,000.00 THB');
+  expect(facts.getByText('Recipient').nextElementSibling).toHaveTextContent('Malee Suksan');
+}

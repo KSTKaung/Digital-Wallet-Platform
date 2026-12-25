@@ -21,6 +21,7 @@ import {
   QUEUE_OVERDUE_NOTE,
   QUEUE_PAGING_NOTE,
 } from './transferReviewText';
+import { formatRiskScore } from './riskScore';
 
 /**
  * `/admin/transfer-reviews` (COMPLIANCE_OFFICER): transfers held for review, soonest deadline
@@ -204,7 +205,7 @@ function QueueTable({
                   </span>
                 )}
               </td>
-              <td className="py-2 pr-4 text-right tabular-nums">{item.score ?? '—'}</td>
+              <td className="py-2 pr-4 text-right tabular-nums">{formatRiskScore(item.score)}</td>
               <td className="py-2">
                 {item.transferId !== undefined && (
                   <Link

@@ -38,7 +38,7 @@ describe('Investigations list', () => {
     expect(row.getByText('20 Dec 2026, 10:00')).toBeInTheDocument();
     expect(row.getByText('Open')).toBeInTheDocument();
     expect(row.getByText('250,000.00 THB')).toBeInTheDocument();
-    expect(row.getByText('90')).toBeInTheDocument();
+    expect(row.getByText('90 / 100')).toBeInTheDocument();
     expect(row.getByText('Not closed')).toBeInTheDocument();
     expect(row.getByRole('link', { name: /^Review of the investigation/ })).toHaveAttribute(
       'href',
@@ -115,7 +115,7 @@ describe('Investigations list', () => {
     expect(pager.getByText('Page 1 of 2')).toBeInTheDocument();
     await user.click(pager.getByRole('button', { name: 'Next page' }));
 
-    expect(await screen.findByText('77')).toBeInTheDocument();
+    expect(await screen.findByText('77 / 100')).toBeInTheDocument();
     expect(router.state.location.search).toBe('?status=CLOSED&page=2');
     expect(http.callsTo('GET', LIST)[1]!.search).toBe('?page=1&size=20&status=CLOSED');
     expect(screen.getByRole('heading', { name: 'Closed, page 2' })).toHaveFocus();

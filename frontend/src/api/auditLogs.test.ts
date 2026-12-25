@@ -7,6 +7,9 @@ import { page } from '../test/transferFixtures';
 import { ApiError } from './client';
 import {
   ADMIN_AUDIT_ACTIONS,
+  AUDIT_ACTION_GROUPS,
+  AUDIT_ACTION_LABELS,
+  auditActionOptionLabel,
   AUDIT_RESULTS,
   auditActionsFor,
   auditLogQueryString,
@@ -150,5 +153,29 @@ describe('action lists (doc 06 MVP-ADR-28, F5)', () => {
 
   it('lists the result values', () => {
     expect(AUDIT_RESULTS).toEqual(['SUCCESS', 'FAILURE', 'DENIED']);
+  });
+});
+
+describe('audit action labels and groups (spec 06 R25, UI-B12 B12-Q5)', () => {
+  it.each([
+    ['ADMIN', ADMIN_AUDIT_ACTIONS],
+    ['COMPLIANCE_OFFICER', COMPLIANCE_AUDIT_ACTIONS],
+  ] as const)('groups exactly the %s category, each action once', (role, category) => {
+    const grouped = AUDIT_ACTION_GROUPS[role].flatMap((group) => group.actions);
+    expect([...grouped].sort()).toEqual([...category].sort());
+    expect(new Set(grouped).size).toBe(grouped.length);
+  });
+
+  it('labels every action of both categories', () => {
+    for (const action of [...ADMIN_AUDIT_ACTIONS, ...COMPLIANCE_AUDIT_ACTIONS]) {
+      expect(AUDIT_ACTION_LABELS[action], action).toBeTruthy();
+    }
+  });
+
+  it('shows the label with the code in brackets, and an unknown code as it is', () => {
+    expect(auditActionOptionLabel('KYC_APPLICATION_APPROVE')).toBe(
+      'KYC application approved (KYC_APPLICATION_APPROVE)',
+    );
+    expect(auditActionOptionLabel('SOMETHING_NEW')).toBe('SOMETHING_NEW');
   });
 });

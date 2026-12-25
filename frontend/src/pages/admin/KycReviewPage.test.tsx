@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { endSession, setSession } from '../../auth/tokenStore';
 import { deferred, errorResponse, jsonResponse, stubFetch } from '../../test/http';
 import {
@@ -231,7 +231,7 @@ describe('Approve', () => {
     const http = setup({
       [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_DETAIL),
       [`POST ${APPROVE}`]: [
-        () => errorResponse(403, 'FORBIDDEN'),
+        () => errorResponse(500, 'SYSTEM_ERROR'),
         () => jsonResponse(200, APPROVED_DETAIL),
       ],
     });
@@ -240,12 +240,36 @@ describe('Approve', () => {
     await user.click(await screen.findByRole('button', { name: 'Approve' }));
     await user.click(screen.getByRole('button', { name: 'Yes, approve and create the wallet' }));
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Your staff role does not allow this action.');
+    expect(alert).toHaveTextContent('Something went wrong on our side.');
     expect(alert).toHaveFocus();
 
     await user.click(screen.getByRole('button', { name: 'Yes, approve and create the wallet' }));
     expect(await screen.findByText(APPROVED_MESSAGE)).toBeInTheDocument();
     expect(http.callsTo('POST', APPROVE)).toHaveLength(2);
+  });
+
+  it('on a 403 closes the panel and names both causes in the header, without a reload (R8)', async () => {
+    const user = userEvent.setup({ delay: null });
+    const http = setup({
+      [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_DETAIL),
+      [`POST ${APPROVE}`]: () =>
+        errorResponse(403, 'FORBIDDEN', 'A reviewer cannot decide their own application'),
+    });
+    renderRoute(PAGE);
+
+    await user.click(await screen.findByRole('button', { name: 'Approve' }));
+    await user.click(screen.getByRole('button', { name: 'Yes, approve and create the wallet' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(
+      'You cannot decide your own KYC application, and only a compliance officer can decide applications. Nothing has changed.',
+    );
+    expect(alert).toHaveFocus();
+    expect(
+      screen.queryByRole('heading', { name: 'Approve this application?' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeInTheDocument();
+    expect(http.callsTo('GET', DETAIL)).toHaveLength(1);
   });
 });
 
@@ -503,5 +527,105 @@ describe('Decision in flight', () => {
       await answer.promise;
     });
     expect(await screen.findByText(APPROVED_MESSAGE)).toBeInTheDocument();
+  });
+});
+
+describe('Rate limit (spec 06 R7)', () => {
+  const limited = (headers: Record<string, string>) => () =>
+    jsonResponse(
+      429,
+      { success: false, errorCode: 'RATE_LIMITED', message: 'x', correlationId: 'srv-1' },
+      headers,
+    );
+  const tick = (ms: number) =>
+    act(async () => {
+      vi.advanceTimersByTime(ms);
+    });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function limitedSetup(route: string, headers: Record<string, string>, after: () => Response) {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const http = setup({
+      [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_DETAIL),
+      [route]: [limited(headers), after],
+    });
+    renderRoute(PAGE);
+    return { user, http };
+  }
+
+  it('holds the approve confirmation with "Wait N s" until Retry-After has passed', async () => {
+    const { user, http } = limitedSetup(`POST ${APPROVE}`, { 'Retry-After': '2' }, () =>
+      jsonResponse(200, APPROVED_DETAIL),
+    );
+    await user.click(await screen.findByRole('button', { name: 'Approve' }));
+    await user.click(screen.getByRole('button', { name: 'Yes, approve and create the wallet' }));
+    await screen.findByRole('alert');
+
+    const button = screen.getByRole('button', { name: 'Wait 2 s' });
+    expect(button).toBeDisabled();
+    await tick(1000);
+    expect(button).toHaveTextContent('Wait 1 s');
+    await tick(1000);
+    expect(button).toHaveTextContent('Yes, approve and create the wallet');
+    expect(button).toBeEnabled();
+
+    await user.click(button);
+    expect(await screen.findByText(APPROVED_MESSAGE)).toBeInTheDocument();
+    expect(http.callsTo('POST', APPROVE)).toHaveLength(2);
+  });
+
+  it('holds the reject confirmation the same way', async () => {
+    const { user } = limitedSetup(`POST ${REJECT}`, { 'Retry-After': '1' }, () =>
+      jsonResponse(200, REJECTED_DETAIL),
+    );
+    const field = await openReject(user);
+    await user.type(field, 'The photo is not readable');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await user.click(screen.getByRole('button', { name: 'Yes, reject the application' }));
+    await screen.findByRole('alert');
+
+    expect(screen.getByRole('button', { name: 'Wait 1 s' })).toBeDisabled();
+    await tick(1000);
+    expect(screen.getByRole('button', { name: 'Yes, reject the application' })).toBeEnabled();
+  });
+
+  it('keeps the usual label and an enabled button without Retry-After', async () => {
+    const { user } = limitedSetup(`POST ${APPROVE}`, {}, () => jsonResponse(200, APPROVED_DETAIL));
+    await user.click(await screen.findByRole('button', { name: 'Approve' }));
+    await user.click(screen.getByRole('button', { name: 'Yes, approve and create the wallet' }));
+    await screen.findByRole('alert');
+
+    expect(
+      screen.getByRole('button', { name: 'Yes, approve and create the wallet' }),
+    ).toBeEnabled();
+  });
+});
+
+describe('Confirmation facts (spec 06 R21)', () => {
+  it('repeats the legal name, verification level and document type in each confirmation', async () => {
+    const user = userEvent.setup({ delay: null });
+    setup({ [`GET ${DETAIL}`]: () => jsonResponse(200, PENDING_DETAIL) });
+    renderRoute(PAGE);
+
+    await user.click(await screen.findByRole('button', { name: 'Approve' }));
+    const approving = within(screen.getByLabelText('The application you are approving'));
+    expect(approving.getByText('Legal name').nextElementSibling).toHaveTextContent(
+      'Somchai Jaidee',
+    );
+    expect(approving.getByText('Verification level').nextElementSibling).toHaveTextContent('Basic');
+    expect(approving.getByText('Document type').nextElementSibling).toHaveTextContent('ID card');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    const field = await openReject(user);
+    await user.type(field, 'The photo is not readable');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    const rejecting = within(screen.getByLabelText('The application you are rejecting'));
+    expect(rejecting.getByText('Legal name').nextElementSibling).toHaveTextContent(
+      'Somchai Jaidee',
+    );
   });
 });

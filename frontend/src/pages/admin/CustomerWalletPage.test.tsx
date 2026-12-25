@@ -1,11 +1,11 @@
-import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setSession } from '../../auth/tokenStore';
 import { deferred, errorResponse, jsonResponse, stubFetch } from '../../test/http';
 import { ADMIN, COMPLIANCE, CUSTOMER_ID } from '../../test/kycReviewFixtures';
 import { renderRoute } from '../../test/render';
-import { resultMessage } from './customerWalletText';
+import { CUSTOMER_GONE_MESSAGE, resultMessage } from './customerWalletText';
 
 const PAGE = '/admin/customers';
 const SEARCH = 'POST /api/v1/admin/customers/search';
@@ -215,7 +215,8 @@ describe('/admin/customers', () => {
     expect(card.getByRole('heading', { name: 'Name not on file' })).toBeInTheDocument();
     expect(card.getByText('Not started')).toBeInTheDocument();
     expect(card.getByText('No wallet')).toBeInTheDocument();
-    expect(card.queryByRole('button')).not.toBeInTheDocument();
+    // Only the Refresh of the details (U17), no status action.
+    expect(card.getAllByRole('button').map((button) => button.textContent)).toEqual(['Refresh']);
     expect(card.queryByLabelText('Reason')).not.toBeInTheDocument();
   });
 
@@ -235,7 +236,8 @@ describe('/admin/customers', () => {
 
     const card = within(await screen.findByRole('region', { name: 'Customer' }));
     expect(card.getByText('Closed')).toBeInTheDocument();
-    expect(card.queryByRole('button')).not.toBeInTheDocument();
+    // Only the Refresh of the details (U17), no status action.
+    expect(card.getAllByRole('button').map((button) => button.textContent)).toEqual(['Refresh']);
     expect(card.queryByLabelText('Reason')).not.toBeInTheDocument();
   });
 
@@ -472,6 +474,13 @@ describe('/admin/customers', () => {
       const confirm = dialog(title);
       expect(confirm.getByText(REASON)).toBeInTheDocument();
       expect(confirm.getByText('*******0123')).toBeInTheDocument();
+      // The masked customer it acts on (spec 06 R21, B12-Q4).
+      expect(confirm.getByText('Customer (masked)').nextElementSibling).toHaveTextContent(
+        'Somchai J.',
+      );
+      expect(confirm.getByText('Email (masked)').nextElementSibling).toHaveTextContent(
+        's***@example.com',
+      );
       expect(confirm.getByText(/the email does not include your reason/)).toBeInTheDocument();
       await user.dblClick(confirm.getByRole('button', { name: confirmLabel }));
       const busy = confirm.getByRole('button', { name: busyLabel });
@@ -545,6 +554,68 @@ describe('/admin/customers', () => {
     expect(http.callsTo('POST', `${BASE}/freeze`)).toHaveLength(2);
   });
 
+  describe('on a 429 from freeze (spec 06 R7)', () => {
+    const limited = (headers: Record<string, string>) => () =>
+      jsonResponse(
+        429,
+        { success: false, errorCode: 'RATE_LIMITED', message: 'x', correlationId: 'srv-1' },
+        headers,
+      );
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    async function freezeLimited(headers: Record<string, string>) {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      setSession(ADMIN, 900);
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      const http = stubFetch({
+        'GET /actuator/health': health,
+        [SEARCH]: () => jsonResponse(200, summary('ACTIVE')),
+        [FREEZE]: [limited(headers), () => jsonResponse(200, { status: 'FROZEN' })],
+        [SUMMARY_ROUTE]: () => jsonResponse(200, summary('FROZEN')),
+      });
+      renderRoute(PAGE);
+      await searchByEmail(user);
+      await user.type(await screen.findByLabelText('Reason'), REASON);
+      await user.click(screen.getByRole('button', { name: 'Freeze wallet' }));
+      await user.click(
+        dialog('Freeze this wallet?').getByRole('button', { name: 'Yes, freeze the wallet' }),
+      );
+      await dialog('Freeze this wallet?').findByRole('alert');
+      return { user, http };
+    }
+
+    it('shows "Wait N s" on the disabled confirm button until Retry-After has passed', async () => {
+      const { user, http } = await freezeLimited({ 'Retry-After': '2' });
+
+      const waiting = dialog('Freeze this wallet?').getByRole('button', { name: 'Wait 2 s' });
+      expect(waiting).toBeDisabled();
+      expect(dialog('Freeze this wallet?').getByRole('button', { name: 'Cancel' })).toBeEnabled();
+      await act(async () => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(waiting).toHaveTextContent('Wait 1 s');
+      await act(async () => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(waiting).toHaveTextContent('Yes, freeze the wallet');
+      expect(waiting).toBeEnabled();
+
+      await user.click(waiting);
+      expect(await screen.findByText(resultMessage('freeze', 'FROZEN'))).toBeInTheDocument();
+      expect(http.callsTo('POST', `${BASE}/freeze`)).toHaveLength(2);
+    });
+
+    it('keeps the usual label and an enabled button without Retry-After', async () => {
+      await freezeLimited({});
+
+      expect(
+        dialog('Freeze this wallet?').getByRole('button', { name: 'Yes, freeze the wallet' }),
+      ).toBeEnabled();
+    });
+  });
   it('puts a server 400 naming reason on the field and closes the dialog', async () => {
     const { user } = setup({
       [SEARCH]: () => jsonResponse(200, summary('ACTIVE')),
@@ -709,5 +780,134 @@ describe('/admin/customers', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Not available' })).toBeInTheDocument();
     expect(screen.queryByLabelText('Customer email')).not.toBeInTheDocument();
     expect(adminCalls(http)).toHaveLength(0);
+  });
+});
+
+describe('Refresh of the customer details (U17)', () => {
+  function card() {
+    return within(screen.getByRole('region', { name: 'Customer' }));
+  }
+
+  it('reads the summary again and shows the new status, keeping the typed reason', async () => {
+    const { user, http } = setup({
+      [SEARCH]: () => jsonResponse(200, summary('ACTIVE')),
+      [SUMMARY_ROUTE]: () => jsonResponse(200, summary('FROZEN')),
+    });
+    await searchByEmail(user);
+    await user.type(await screen.findByLabelText('Reason'), REASON);
+
+    await user.click(card().getByRole('button', { name: 'Refresh' }));
+
+    expect(await card().findByText('Frozen')).toBeInTheDocument();
+    expect(http.callsTo('GET', `${BASE}/wallet`)).toHaveLength(1);
+    expect(screen.getByLabelText('Reason')).toHaveValue(REASON);
+    expect(card().getByRole('button', { name: 'Refresh' })).toHaveFocus();
+  });
+
+  it('sends one read for a double click, and is disabled while it runs', async () => {
+    const answer = deferred<Response>();
+    const { user, http } = setup({
+      [SEARCH]: () => jsonResponse(200, summary('ACTIVE')),
+      [SUMMARY_ROUTE]: () => answer.promise,
+    });
+    await searchByEmail(user);
+    await screen.findByLabelText('Reason');
+
+    await user.dblClick(card().getByRole('button', { name: 'Refresh' }));
+    expect(card().getByRole('button', { name: 'Refreshing…' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Freeze wallet' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Search' })).toBeDisabled();
+    await act(async () => {
+      answer.resolve(jsonResponse(200, summary('ACTIVE')));
+      await answer.promise;
+    });
+    expect(await card().findByRole('button', { name: 'Refresh' })).toBeEnabled();
+    expect(http.callsTo('GET', `${BASE}/wallet`)).toHaveLength(1);
+  });
+
+  it('keeps the summary and the actions with a line when the read fails', async () => {
+    const { user } = setup({
+      [SEARCH]: () => jsonResponse(200, summary('ACTIVE')),
+      [SUMMARY_ROUTE]: [
+        () => errorResponse(500, 'SYSTEM_ERROR'),
+        () => jsonResponse(200, summary('ACTIVE')),
+      ],
+    });
+    await searchByEmail(user);
+    await screen.findByLabelText('Reason');
+
+    await user.click(card().getByRole('button', { name: 'Refresh' }));
+
+    expect(
+      await card().findByText(/The customer details could not be refreshed\./),
+    ).toBeInTheDocument();
+    expect(card().getByText('*******0123')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Freeze wallet' })).toBeEnabled();
+    await user.click(card().getByRole('button', { name: 'Refresh' }));
+    await waitFor(() =>
+      expect(card().queryByText(/could not be refreshed/)).not.toBeInTheDocument(),
+    );
+  });
+
+  it('goes back to the search with one message when the customer is gone', async () => {
+    const { user } = setup({
+      [SEARCH]: () => jsonResponse(200, summary('ACTIVE')),
+      [SUMMARY_ROUTE]: () => errorResponse(404, 'NOT_FOUND'),
+    });
+    await searchByEmail(user);
+    await screen.findByLabelText('Reason');
+
+    await user.click(card().getByRole('button', { name: 'Refresh' }));
+
+    expect(await screen.findByText(CUSTOMER_GONE_MESSAGE)).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Customer' })).not.toBeInTheDocument();
+    // The Refresh button left with the card, so the focus goes to the search field.
+    expect(screen.getByLabelText('Customer email')).toHaveFocus();
+  });
+
+  it('drops an earlier refresh failure once a freeze has re-read the summary', async () => {
+    const { user } = setup({
+      [SEARCH]: () => jsonResponse(200, summary('ACTIVE')),
+      [SUMMARY_ROUTE]: [
+        () => errorResponse(500, 'SYSTEM_ERROR'),
+        () => jsonResponse(200, summary('FROZEN')),
+      ],
+      [FREEZE]: () => jsonResponse(200, { status: 'FROZEN' }),
+    });
+    await searchByEmail(user);
+    await user.type(await screen.findByLabelText('Reason'), REASON);
+    await user.click(card().getByRole('button', { name: 'Refresh' }));
+    await card().findByText(/could not be refreshed/);
+
+    await user.click(screen.getByRole('button', { name: 'Freeze wallet' }));
+    await user.click(
+      dialog('Freeze this wallet?').getByRole('button', { name: 'Yes, freeze the wallet' }),
+    );
+
+    expect(await screen.findByText(resultMessage('freeze', 'FROZEN'))).toBeInTheDocument();
+    expect(card().queryByText(/could not be refreshed/)).not.toBeInTheDocument();
+  });
+
+  it('removes an earlier result notice that the fresh summary may contradict', async () => {
+    const { user } = setup({
+      [SEARCH]: () => jsonResponse(200, summary('ACTIVE')),
+      [FREEZE]: () => jsonResponse(200, { status: 'FROZEN' }),
+      [SUMMARY_ROUTE]: [
+        () => jsonResponse(200, summary('FROZEN')),
+        () => jsonResponse(200, summary('ACTIVE')),
+      ],
+    });
+    await searchByEmail(user);
+    await user.type(await screen.findByLabelText('Reason'), REASON);
+    await user.click(screen.getByRole('button', { name: 'Freeze wallet' }));
+    await user.click(
+      dialog('Freeze this wallet?').getByRole('button', { name: 'Yes, freeze the wallet' }),
+    );
+    await screen.findByText(resultMessage('freeze', 'FROZEN'));
+
+    await user.click(card().getByRole('button', { name: 'Refresh' }));
+
+    expect(await screen.findByRole('button', { name: 'Freeze wallet' })).toBeInTheDocument();
+    expect(screen.queryByText(resultMessage('freeze', 'FROZEN'))).not.toBeInTheDocument();
   });
 });

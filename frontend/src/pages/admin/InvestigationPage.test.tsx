@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setSession } from '../../auth/tokenStore';
 import { deferred, errorResponse, jsonResponse, stubFetch } from '../../test/http';
 import {
@@ -69,7 +69,7 @@ describe('Investigation detail', () => {
     expect(value('Outcome (staff only)', 'Investigation details')).toHaveTextContent('—');
     expect(value('Investigation ID', 'Investigation details')).toHaveTextContent(INVESTIGATION_ID);
 
-    expect(value('Score', 'Risk assessment')).toHaveTextContent('90');
+    expect(value('Score', 'Risk assessment')).toHaveTextContent('90 / 100');
     expect(value('Decision', 'Risk assessment')).toHaveTextContent('Block (BLOCK)');
     expect(value('Amount', 'Risk assessment')).toHaveTextContent('250,000.00 THB');
     expect(value('Assessed', 'Risk assessment')).toHaveTextContent(
@@ -372,5 +372,69 @@ describe('Closing an investigation', () => {
     answer.resolve(jsonResponse(200, CLOSED_DETAIL));
     expect(await screen.findByText(CLOSED_INVESTIGATION_MESSAGE)).toBeInTheDocument();
     expect(http.callsTo('POST', CLOSE)).toHaveLength(1);
+  });
+});
+
+describe('Rate limit on close (spec 06 R7)', () => {
+  const limited = (headers: Record<string, string>) => () =>
+    jsonResponse(
+      429,
+      { success: false, errorCode: 'RATE_LIMITED', message: 'x', correlationId: 'srv-1' },
+      headers,
+    );
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function closeLimited(headers: Record<string, string>) {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    setup({
+      [`GET ${DETAIL}`]: () => jsonResponse(200, OPEN_DETAIL),
+      [`POST ${CLOSE}`]: limited(headers),
+    });
+    renderRoute(PAGE);
+    await typeOutcome(user);
+    await user.click(screen.getByRole('button', { name: 'Close investigation' }));
+    await user.click(dialog().getByRole('button', { name: 'Yes, close it' }));
+    await dialog().findByRole('alert');
+  }
+
+  it('shows "Wait N s" on the disabled confirm button until Retry-After has passed', async () => {
+    await closeLimited({ 'Retry-After': '2' });
+
+    const button = dialog().getByRole('button', { name: 'Wait 2 s' });
+    expect(button).toBeDisabled();
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(button).toHaveTextContent('Wait 1 s');
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(button).toHaveTextContent('Yes, close it');
+    expect(button).toBeEnabled();
+  });
+
+  it('keeps the usual label and an enabled button without Retry-After', async () => {
+    await closeLimited({});
+
+    expect(dialog().getByRole('button', { name: 'Yes, close it' })).toBeEnabled();
+  });
+});
+
+describe('Order (spec 06 R10)', () => {
+  it('puts the close form after the details, assessment, transfer and sender', async () => {
+    setup({ [`GET ${DETAIL}`]: () => jsonResponse(200, OPEN_DETAIL) });
+    renderRoute(PAGE);
+    const close = await screen.findByRole('button', { name: 'Close investigation' });
+
+    for (const name of ['Investigation details', 'Risk assessment', 'Transfer', 'Sender']) {
+      expect(
+        screen.getByRole('region', { name }).compareDocumentPosition(close) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
   });
 });
