@@ -21,6 +21,8 @@ import { RequiredLegend } from '../../components/RequiredLegend';
 import { PRIMARY_BUTTON_CLASSES, SECONDARY_BUTTON_CLASSES } from '../../components/SubmitButton';
 import { TextAreaField } from '../../components/TextAreaField';
 import { UnsavedChangesGuard } from '../../components/UnsavedChangesGuard';
+import { useRateLimitWait } from '../../components/useRateLimitWait';
+import { DecisionFacts, type DecisionFact } from './DecisionFacts';
 import {
   APPROVE_TRANSFER_WARNING,
   REJECT_TRANSFER_REASON_FORMAT_HINT,
@@ -58,11 +60,14 @@ const DECISION_OVERRIDES: ErrorOverrides = {
  */
 export function TransferDecision({
   transferId,
+  facts,
   onStart,
   onDecided,
   onRefused,
 }: {
   transferId: string;
+  /** Repeated in each confirmation (spec 06 R21). */
+  facts: DecisionFact[];
   /** A decision panel opened: the page clears its previous notice. */
   onStart: () => void;
   onDecided: (result: TransferReviewDetail, decision: TransferDecisionKind) => void;
@@ -76,6 +81,8 @@ export function TransferDecision({
     null,
   );
   const { busy, run } = useSubmitGuard();
+  // A 429 with Retry-After disables the confirm buttons with "Wait N s" (B12-Q1).
+  const wait = useRateLimitWait();
   const legendId = useId();
 
   const approveButtonRef = useRef<HTMLButtonElement>(null);
@@ -142,6 +149,7 @@ export function TransferDecision({
       focusFirstInvalid();
       return;
     }
+    wait.startFrom(caught);
     setPanelError(describeError(caught, DECISION_OVERRIDES));
   };
 
@@ -231,16 +239,17 @@ export function TransferDecision({
             Approve this transfer?
           </h2>
           <p>{APPROVE_TRANSFER_WARNING}</p>
+          <DecisionFacts facts={facts} label="The transfer you are approving" />
           {panelError && <ErrorNotice error={panelError} />}
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={approve}
-              disabled={busy}
+              disabled={busy || wait.waiting}
               aria-busy={busy}
               className={PRIMARY_BUTTON_CLASSES}
             >
-              {busy ? 'Approving…' : 'Yes, approve and send the money'}
+              {busy ? 'Approving…' : wait.label('Yes, approve and send the money')}
             </button>
             <button
               type="button"
@@ -329,6 +338,7 @@ export function TransferDecision({
           Reject this transfer?
         </h2>
         <p>{REJECT_TRANSFER_WARNING}</p>
+        <DecisionFacts facts={facts} label="The transfer you are rejecting" />
         <figure className="space-y-1">
           <figcaption className="text-sm font-medium">Your reason (staff only)</figcaption>
           <blockquote className="rounded-md border border-warning-500 bg-white p-3 break-words whitespace-pre-wrap text-slate-900">
@@ -340,11 +350,11 @@ export function TransferDecision({
           <button
             type="button"
             onClick={reject}
-            disabled={busy}
+            disabled={busy || wait.waiting}
             aria-busy={busy}
             className={DANGER_BUTTON_CLASSES}
           >
-            {busy ? 'Rejecting…' : 'Yes, reject and return the money'}
+            {busy ? 'Rejecting…' : wait.label('Yes, reject and return the money')}
           </button>
           <button
             type="button"

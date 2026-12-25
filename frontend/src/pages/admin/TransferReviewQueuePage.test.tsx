@@ -44,7 +44,7 @@ describe('Transfer review queue', () => {
     expect(row.getByText('21 Nov 2026, 10:00')).toBeInTheDocument();
     expect(row.getByText('1 Jan 2099, 07:00')).toBeInTheDocument();
     expect(row.getAllByText('(Bangkok time)')).toHaveLength(2);
-    expect(row.getByText('70')).toBeInTheDocument();
+    expect(row.getByText('70 / 100')).toBeInTheDocument();
     expect(row.queryByText('Overdue')).not.toBeInTheDocument();
     expect(row.getByRole('link', { name: 'Review transfer TRF-20261121-0001' })).toHaveAttribute(
       'href',

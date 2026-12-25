@@ -192,7 +192,7 @@ describe('UI-B8 staff screens', () => {
       }),
     );
     expect(table.getByText('45,000.00 THB')).toHaveClass('text-right', 'tabular-nums');
-    expect(table.getByText('70')).toHaveClass('text-right', 'tabular-nums');
+    expect(table.getByText('70 / 100')).toHaveClass('text-right', 'tabular-nums');
   });
 
   it('shows the legend on both Wallet management forms', async () => {
@@ -272,7 +272,7 @@ describe('Investigation screens (UI-B10)', () => {
     const cells = within(row).getAllByRole('cell');
     const amount = cells.find((cell) => cell.textContent === '250,000.00 THB')!;
     expect(amount).toHaveClass('text-right', 'tabular-nums');
-    const score = cells.find((cell) => cell.textContent === '90')!;
+    const score = cells.find((cell) => cell.textContent === '90 / 100')!;
     expect(score).toHaveClass('text-right', 'tabular-nums');
   });
 });

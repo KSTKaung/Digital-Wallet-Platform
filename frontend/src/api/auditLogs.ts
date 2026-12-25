@@ -64,6 +64,101 @@ export const COMPLIANCE_AUDIT_ACTIONS: readonly string[] = [
   'INVESTIGATION_CLOSE',
 ];
 
+/**
+ * Plain labels for the Action select (spec 06 R25, UI-B12 B12-Q5). The select shows "Label (CODE)"
+ * and sends the code; the table keeps the raw code. Where an action is also recorded when it
+ * fails, the label names the event and the Result column gives the outcome.
+ */
+export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
+  WALLET_FREEZE: 'Wallet frozen',
+  WALLET_UNFREEZE: 'Wallet unfrozen',
+  STAFF_BOOTSTRAP: 'Staff account set up at startup',
+  LOGIN: 'Sign-in attempted',
+  LOGIN_LOCKOUT: 'Account locked after failed sign-ins',
+  LOGOUT: 'Signed out',
+  SESSION_REVOKED: 'Session ended after a refused refresh',
+  TOKEN_REFRESH: 'Session refreshed',
+  ACCESS_DENIED: 'Access refused',
+  CSRF_REFUSED: 'Request refused by the CSRF check',
+  EMAIL_SEND_FAILED: 'Email could not be sent',
+  CUSTOMER_SEARCH: 'Customer searched',
+  CUSTOMER_WALLET_READ: 'Customer wallet viewed',
+  AUDIT_LOG_READ: 'Audit log read',
+  REGISTER: 'Account registered',
+  OTP_ISSUE: 'Verification code sent',
+  OTP_VERIFY: 'Verification code checked',
+  PASSWORD_RESET_REQUEST: 'Password reset requested',
+  PASSWORD_RESET: 'Password reset',
+  PASSWORD_CHANGE: 'Password changed',
+  KYC_APPLICATION_CREATE: 'KYC application created',
+  KYC_APPLICATION_UPDATE: 'KYC application updated',
+  KYC_APPLICATION_SUBMIT: 'KYC application submitted',
+  KYC_APPLICATION_APPROVE: 'KYC application approved',
+  KYC_APPLICATION_REJECT: 'KYC application rejected',
+  CUSTOMER_PROFILE_UPDATE: 'Customer profile updated',
+  WALLET_CREATE: 'Wallet created',
+  WALLET_LOOKUP: 'Recipient wallet looked up',
+  DEPOSIT: 'Deposit recorded',
+  WITHDRAWAL: 'Withdrawal recorded',
+  TRANSFER: 'Transfer requested',
+  RISK_DECISION: 'Risk assessed',
+  TRANSFER_REVIEW: 'Transfer review decided',
+  INVESTIGATION_CLOSE: 'Investigation closed',
+};
+
+export interface AuditActionGroup {
+  label: string;
+  actions: readonly string[];
+}
+
+/** The select's option groups per role (B12-Q5); together they hold exactly the role's category. */
+export const AUDIT_ACTION_GROUPS: Readonly<Record<AuditRole, readonly AuditActionGroup[]>> = {
+  ADMIN: [
+    { label: 'Wallet', actions: ['WALLET_FREEZE', 'WALLET_UNFREEZE'] },
+    {
+      label: 'Sign-in and sessions',
+      actions: ['LOGIN', 'LOGIN_LOCKOUT', 'LOGOUT', 'SESSION_REVOKED', 'TOKEN_REFRESH'],
+    },
+    { label: 'Security', actions: ['ACCESS_DENIED', 'CSRF_REFUSED', 'STAFF_BOOTSTRAP'] },
+    {
+      label: 'Account',
+      actions: [
+        'REGISTER',
+        'OTP_ISSUE',
+        'OTP_VERIFY',
+        'PASSWORD_RESET_REQUEST',
+        'PASSWORD_RESET',
+        'PASSWORD_CHANGE',
+        'EMAIL_SEND_FAILED',
+      ],
+    },
+    { label: 'Customer search', actions: ['CUSTOMER_SEARCH', 'CUSTOMER_WALLET_READ'] },
+    { label: 'Audit log', actions: ['AUDIT_LOG_READ'] },
+  ],
+  COMPLIANCE_OFFICER: [
+    {
+      label: 'KYC',
+      actions: [
+        'KYC_APPLICATION_CREATE',
+        'KYC_APPLICATION_UPDATE',
+        'KYC_APPLICATION_SUBMIT',
+        'KYC_APPLICATION_APPROVE',
+        'KYC_APPLICATION_REJECT',
+      ],
+    },
+    { label: 'Customer', actions: ['CUSTOMER_PROFILE_UPDATE', 'WALLET_CREATE', 'WALLET_LOOKUP'] },
+    { label: 'Money', actions: ['DEPOSIT', 'WITHDRAWAL', 'TRANSFER'] },
+    { label: 'Risk and review', actions: ['RISK_DECISION', 'TRANSFER_REVIEW'] },
+    { label: 'Investigations', actions: ['INVESTIGATION_CLOSE'] },
+  ],
+};
+
+/** "KYC application approved (KYC_APPLICATION_APPROVE)"; an unknown code is shown as it is. */
+export function auditActionOptionLabel(code: string): string {
+  const label = AUDIT_ACTION_LABELS[code];
+  return label === undefined ? code : `${label} (${code})`;
+}
+
 /** The actions the select offers a role. */
 export function auditActionsFor(role: AuditRole): readonly string[] {
   return role === 'ADMIN' ? ADMIN_AUDIT_ACTIONS : COMPLIANCE_AUDIT_ACTIONS;

@@ -26,6 +26,7 @@ import {
   NO_TRANSFER_MESSAGE,
 } from './investigationText';
 import { riskDecisionLabel, ruleLabel } from './transferReviewText';
+import { formatRiskScore } from './riskScore';
 
 /**
  * `/admin/investigations/:investigationId` (COMPLIANCE_OFFICER): the investigation, its risk
@@ -147,6 +148,10 @@ function Investigation({ investigationId }: { investigationId: string }) {
         {notice?.kind === 'stale' && <ErrorNotice error={notice.error} />}
       </Card>
       <InvestigationSection detail={detail} />
+      <AssessmentSection detail={detail} />
+      <TransferSection detail={detail} />
+      <SenderSection detail={detail} />
+      {/* The close form comes after everything the outcome is based on (spec 06 R10). */}
       {open && (
         <InvestigationClose
           investigationId={investigationId}
@@ -155,9 +160,6 @@ function Investigation({ investigationId }: { investigationId: string }) {
           onNotFound={onNotFound}
         />
       )}
-      <AssessmentSection detail={detail} />
-      <TransferSection detail={detail} />
-      <SenderSection detail={detail} />
     </div>
   );
 }
@@ -249,7 +251,7 @@ function AssessmentSection({ detail }: { detail: InvestigationDetail }) {
     <Section id="investigation-assessment" title="Risk assessment">
       <dl className="space-y-2 text-sm">
         <Row term="Score">
-          <span className="tabular-nums">{assessment?.score ?? '—'}</span>
+          <span className="tabular-nums">{formatRiskScore(assessment?.score)}</span>
         </Row>
         <Row term="Decision">
           <Code code={assessment?.decision} label={riskDecisionLabel(assessment?.decision)} />

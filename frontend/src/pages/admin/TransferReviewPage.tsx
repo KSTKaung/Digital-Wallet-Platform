@@ -21,6 +21,7 @@ import { StatusChip } from '../../components/StatusChip';
 import { LINK_CLASSES } from '../../components/SubmitButton';
 import { formatMoney } from '../../format/money';
 import { TransferLedger, TransferStatusChip } from '../transfer/TransferParts';
+import type { DecisionFact } from './DecisionFacts';
 import { TransferDecision, type RefusalKind, type TransferDecisionKind } from './TransferDecision';
 import {
   decidedByLabel,
@@ -36,6 +37,7 @@ import {
   systemReasonLabel,
   TRANSFER_REVIEW_NOT_FOUND_MESSAGE,
 } from './transferReviewText';
+import { formatRiskScore } from './riskScore';
 
 /**
  * `/admin/transfer-reviews/:transferId` (COMPLIANCE_OFFICER): any transfer that was ever held for
@@ -178,17 +180,19 @@ function TransferReview({ transferId }: { transferId: string }) {
         )}
       </Card>
       <TransferSection transfer={transfer} overdue={overdue} />
+      <RiskSection transfer={transfer} />
+      <PartiesSection transfer={transfer} />
+      <HistorySection history={transfer.history ?? []} />
+      {/* The decision comes after everything it is based on (spec 06 R10). */}
       {transfer.status === 'PENDING_REVIEW' && transfer.transferId !== undefined && (
         <TransferDecision
           transferId={transfer.transferId}
+          facts={transferDecisionFacts(transfer)}
           onStart={onStart}
           onDecided={onDecided}
           onRefused={onRefused}
         />
       )}
-      <RiskSection transfer={transfer} />
-      <PartiesSection transfer={transfer} />
-      <HistorySection history={transfer.history ?? []} />
     </div>
   );
 }
@@ -303,7 +307,7 @@ function RiskSection({ transfer }: { transfer: TransferReviewDetail }) {
     <Section id="transfer-review-risk" title="Risk assessment">
       <dl className="space-y-2 text-sm">
         <Row term="Score">
-          <span className="tabular-nums">{risk?.score ?? '—'}</span>
+          <span className="tabular-nums">{formatRiskScore(risk?.score)}</span>
         </Row>
         <Row term="Decision">
           <Code code={risk?.decision} label={riskDecisionLabel(risk?.decision)} />
@@ -346,6 +350,23 @@ function RiskSection({ transfer }: { transfer: TransferReviewDetail }) {
       )}
     </Section>
   );
+}
+
+/** What the transfer confirmations repeat (B12-Q4). */
+function transferDecisionFacts(transfer: TransferReviewDetail): DecisionFact[] {
+  const name = (party: TransferReviewDetail['sender']) =>
+    [party?.firstName, party?.lastName].filter(Boolean).join(' ') || '—';
+  return [
+    {
+      term: 'Amount',
+      value: (
+        <span className="tabular-nums">{formatMoney(transfer.amount, transfer.currency)}</span>
+      ),
+    },
+    { term: 'Reference', value: <span className="font-mono">{transfer.reference ?? '—'}</span> },
+    { term: 'Sender', value: name(transfer.sender) },
+    { term: 'Recipient', value: name(transfer.recipient) },
+  ];
 }
 
 function PartiesSection({ transfer }: { transfer: TransferReviewDetail }) {

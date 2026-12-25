@@ -1,4 +1,12 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from 'react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type RefObject,
+} from 'react';
 import {
   freezeCustomerWallet,
   getCustomerWalletSummary,
@@ -23,11 +31,13 @@ import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ErrorNotice } from '../../components/ErrorNotice';
 import { useFocusFirstInvalid, useFocusOn, useSubmitGuard } from '../../components/formHooks';
 import { Notice } from '../../components/Notice';
+import { RefreshFailed } from '../../components/RefreshFailed';
 import { RequiredLegend } from '../../components/RequiredLegend';
 import { StatusChip } from '../../components/StatusChip';
 import { TextAreaField } from '../../components/TextAreaField';
 import { TextField } from '../../components/TextField';
 import { UnsavedChangesGuard } from '../../components/UnsavedChangesGuard';
+import { useRateLimitWait } from '../../components/useRateLimitWait';
 import {
   accountStatusLabel,
   accountStatusTone,
@@ -100,6 +110,22 @@ export function CustomerWalletPage() {
   const [confirming, setConfirming] = useState<WalletStatusAction | null>(null);
   const [dialogError, setDialogError] = useState<DescribedError | null>(null);
   const [result, setResult] = useState<string | null>(null);
+  // U17: a manual Refresh of the summary; a failure keeps the summary on screen.
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState<{ error: unknown } | null>(null);
+  // A browser moves the focus off a button that becomes disabled, so Refresh gets it back.
+  const refreshFocus = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const target = refreshFocus.current;
+    if (refreshing || !target) {
+      return;
+    }
+    refreshFocus.current = null;
+    const active = document.activeElement;
+    if (target.isConnected && (active === null || active === document.body)) {
+      target.focus();
+    }
+  }, [refreshing]);
 
   // A 429 with Retry-After: the end time is fixed once; the remaining seconds are derived from it.
   const [limit, setLimit] = useState<{ endsAt: number; initial: number } | null>(null);
@@ -114,6 +140,7 @@ export function CustomerWalletPage() {
   const latest = useRef(0);
   const search = useSubmitGuard();
   const change = useSubmitGuard();
+  const wait = useRateLimitWait();
 
   const searchFormRef = useRef<HTMLFormElement>(null);
   const reasonFormRef = useRef<HTMLFormElement>(null);
@@ -158,6 +185,7 @@ export function CustomerWalletPage() {
     setConfirming(null);
     setDialogError(null);
     setResult(null);
+    setRefreshError(null);
   };
 
   const changeMode = (next: SearchMode) => {
@@ -255,6 +283,7 @@ export function CustomerWalletPage() {
   /** Reads the summary again (a 404 clears the customer); an answer that is not the latest is dropped. */
   const reread = async (customerId: string, notice: string | null): Promise<void> => {
     const mine = ++latest.current;
+    setRefreshError(null);
     try {
       const fresh = await getCustomerWalletSummary(customerId);
       if (mine !== latest.current) return;
@@ -273,6 +302,47 @@ export function CustomerWalletPage() {
       setResult(notice);
       setOutcome({ kind: 'error', error: describeError(caught, STAFF_ERROR_OVERRIDES) });
     }
+  };
+
+  /**
+   * Reads the summary again on request (U17). It shares the action guard, so it never overlaps a
+   * freeze, an unfreeze or another read. Each read is audited (CUSTOMER_WALLET_READ), so there is
+   * no refresh on window focus. A failure keeps the summary with a RefreshFailed line.
+   */
+  const refreshSummary = () => {
+    if (!summary || search.busy) {
+      return;
+    }
+    const customerId = summary.customerId;
+    const active = document.activeElement;
+    refreshFocus.current = active instanceof HTMLButtonElement ? active : null;
+    void change.run(async () => {
+      const mine = ++latest.current;
+      setRefreshing(true);
+      try {
+        const fresh = await getCustomerWalletSummary(customerId);
+        if (mine !== latest.current) return;
+        setSummary(fresh);
+        setRefreshError(null);
+        // An earlier result may no longer match what the fresh summary shows.
+        setResult(null);
+      } catch (caught) {
+        if (mine !== latest.current) return;
+        if (caught instanceof ApiError && caught.status === 404) {
+          clearCustomer();
+          setOutcome({ kind: 'info', message: CUSTOMER_GONE_MESSAGE });
+          // Refresh leaves with the card: the focus goes to the search field to search again.
+          refreshFocus.current =
+            searchFormRef.current?.querySelector<HTMLElement>(
+              'input[name="email"], input[name="walletNumber"]',
+            ) ?? null;
+          return;
+        }
+        setRefreshError({ error: caught });
+      } finally {
+        setRefreshing(false);
+      }
+    });
   };
 
   const confirm = () =>
@@ -302,6 +372,7 @@ export function CustomerWalletPage() {
           setOutcome({ kind: 'info', message: CUSTOMER_WALLET_NOT_FOUND_MESSAGE });
           return;
         }
+        wait.startFrom(caught);
         setDialogError(describeError(caught, OVERRIDES));
         return;
       }
@@ -427,7 +498,33 @@ export function CustomerWalletPage() {
 
       {summary && (
         <Card aria-labelledby="customer-summary-heading">
-          <CardHeader title="Customer" id="customer-summary-heading" />
+          <CardHeader
+            title="Customer"
+            id="customer-summary-heading"
+            actions={
+              !stale && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={refreshSummary}
+                  busy={refreshing}
+                  busyText="Refreshing…"
+                  disabled={search.busy || change.busy}
+                >
+                  Refresh
+                </Button>
+              )
+            }
+          />
+          {refreshError && (
+            <div className="mb-3">
+              <RefreshFailed
+                error={refreshError.error}
+                what="customer details"
+                overrides={STAFF_ERROR_OVERRIDES}
+              />
+            </div>
+          )}
           <SummaryDetails summary={summary} headingRef={summaryHeadingRef} />
           {action && (
             <form
@@ -480,7 +577,8 @@ export function CustomerWalletPage() {
       <ConfirmDialog
         open={confirming !== null}
         title={confirming ? CONFIRM_HEADINGS[confirming] : ''}
-        confirmLabel={confirming ? CONFIRM_BUTTONS[confirming] : ''}
+        confirmLabel={confirming ? wait.label(CONFIRM_BUTTONS[confirming]) : ''}
+        confirmDisabled={wait.waiting}
         busyText={confirming ? BUSY_BUTTONS[confirming] : undefined}
         tone={confirming === 'freeze' ? 'danger' : 'primary'}
         busy={change.busy}
@@ -493,6 +591,14 @@ export function CustomerWalletPage() {
             <p>{CONFIRM_WARNINGS[confirming]}</p>
             <p className="mt-2">{CONFIRM_REPEAT_NOTES[confirming]}</p>
             <dl className="mt-2 space-y-2">
+              <div>
+                <dt className="font-medium">Customer (masked)</dt>
+                <dd className="break-words">{summary?.maskedLegalName ?? NO_LEGAL_NAME_MESSAGE}</dd>
+              </div>
+              <div>
+                <dt className="font-medium">Email (masked)</dt>
+                <dd className="break-words">{summary?.maskedEmail ?? '—'}</dd>
+              </div>
               <div>
                 <dt className="font-medium">Wallet</dt>
                 <dd className="font-mono">{wallet?.maskedWalletNumber}</dd>

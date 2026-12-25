@@ -25,6 +25,7 @@ import {
   isInvestigationFilter,
   type InvestigationFilter,
 } from './investigationText';
+import { formatRiskScore } from './riskScore';
 
 /**
  * The filter from `?status=` (not sensitive). A missing or unknown value is the default (Open).
@@ -234,7 +235,7 @@ function InvestigationTable({
               <td className="py-2 pr-4 text-right whitespace-nowrap tabular-nums">
                 {formatMoney(item.amount, item.currency)}
               </td>
-              <td className="py-2 pr-4 text-right tabular-nums">{item.score ?? '—'}</td>
+              <td className="py-2 pr-4 text-right tabular-nums">{formatRiskScore(item.score)}</td>
               <td className="py-2 pr-4">
                 <BangkokTime value={item.closedAt} fallback="Not closed" />
               </td>
