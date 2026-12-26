@@ -359,9 +359,20 @@ describe('Transfer page: confirm and result', () => {
     // Only a completed transfer has a receipt (B7-Q3).
     expect(result.getByRole('link', { name: 'View transfer details' })).toBeInTheDocument();
     expect(result.queryByRole('link', { name: 'View receipt' })).not.toBeInTheDocument();
+    // The primary action comes first (UI-B14, F18).
+    const back = result.getByRole('link', { name: 'Back to your wallet' });
+    expect(back.className).toContain('bg-primary-600');
+    expect(
+      back.compareDocumentPosition(result.getByRole('link', { name: 'View transfer details' })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
 
     await user.click(result.getByRole('button', { name: 'Cancel transfer' }));
     expect(screen.getByRole('heading', { name: 'Cancel this transfer?' })).toHaveFocus();
+    // Ending the transfer is a danger action, as the staff reject (UI-B14, F4).
+    expect(screen.getByRole('button', { name: 'Yes, cancel the transfer' }).className).toContain(
+      'bg-danger-600',
+    );
     await user.click(screen.getByRole('button', { name: 'Yes, cancel the transfer' }));
 
     const cancelled = within(await screen.findByRole('region', { name: 'Transfer cancelled' }));

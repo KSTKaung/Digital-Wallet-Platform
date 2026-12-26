@@ -648,14 +648,14 @@ describe('KycPage freshness (no polling)', () => {
     renderRoute('/kyc');
 
     await screen.findByRole('heading', { name: 'Waiting for review' });
-    await user.click(screen.getByRole('button', { name: 'Refresh status' }));
+    await user.click(screen.getByRole('button', { name: 'Refresh' }));
 
     expect(screen.getByRole('button', { name: 'Refreshing…' })).toBeDisabled();
     expect(screen.getByRole('heading', { name: 'Waiting for review' })).toBeInTheDocument();
     second.resolve(jsonResponse(200, status('APPROVED', 'BASIC', true)));
 
     expect(await screen.findByRole('link', { name: 'Go to your wallet' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Refresh status' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled();
     expect(http.callsTo('GET', '/api/v1/kyc/status')).toHaveLength(2);
   });
 
@@ -705,7 +705,7 @@ describe('KycPage freshness (no polling)', () => {
 
     expect(screen.getByRole('heading', { name: 'Waiting for review' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Submit for review' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Refresh status' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled();
   });
 
   it('keeps the last status and shows the error when a refresh fails', async () => {
@@ -720,7 +720,7 @@ describe('KycPage freshness (no polling)', () => {
     renderRoute('/kyc');
 
     await screen.findByRole('heading', { name: 'Waiting for review' });
-    await user.click(screen.getByRole('button', { name: 'Refresh status' }));
+    await user.click(screen.getByRole('button', { name: 'Refresh' }));
 
     expect(await screen.findByText(/The status could not be refreshed/)).toHaveTextContent(
       'Reference: srv-1',
@@ -959,12 +959,10 @@ describe('KycPage stepper (step 1 from the profile, steps 2-4 from the status)',
 
     expect(await screen.findByRole('heading', { name: 'Waiting for review' })).toBeInTheDocument();
     expect(statusPanel().getByText('Verification under review')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Refresh status' })).toBeEnabled();
-    await user.click(screen.getByRole('button', { name: 'Refresh status' }));
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: 'Refresh' }));
 
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Refresh status' })).toBeEnabled(),
-    );
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled());
     expect(http.callsTo('GET', '/api/v1/kyc/status')).toHaveLength(2);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 
@@ -998,7 +996,7 @@ describe('KycPage stepper (step 1 from the profile, steps 2-4 from the status)',
 
     await screen.findByRole('heading', { name: 'Apply' });
     await waitFor(() => expect(stepTexts()[0]).toBe('Personal details|Current'));
-    await user.click(screen.getByRole('button', { name: 'Refresh status' }));
+    await user.click(screen.getByRole('button', { name: 'Refresh' }));
 
     await waitFor(() => expect(stepTexts()[0]).toBe('Personal details|Done'));
     expect(http.callsTo('GET', ME)).toHaveLength(2);
@@ -1245,10 +1243,12 @@ describe('KycPage legends, hint, title and chip', () => {
 
     await screen.findByRole('heading', { name: 'Waiting for review' });
     expect(statusPanel().getByText('Verification under review').className).toMatch(/rounded-full/);
-    await user.click(screen.getByRole('button', { name: 'Refresh status' }));
-    expect((await screen.findByText(/The status could not be refreshed/)).className).toContain(
-      'text-danger-700',
-    );
+    await user.click(screen.getByRole('button', { name: 'Refresh' }));
+    const line = await screen.findByText(/The status could not be refreshed/);
+    expect(line.className).toContain('text-danger-700');
+    // The shared polite line, as every refresh failure (UI-B14, F9).
+    expect(line).toHaveAttribute('role', 'status');
+    expect(screen.getByRole('button', { name: 'Refresh' }).querySelector('svg')).not.toBeNull();
   });
 
   it('has no dark: classes on the page, including one that shows times', async () => {

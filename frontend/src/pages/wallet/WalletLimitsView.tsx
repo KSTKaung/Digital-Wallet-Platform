@@ -31,7 +31,12 @@ function LimitsUnavailable({ error }: { error: DescribedError | null }) {
   return (
     <p className="text-sm text-slate-700">
       Your limits could not be loaded.{error ? ` ${error.message}` : ''}
-      {error?.correlationId ? ` Reference: ${error.correlationId}` : ''}
+      {error?.correlationId && (
+        <>
+          {' '}
+          Reference: <span className="font-mono">{error.correlationId}</span>
+        </>
+      )}
     </p>
   );
 }

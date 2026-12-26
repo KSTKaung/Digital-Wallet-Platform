@@ -181,6 +181,23 @@ describe('Overview (UI-B6)', () => {
     expect(region('Latest transactions').getAllByRole('listitem')).toHaveLength(5);
   });
 
+  it('a failed wallet refresh is the shared polite line with a mono reference (UI-B14, F9, F21)', async () => {
+    const user = userEvent.setup({ delay: null });
+    await renderOverview({
+      'GET /api/v1/wallet': [
+        () => jsonResponse(200, ACTIVE_WALLET),
+        () => errorResponse(500, 'SYSTEM_ERROR'),
+      ],
+    });
+
+    await user.click(region('Balance').getByRole('button', { name: 'Refresh' }));
+
+    const line = await region('Balance').findByText(/The wallet could not be refreshed./);
+    expect(line).toHaveAttribute('role', 'status');
+    expect(within(line).getByText('srv-1')).toHaveClass('font-mono');
+    expect(region('Balance').getByText('1,500.50 THB')).toBeInTheDocument();
+  });
+
   it('refetches both on window focus', async () => {
     const { http } = await renderOverview();
     await region('Latest transactions').findAllByRole('listitem');

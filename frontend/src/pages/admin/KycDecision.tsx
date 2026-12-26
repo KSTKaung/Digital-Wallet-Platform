@@ -14,12 +14,11 @@ import {
   type DescribedError,
   type ErrorOverrides,
 } from '../../api/errorMessages';
-import { buttonClasses } from '../../components/Button';
+import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { ErrorNotice } from '../../components/ErrorNotice';
 import { useFocusFirstInvalid, useFocusOn, useSubmitGuard } from '../../components/formHooks';
 import { RequiredLegend } from '../../components/RequiredLegend';
-import { PRIMARY_BUTTON_CLASSES, SECONDARY_BUTTON_CLASSES } from '../../components/SubmitButton';
 import { TextAreaField } from '../../components/TextAreaField';
 import { UnsavedChangesGuard } from '../../components/UnsavedChangesGuard';
 import { useRateLimitWait } from '../../components/useRateLimitWait';
@@ -33,9 +32,6 @@ import {
   rejectReasonError,
 } from './kycReviewText';
 import { staffReasonLength } from './staffReason';
-
-/** The last step of a rejection (spec 06 R11). */
-const DANGER_BUTTON_CLASSES = buttonClasses({ variant: 'danger' });
 
 export type KycDecisionKind = 'approved' | 'rejected';
 
@@ -197,22 +193,12 @@ export function KycDecision({
       <>
         {guard}
         <div className="flex flex-wrap gap-2">
-          <button
-            ref={approveButtonRef}
-            type="button"
-            onClick={() => open('approve')}
-            className={PRIMARY_BUTTON_CLASSES}
-          >
+          <Button ref={approveButtonRef} onClick={() => open('approve')} variant="primary">
             Approve
-          </button>
-          <button
-            ref={rejectButtonRef}
-            type="button"
-            onClick={() => open('rejectEdit')}
-            className={SECONDARY_BUTTON_CLASSES}
-          >
+          </Button>
+          <Button ref={rejectButtonRef} onClick={() => open('rejectEdit')} variant="secondary">
             Reject
-          </button>
+          </Button>
         </div>
       </>
     );
@@ -241,23 +227,18 @@ export function KycDecision({
           <DecisionFacts facts={facts} label="The application you are approving" />
           {panelError && <ErrorNotice error={panelError} />}
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
+            <Button
               onClick={approve}
-              disabled={busy || wait.waiting}
-              aria-busy={busy}
-              className={PRIMARY_BUTTON_CLASSES}
+              disabled={wait.waiting}
+              variant="primary"
+              busy={busy}
+              busyText="Approving…"
             >
-              {busy ? 'Approving…' : wait.label('Yes, approve and create the wallet')}
-            </button>
-            <button
-              type="button"
-              onClick={close}
-              disabled={busy}
-              className={SECONDARY_BUTTON_CLASSES}
-            >
+              {wait.label('Yes, approve and create the wallet')}
+            </Button>
+            <Button onClick={close} disabled={busy} variant="secondary">
               Cancel
-            </button>
+            </Button>
           </div>
         </Card>
       </>
@@ -305,12 +286,12 @@ export function KycDecision({
               counter={{ max: KYC_REJECTION_REASON_MAX_LENGTH, count: staffReasonLength }}
             />
             <div className="flex flex-wrap gap-2">
-              <button type="submit" className={PRIMARY_BUTTON_CLASSES}>
+              <Button type="submit" variant="primary">
                 Continue
-              </button>
-              <button type="button" onClick={close} className={SECONDARY_BUTTON_CLASSES}>
+              </Button>
+              <Button onClick={close} variant="secondary">
                 Cancel
-              </button>
+              </Button>
             </div>
           </form>
         </Card>
@@ -346,35 +327,29 @@ export function KycDecision({
         </figure>
         {panelError && <ErrorNotice error={panelError} />}
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
+          <Button
             onClick={reject}
-            disabled={busy || wait.waiting}
-            aria-busy={busy}
-            className={DANGER_BUTTON_CLASSES}
+            disabled={wait.waiting}
+            variant="danger"
+            busy={busy}
+            busyText="Rejecting…"
           >
-            {busy ? 'Rejecting…' : wait.label('Yes, reject the application')}
-          </button>
-          <button
-            type="button"
+            {wait.label('Yes, reject the application')}
+          </Button>
+          <Button
             onClick={() => {
               setPanelError(null);
               setStage('rejectEdit');
               setFocusReason((n) => n + 1);
             }}
             disabled={busy}
-            className={SECONDARY_BUTTON_CLASSES}
+            variant="secondary"
           >
             Change the reason
-          </button>
-          <button
-            type="button"
-            onClick={close}
-            disabled={busy}
-            className={SECONDARY_BUTTON_CLASSES}
-          >
+          </Button>
+          <Button onClick={close} disabled={busy} variant="secondary">
             Cancel
-          </button>
+          </Button>
         </div>
       </Card>
     </>

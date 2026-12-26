@@ -9,7 +9,7 @@ import {
   useDraftIdempotencyKey,
 } from '../../api/idempotency';
 import { deposit, withdraw, type MoneyMovement } from '../../api/wallet';
-import { Button } from '../../components/Button';
+import { Button, ButtonLink } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { ErrorNotice, InfoNotice } from '../../components/ErrorNotice';
 import {
@@ -25,12 +25,7 @@ import { MoneyReview } from '../../components/MoneyReview';
 import { RequiredLegend } from '../../components/RequiredLegend';
 import { LoadingSkeleton } from '../../components/Skeleton';
 import { Stepper } from '../../components/Stepper';
-import {
-  LINK_CLASSES,
-  PRIMARY_BUTTON_CLASSES,
-  SECONDARY_BUTTON_CLASSES,
-  SubmitButton,
-} from '../../components/SubmitButton';
+import { LINK_CLASSES, SubmitButton } from '../../components/SubmitButton';
 import { TextField } from '../../components/TextField';
 import { UnsavedChangesGuard } from '../../components/UnsavedChangesGuard';
 import { checkAmount, CURRENCY, formatMoney } from '../../format/money';
@@ -163,9 +158,9 @@ export function MoneyMovementPage({ kind }: { kind: MovementKind }) {
       {load.kind === 'kycRequired' && <KycRequiredNotice />}
       {load.kind === 'error' && (
         <ErrorNotice error={load.error}>
-          <button type="button" onClick={retry} className={`${SECONDARY_BUTTON_CLASSES} mt-2`}>
+          <Button onClick={retry} variant="secondary" className="mt-2">
             Try again
-          </button>
+          </Button>
         </ErrorNotice>
       )}
       {load.kind === 'loaded' && (
@@ -340,9 +335,9 @@ function FormStep({
           <SubmitButton busy={false} busyText="">
             Review
           </SubmitButton>
-          <Link to="/" className={SECONDARY_BUTTON_CLASSES}>
+          <ButtonLink to="/" variant="secondary">
             Cancel
-          </Link>
+          </ButtonLink>
         </div>
       </form>
     </Card>
@@ -523,7 +518,7 @@ function ResultStep({
         <dt className="font-medium">Amount</dt>
         <dd className="font-semibold tabular-nums">{formatMoney(result.amount, CURRENCY)}</dd>
         <dt className="font-medium">Reference</dt>
-        <dd className="break-all">{result.reference ?? '—'}</dd>
+        <dd className="font-mono break-all">{result.reference ?? '—'}</dd>
         <dt className="font-medium">Status</dt>
         <dd>{movementStatusLabel(result.status)}</dd>
         <dt className="font-medium">Ledger</dt>
@@ -533,12 +528,12 @@ function ResultStep({
       </dl>
       <p className="text-sm text-slate-700">{SIMULATED_MONEY_NOTE}</p>
       <div className="flex flex-wrap gap-2">
-        <Link to="/wallet" className={PRIMARY_BUTTON_CLASSES}>
+        <ButtonLink to="/wallet" variant="primary">
           Back to your wallet
-        </Link>
-        <button type="button" onClick={onAgain} className={SECONDARY_BUTTON_CLASSES}>
+        </ButtonLink>
+        <Button onClick={onAgain} variant="secondary">
           {text.again}
-        </button>
+        </Button>
       </div>
     </Card>
   );

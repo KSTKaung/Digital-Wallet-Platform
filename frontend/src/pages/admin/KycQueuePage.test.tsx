@@ -137,7 +137,8 @@ describe('KYC review queue', () => {
     setup({ [`GET ${LIST}`]: () => jsonResponse(200, page([], 0, 0, 0)) });
     renderRoute(`/admin/kyc${query}`);
 
-    expect(await screen.findByText(message)).toBeInTheDocument();
+    // An EmptyState, as every list page (UI-B14, F20).
+    expect(await screen.findByText(message)).toHaveClass('font-semibold');
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 

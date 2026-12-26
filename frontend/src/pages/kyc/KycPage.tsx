@@ -25,10 +25,11 @@ import { BangkokTime } from '../../components/BangkokTime';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { RefreshButton } from '../../components/RefreshButton';
+import { RefreshFailed } from '../../components/RefreshFailed';
 import { useRefetchOnFocus } from '../../components/dataHooks';
 import { ErrorNotice, InfoNotice } from '../../components/ErrorNotice';
 import { useFocusOn, useSubmitGuard } from '../../components/formHooks';
-import { RefreshIcon } from '../../components/icons';
 import { LoadingSkeleton } from '../../components/Skeleton';
 import { Stepper } from '../../components/Stepper';
 import { StatusChip } from '../../components/StatusChip';
@@ -357,16 +358,7 @@ function StatusPanel({
         >
           Current status
         </h2>
-        <Button
-          variant="secondary"
-          size="sm"
-          busy={refreshing}
-          busyText="Refreshing…"
-          onClick={onRefresh}
-        >
-          <RefreshIcon className="h-4 w-4" />
-          Refresh status
-        </Button>
+        <RefreshButton busy={refreshing} onClick={onRefresh} />
       </div>
       <dl className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-[auto_1fr]">
         <dt className="font-medium">Status</dt>
@@ -382,12 +374,7 @@ function StatusPanel({
         <dt className="font-medium">Wallet</dt>
         <dd>{status.walletCreated ? 'Created' : 'Not created yet'}</dd>
       </dl>
-      {refreshError && (
-        <p className="text-sm font-medium text-danger-700">
-          The status could not be refreshed. {refreshError.message}
-          {refreshError.correlationId && ` Reference: ${refreshError.correlationId}`}
-        </p>
-      )}
+      {refreshError && <RefreshFailed described={refreshError} what="status" />}
     </Card>
   );
 }

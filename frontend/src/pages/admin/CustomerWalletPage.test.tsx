@@ -212,7 +212,10 @@ describe('/admin/customers', () => {
     await searchByEmail(user);
 
     const card = within(await screen.findByRole('region', { name: 'Customer' }));
-    expect(card.getByRole('heading', { name: 'Name not on file' })).toBeInTheDocument();
+    // h2 "Customer", the name h3, the wallet h4 (UI-B14, F22).
+    expect(card.getByRole('heading', { level: 2, name: 'Customer' })).toBeInTheDocument();
+    expect(card.getByRole('heading', { level: 3, name: 'Name not on file' })).toBeInTheDocument();
+    expect(card.getByRole('heading', { level: 4, name: 'Wallet' })).toBeInTheDocument();
     expect(card.getByText('Not started')).toBeInTheDocument();
     expect(card.getByText('No wallet')).toBeInTheDocument();
     // Only the Refresh of the details (U17), no status action.

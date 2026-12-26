@@ -243,7 +243,7 @@ describe('StaffDashboard (ADMIN)', () => {
     expect(
       card('Wallet management').getByRole('link', { name: 'Go to Wallet management' }),
     ).toHaveAttribute('href', '/admin/customers');
-    expect(card('Audit log').getByRole('link', { name: 'Go to the Audit log' })).toHaveAttribute(
+    expect(card('Audit log').getByRole('link', { name: 'Go to Audit log' })).toHaveAttribute(
       'href',
       '/admin/audit-log',
     );

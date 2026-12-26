@@ -7,6 +7,7 @@ import { BangkokTime } from '../../components/BangkokTime';
 import { Button } from '../../components/Button';
 import { Card, CardHeader } from '../../components/Card';
 import { CopyButton } from '../../components/CopyButton';
+import { RefreshButton } from '../../components/RefreshButton';
 import { useLoad } from '../../components/dataHooks';
 import { ErrorNotice, LoadErrorNotice } from '../../components/ErrorNotice';
 import { useFocusOn } from '../../components/formHooks';
@@ -116,15 +117,7 @@ function KycReview({ id }: { id: string }) {
           <StatusChip tone={reviewStatusTone(application.status)}>
             {reviewStatusLabel(application.status)}
           </StatusChip>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={reload}
-            busy={refreshing}
-            busyText="Refreshing…"
-          >
-            Refresh
-          </Button>
+          <RefreshButton onClick={reload} busy={refreshing} />
         </div>
         {refreshError && (
           <RefreshFailed
@@ -187,7 +180,7 @@ function FieldCard({ id, title, children }: { id: string; title: string; childre
 function CopyableId({ value, label }: { value: string | undefined; label: string }) {
   return (
     <span className="flex flex-wrap items-center gap-2">
-      <span className="break-all">{value ?? '—'}</span>
+      <span className="font-mono break-all">{value ?? '—'}</span>
       <CopyButton value={value} label={label} />
     </span>
   );

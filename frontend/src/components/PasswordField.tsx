@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { buttonClasses } from './Button';
+import { Button } from './Button';
 import { TextField, type TextFieldProps } from './TextField';
 
 export type PasswordFieldProps = Omit<TextFieldProps, 'type' | 'trailing' | 'inputMode' | 'id'> & {
@@ -17,15 +17,16 @@ export function PasswordField(props: PasswordFieldProps) {
       id={inputId}
       type={visible ? 'text' : 'password'}
       trailing={
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="sm"
           onClick={() => setVisible((v) => !v)}
           aria-label={`${visible ? 'Hide' : 'Show'} ${props.label.toLowerCase()}`}
           aria-controls={inputId}
-          className={`shrink-0 ${buttonClasses({ variant: 'secondary', size: 'sm' })}`}
+          className="shrink-0"
         >
           {visible ? 'Hide' : 'Show'}
-        </button>
+        </Button>
       }
     />
   );

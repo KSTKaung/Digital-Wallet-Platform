@@ -5,7 +5,7 @@ import { cancelTransfer, isCancellable, type Transfer } from '../../api/transfer
 import { ErrorNotice } from '../../components/ErrorNotice';
 import { Notice as NoticeBox } from '../../components/Notice';
 import { useFocusOn, useSubmitGuard } from '../../components/formHooks';
-import { PRIMARY_BUTTON_CLASSES, SECONDARY_BUTTON_CLASSES } from '../../components/SubmitButton';
+import { Button } from '../../components/Button';
 import { TRANSFER_NOT_FOUND_MESSAGE } from './transferText';
 
 export const CANCEL_WARNING =
@@ -104,17 +104,16 @@ export function CancelTransfer({
       {notice?.kind === 'error' && !confirming && <ErrorNotice error={notice.error} />}
       {cancellable && !confirming && (
         <div>
-          <button
+          <Button
             ref={buttonRef}
-            type="button"
             onClick={() => {
               setNotice(null);
               setConfirming(true);
             }}
-            className={SECONDARY_BUTTON_CLASSES}
+            variant="secondary"
           >
             Cancel transfer
-          </button>
+          </Button>
         </div>
       )}
       {cancellable && confirming && (
@@ -134,23 +133,12 @@ export function CancelTransfer({
           <p>{CANCEL_WARNING}</p>
           {notice?.kind === 'error' && <ErrorNotice error={notice.error} />}
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={confirm}
-              disabled={busy}
-              aria-busy={busy}
-              className={PRIMARY_BUTTON_CLASSES}
-            >
-              {busy ? 'Cancelling…' : 'Yes, cancel the transfer'}
-            </button>
-            <button
-              type="button"
-              onClick={close}
-              disabled={busy}
-              className={SECONDARY_BUTTON_CLASSES}
-            >
+            <Button onClick={confirm} variant="danger" busy={busy} busyText="Cancelling…">
+              Yes, cancel the transfer
+            </Button>
+            <Button onClick={close} disabled={busy} variant="secondary">
               Keep the transfer
-            </button>
+            </Button>
           </div>
         </section>
       )}

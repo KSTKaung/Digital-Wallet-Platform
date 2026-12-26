@@ -68,7 +68,7 @@ export function TransferSummary({ transfer }: { transfer: Transfer }) {
       <dt className="font-medium">Amount</dt>
       <dd className="tabular-nums">{signedTransferAmount(transfer)}</dd>
       <dt className="font-medium">Reference</dt>
-      <dd className="break-all">{transfer.reference ?? '—'}</dd>
+      <dd className="font-mono break-all">{transfer.reference ?? '—'}</dd>
       <dt className="font-medium">Created</dt>
       <dd>
         <BangkokTime value={transfer.createdAt} />

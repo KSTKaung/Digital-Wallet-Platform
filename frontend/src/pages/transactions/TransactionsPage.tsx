@@ -2,11 +2,13 @@ import { useCallback, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { listTransactions, type Transaction } from '../../api/transactions';
 import { BangkokTime } from '../../components/BangkokTime';
-import { Button, buttonClasses } from '../../components/Button';
+import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { CopyButton } from '../../components/CopyButton';
+import { RefreshButton } from '../../components/RefreshButton';
 import { useLoad, usePageParam } from '../../components/dataHooks';
 import { Dialog } from '../../components/Dialog';
+import { EmptyState } from '../../components/EmptyState';
 import { LoadErrorNotice } from '../../components/ErrorNotice';
 import { useFocusOn } from '../../components/formHooks';
 import { Pager } from '../../components/Pager';
@@ -81,17 +83,7 @@ function TransactionList({
         >
           Transactions, page {page}
         </h2>
-        {load.kind === 'loaded' && (
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={reload}
-            busy={refreshing}
-            busyText="Refreshing…"
-          >
-            Refresh
-          </Button>
-        )}
+        {load.kind === 'loaded' && <RefreshButton onClick={reload} busy={refreshing} />}
       </div>
       {load.kind === 'loading' && <LoadingSkeleton label="Loading your history…" />}
       {load.kind === 'error' && (
@@ -136,16 +128,19 @@ function TransactionTable({
 }) {
   const [open, setOpen] = useState<Transaction | null>(null);
 
+  // A list page's empty state is an EmptyState (spec 07 F20, B14-Q5).
   if (items.length === 0) {
     return page > 1 ? (
-      <div className="space-y-2">
-        <p>There are no transactions on this page.</p>
-        <Button variant="secondary" size="sm" onClick={() => onPage(1)}>
-          Go to the first page
-        </Button>
-      </div>
+      <EmptyState
+        title="There are no transactions on this page."
+        action={
+          <Button variant="secondary" size="sm" onClick={() => onPage(1)}>
+            Go to the first page
+          </Button>
+        }
+      />
     ) : (
-      <p>No transactions yet.</p>
+      <EmptyState title="No transactions yet." />
     );
   }
   return (
@@ -192,7 +187,7 @@ function TransactionTable({
                 <td className="py-2 pr-4 text-right whitespace-nowrap tabular-nums">
                   {signedAmount(item)}
                 </td>
-                <td className="py-2 pr-4 break-all">{item.reference ?? '—'}</td>
+                <td className="py-2 pr-4 font-mono break-all">{item.reference ?? '—'}</td>
                 <td className="py-2 pr-4">
                   <LedgerStatusChip status={item.ledgerStatus} />
                 </td>
@@ -234,14 +229,9 @@ function TransactionDetail({ item, onClose }: { item: Transaction | null; onClos
       title={item ? transactionTypeLabel(item) : 'Transaction'}
       initialFocusRef={closeRef}
       footer={
-        <button
-          ref={closeRef}
-          type="button"
-          onClick={onClose}
-          className={buttonClasses({ variant: 'secondary' })}
-        >
+        <Button ref={closeRef} variant="secondary" onClick={onClose}>
           Close
-        </button>
+        </Button>
       }
     >
       {item && (
@@ -265,7 +255,7 @@ function TransactionDetail({ item, onClose }: { item: Transaction | null; onClos
             </dd>
             <dt className="font-medium">Reference</dt>
             <dd className="flex flex-wrap items-center gap-2">
-              <span className="break-all">{item.reference ?? '—'}</span>
+              <span className="font-mono break-all">{item.reference ?? '—'}</span>
               <CopyButton value={item.reference} label="reference" inline />
             </dd>
             <dt className="font-medium">Ledger</dt>

@@ -2,10 +2,12 @@ import { useRef, useState, type KeyboardEvent } from 'react';
 import { describeError, isKycRequired, type DescribedError } from '../../api/errorMessages';
 import { freezeWallet, type Wallet } from '../../api/wallet';
 import { BangkokTime } from '../../components/BangkokTime';
-import { Button, buttonClasses, ButtonLink } from '../../components/Button';
+import { Button, ButtonLink } from '../../components/Button';
 import { Card, CardHeader } from '../../components/Card';
 import { CopyButton } from '../../components/CopyButton';
 import { ErrorNotice } from '../../components/ErrorNotice';
+import { RefreshButton } from '../../components/RefreshButton';
+import { RefreshFailed } from '../../components/RefreshFailed';
 import { useFocusOn, useSubmitGuard } from '../../components/formHooks';
 import { KycRequiredNotice } from '../../components/KycRequiredNotice';
 import { LoadingSkeleton } from '../../components/Skeleton';
@@ -38,19 +40,7 @@ export function WalletDashboard() {
         <CardHeader
           id="wallet-heading"
           title="Wallet details"
-          actions={
-            load.kind === 'loaded' && (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={reload}
-                busy={refreshing}
-                busyText="Refreshing…"
-              >
-                Refresh
-              </Button>
-            )
-          }
+          actions={load.kind === 'loaded' && <RefreshButton onClick={reload} busy={refreshing} />}
         />
         <div className="space-y-4">
           {load.kind === 'loading' && <LoadingSkeleton label="Loading your wallet…" />}
@@ -65,12 +55,7 @@ export function WalletDashboard() {
           {load.kind === 'loaded' && (
             <>
               <WalletDetails wallet={load.overview.wallet} />
-              {refreshError && (
-                <p className="text-sm font-medium text-danger-700">
-                  The wallet could not be refreshed. {refreshError.message}
-                  {refreshError.correlationId && ` Reference: ${refreshError.correlationId}`}
-                </p>
-              )}
+              {refreshError && <RefreshFailed described={refreshError} what="wallet" />}
               <MoneyActions status={load.overview.wallet.status} />
               <FreezeSection
                 status={load.overview.wallet.status}
@@ -109,7 +94,7 @@ function WalletDetails({ wallet }: { wallet: Wallet }) {
         </dd>
         <dt className="font-medium">Wallet number</dt>
         <dd className="flex flex-wrap items-center gap-2">
-          <span className="tabular-nums">{wallet.walletNumber ?? '—'}</span>
+          <span className="font-mono">{wallet.walletNumber ?? '—'}</span>
           <CopyButton value={wallet.walletNumber} label="wallet number" />
         </dd>
         <dt className="font-medium">Status</dt>
@@ -225,14 +210,9 @@ function FreezeSection({
   if (!confirming) {
     return (
       <div className="border-t border-slate-200 pt-4">
-        <button
-          ref={freezeButtonRef}
-          type="button"
-          onClick={() => setConfirming(true)}
-          className={buttonClasses({ variant: 'secondary' })}
-        >
+        <Button ref={freezeButtonRef} variant="secondary" onClick={() => setConfirming(true)}>
           Freeze wallet
-        </button>
+        </Button>
       </div>
     );
   }

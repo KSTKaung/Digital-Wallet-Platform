@@ -147,9 +147,10 @@ describe('Investigations list', () => {
     });
     const router = renderRoute('/admin/investigations?page=5');
 
-    expect(
-      await screen.findByText('There are no investigations on this page.'),
-    ).toBeInTheDocument();
+    // An EmptyState with the first-page action (UI-B14, F20).
+    expect(await screen.findByText('There are no investigations on this page.')).toHaveClass(
+      'font-semibold',
+    );
     await user.click(screen.getByRole('button', { name: 'Go to the first page' }));
     await findTable();
     expect(router.state.location.search).toBe('');

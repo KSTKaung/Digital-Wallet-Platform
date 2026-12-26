@@ -7,6 +7,7 @@ import { BangkokTime } from '../../components/BangkokTime';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { CopyButton } from '../../components/CopyButton';
+import { RefreshButton } from '../../components/RefreshButton';
 import { useLoad } from '../../components/dataHooks';
 import { ErrorNotice, LoadErrorNotice } from '../../components/ErrorNotice';
 import { CheckIcon } from '../../components/icons';
@@ -86,15 +87,7 @@ function TransferDetail({ id }: { id: string }) {
               Print receipt
             </Button>
           )}
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={reload}
-            busy={refreshing}
-            busyText="Refreshing…"
-          >
-            Refresh
-          </Button>
+          <RefreshButton onClick={reload} busy={refreshing} />
         </div>
       )}
     </div>
@@ -191,7 +184,7 @@ function Receipt({ transfer }: { transfer: Transfer }) {
         <dd>{received ? YOU : sent ? other : '—'}</dd>
         <dt className="font-medium">Reference</dt>
         <dd className="flex flex-wrap items-center gap-2">
-          <span className="break-all">{transfer.reference ?? '—'}</span>
+          <span className="font-mono break-all">{transfer.reference ?? '—'}</span>
           <CopyButton value={transfer.reference} label="reference" />
         </dd>
         <dt className="font-medium">Created</dt>

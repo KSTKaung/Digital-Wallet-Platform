@@ -11,7 +11,9 @@ import { STAFF_ERROR_OVERRIDES } from '../../api/errorMessages';
 import { BangkokTime } from '../../components/BangkokTime';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
+import { RefreshButton } from '../../components/RefreshButton';
 import { useLoad, usePageParam } from '../../components/dataHooks';
+import { EmptyState } from '../../components/EmptyState';
 import { LoadErrorNotice } from '../../components/ErrorNotice';
 import { useFocusOn } from '../../components/formHooks';
 import { Pager } from '../../components/Pager';
@@ -115,17 +117,7 @@ function KycQueue({
         >
           {statusText}, page {page}
         </h2>
-        {load.kind === 'loaded' && (
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={reload}
-            busy={refreshing}
-            busyText="Refreshing…"
-          >
-            Refresh
-          </Button>
-        )}
+        {load.kind === 'loaded' && <RefreshButton onClick={reload} busy={refreshing} />}
       </div>
       {load.kind === 'loading' && <LoadingSkeleton label="Loading applications…" />}
       {load.kind === 'error' && (
@@ -168,16 +160,19 @@ function QueueTable({
   page: number;
   onPage: (page: number) => void;
 }) {
+  // A list page's empty state is an EmptyState (spec 07 F20, B14-Q5).
   if (items.length === 0) {
     return page > 1 ? (
-      <div className="space-y-2">
-        <p>There are no applications on this page.</p>
-        <Button variant="secondary" size="sm" onClick={() => onPage(1)}>
-          Go to the first page
-        </Button>
-      </div>
+      <EmptyState
+        title="There are no applications on this page."
+        action={
+          <Button variant="secondary" size="sm" onClick={() => onPage(1)}>
+            Go to the first page
+          </Button>
+        }
+      />
     ) : (
-      <p>{EMPTY_QUEUE_MESSAGES[status]}</p>
+      <EmptyState title={EMPTY_QUEUE_MESSAGES[status]} />
     );
   }
   return (

@@ -7,6 +7,7 @@ import { BangkokTime } from '../../components/BangkokTime';
 import { Button } from '../../components/Button';
 import { Card, CardHeader } from '../../components/Card';
 import { CopyButton } from '../../components/CopyButton';
+import { RefreshButton } from '../../components/RefreshButton';
 import { useLoad } from '../../components/dataHooks';
 import { ErrorNotice, LoadErrorNotice } from '../../components/ErrorNotice';
 import { useFocusOn } from '../../components/formHooks';
@@ -118,15 +119,7 @@ function Investigation({ investigationId }: { investigationId: string }) {
           <StatusChip tone={investigationStatusTone(detail.investigation?.status)}>
             {investigationStatusLabel(detail.investigation?.status)}
           </StatusChip>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={reload}
-            busy={refreshing}
-            busyText="Refreshing…"
-          >
-            Refresh
-          </Button>
+          <RefreshButton onClick={reload} busy={refreshing} />
         </div>
         {refreshError && (
           <RefreshFailed
@@ -183,19 +176,11 @@ function Section({ id, title, children }: { id: string; title: string; children:
   );
 }
 
-/** An internal id or reference with a Copy button (B10-Q2, as B8-Q4). */
-function Copyable({
-  value,
-  label,
-  mono = false,
-}: {
-  value: string | null | undefined;
-  label: string;
-  mono?: boolean;
-}) {
+/** An internal id or reference with a Copy button (B10-Q2, as B8-Q4), always mono (F21). */
+function Copyable({ value, label }: { value: string | null | undefined; label: string }) {
   return (
     <span className="flex flex-wrap items-center gap-2">
-      <span className={mono ? 'font-mono break-all' : 'break-all'}>{value ?? '—'}</span>
+      <span className="font-mono break-all">{value ?? '—'}</span>
       <CopyButton value={value ?? undefined} label={label} />
     </span>
   );
@@ -308,7 +293,7 @@ function TransferSection({ detail }: { detail: InvestigationDetail }) {
       {transfer ? (
         <dl className="space-y-2 text-sm">
           <Row term="Reference">
-            <Copyable value={transfer.reference} label="reference" mono />
+            <Copyable value={transfer.reference} label="reference" />
           </Row>
           <Row term="Status">
             <TransferStatusChip status={transfer.status} />

@@ -11,6 +11,7 @@ import { useAuth } from '../../auth/authContext';
 import { BangkokTime } from '../../components/BangkokTime';
 import { Button } from '../../components/Button';
 import { Card, CardHeader } from '../../components/Card';
+import { RefreshButton } from '../../components/RefreshButton';
 import { useLoad } from '../../components/dataHooks';
 import { LoadErrorNotice } from '../../components/ErrorNotice';
 import { HealthStatus } from '../../components/HealthStatus';
@@ -30,7 +31,7 @@ import {
   NOTHING_WAITING,
   overdueText,
 } from './dashboardText';
-import { ADMIN_ROLES, COMPLIANCE_ROLES } from './staffNav';
+import { ADMIN_ROLES, COMPLIANCE_ROLES, STAFF_NAV_ITEMS } from './staffNav';
 import { isOverdue, OVERDUE_LABEL } from './transferReviewText';
 
 /**
@@ -116,15 +117,7 @@ function ComplianceSection() {
           )}
         </div>
         {loads.some((card) => card.load.kind !== 'loading') && (
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={refreshAll}
-            busy={loads.some((card) => card.refreshing)}
-            busyText="Refreshing…"
-          >
-            Refresh
-          </Button>
+          <RefreshButton onClick={refreshAll} busy={loads.some((card) => card.refreshing)} />
         )}
       </div>
       <div className="grid gap-4 lg:grid-cols-3">
@@ -133,7 +126,7 @@ function ComplianceSection() {
           title="Pending KYC"
           what="pending KYC figure"
           card={kyc}
-          link={{ to: '/admin/kyc', text: 'Go to KYC reviews' }}
+          link={{ to: '/admin/kyc' }}
           render={({ value: kycPage }) => {
             const total = kycPage.page?.totalElements ?? 0;
             return (
@@ -155,7 +148,7 @@ function ComplianceSection() {
           title="Held transfers"
           what="held transfer figures"
           card={transfers}
-          link={{ to: '/admin/transfer-reviews', text: 'Go to Transfer reviews' }}
+          link={{ to: '/admin/transfer-reviews' }}
           render={({ value: transferPage, checkedAt }) => {
             const items = transferPage.items ?? [];
             const total = transferPage.page?.totalElements ?? 0;
@@ -185,7 +178,7 @@ function ComplianceSection() {
           title="Open investigations"
           what="open investigation figure"
           card={investigations}
-          link={{ to: '/admin/investigations', text: 'Go to Investigations' }}
+          link={{ to: '/admin/investigations' }}
           render={({ value: investigationPage }) => {
             const total = investigationPage.page?.totalElements ?? 0;
             return (
@@ -225,7 +218,7 @@ function FigureCard<T>({
   /** For "The {what} could not be refreshed." */
   what: string;
   card: CardLoad<T>;
-  link: { to: string; text: string };
+  link: { to: string };
   render: (answer: Timed<T>) => ReactNode;
 }) {
   const headingId = `${id}-heading`;
@@ -257,7 +250,7 @@ function FigureCard<T>({
       </div>
       <p className="mt-4">
         <Link to={link.to} className={LINK_CLASSES}>
-          {link.text}
+          {goToText(link.to)}
         </Link>
       </p>
     </Card>
@@ -355,17 +348,26 @@ function AdminSection() {
           id="dashboard-wallets"
           title="Wallet management"
           text="Find a customer by exact email or wallet number, see the wallet's status, and freeze or unfreeze it with a reason."
-          link={{ to: '/admin/customers', text: 'Go to Wallet management' }}
+          link={{ to: '/admin/customers' }}
         />
         <TaskCard
           id="dashboard-audit"
           title="Audit log"
           text="Search the administration and security events of a period of up to 31 days."
-          link={{ to: '/admin/audit-log', text: 'Go to the Audit log' }}
+          link={{ to: '/admin/audit-log' }}
         />
       </div>
     </section>
   );
+}
+
+/** "Go to {nav label}": the link reads as the navigation item it opens (spec 07 F16, B14-Q4). */
+function goToText(to: string): string {
+  const label = STAFF_NAV_ITEMS.find((item) => item.to === to)?.label;
+  if (label === undefined) {
+    throw new Error(`No staff navigation item for ${to}`);
+  }
+  return `Go to ${label}`;
 }
 
 function TaskCard({
@@ -377,7 +379,7 @@ function TaskCard({
   id: string;
   title: string;
   text: string;
-  link: { to: string; text: string };
+  link: { to: string };
 }) {
   const headingId = `${id}-heading`;
   return (
@@ -386,7 +388,7 @@ function TaskCard({
       <p className="flex-1 text-sm text-slate-700">{text}</p>
       <p className="mt-4">
         <Link to={link.to} className={LINK_CLASSES}>
-          {link.text}
+          {goToText(link.to)}
         </Link>
       </p>
     </Card>

@@ -142,9 +142,11 @@ describe('WalletDashboard', () => {
     expect(await walletRegion().findByText('99.99 THB')).toBeInTheDocument();
 
     await user.click(walletRegion().getByRole('button', { name: 'Refresh' }));
-    expect(
-      await walletRegion().findByText(/The wallet could not be refreshed\./),
-    ).toHaveTextContent('Reference: srv-1');
+    const line = await walletRegion().findByText(/The wallet could not be refreshed\./);
+    expect(line).toHaveTextContent('Reference: srv-1');
+    // The shared polite line with a mono reference (UI-B14, F9, F21).
+    expect(line).toHaveAttribute('role', 'status');
+    expect(within(line).getByText('srv-1')).toHaveClass('font-mono');
     expect(walletRegion().getByText('99.99 THB')).toBeInTheDocument();
     expect(http.callsTo('GET', '/api/v1/wallet')).toHaveLength(3);
   });

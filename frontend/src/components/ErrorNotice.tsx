@@ -25,7 +25,11 @@ export function ErrorNotice({ error, children }: { error: DescribedError; childr
       className="focus:outline-2 focus:outline-offset-2 focus:outline-danger-700"
     >
       <p className="font-medium">{error.message}</p>
-      {error.correlationId && <p className="text-sm">Reference: {error.correlationId}</p>}
+      {error.correlationId && (
+        <p className="text-sm">
+          Reference: <span className="font-mono">{error.correlationId}</span>
+        </p>
+      )}
       {children}
     </Notice>
   );
