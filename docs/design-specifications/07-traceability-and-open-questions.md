@@ -83,7 +83,7 @@ These are GAPs: functionality that a document or an ADR requires or targets, but
 | G-12 | `audit.audit_logs.device` is never written | doc 03 §7.2 | `AuditLogRepository` INSERT column list | Yes |
 | G-13 | A `CLOSED` wallet returns `500` on money paths; the state is unreachable | doc 07 D21, Z8 (accepted) | `WalletTransferService.java:407-408` | Yes |
 | G-14 | No reversal or correction table ("corrections by reversal") | doc 07 D17 | Not implemented | Yes |
-| G-15 | No explicit mapping for 406 or some binding exceptions (they return 500). `ReviewAlreadyRecordedException` is unmapped | MVP-ADR-19 | `GlobalExceptionHandler.java:52-155`; `RiskReviewService.java:79` | Yes |
+| G-15 | No explicit mapping for 406 or some binding exceptions (they return 500). `ReviewAlreadyRecordedException` is unmapped | MVP-ADR-19 | **Closed (PR 14, 2026-12-26):** Spring's 4xx exceptions keep their status under the `/error` code; every error body is JSON whatever `Accept` says (an error for a non-JSON `Accept` was a `500`); the review race is `409 INVALID_TRANSFER_STATE`; `ConstraintViolationException` stays `500` by decision (MVP-ADR-19 amendment) | No |
 | G-16 | Metrics, tracing, dashboards; no load test | doc 04 §4.2, §6 | Actuator exposes `health,info` only | Yes |
 | G-17 | Staff customer search; wallet-status read for ADMIN; staff dashboard | doc 05 F-ADMIN; doc 08 §4D D5 | **Closed (PR 12) for the search and the status read** (#41, #42; MVP-ADR-29). **Dashboard partly built (UI-B9, 2026-12-24):** `/admin` shows the pending KYC, held transfer and open investigation totals from the existing queue reads (screen S18). The doc 05 target figures (customers, today's transactions and volume, failed transactions, ledger lag, reconciliation exceptions) and any ADMIN figures need aggregates the API does not offer (doc 08 §4H.1 G2) | Yes (aggregates) |
 | G-18 | Remaining daily allowance is not shown to the customer | — (UX) | **Closed (UI-B15, 2026-12-26):** `WalletLimitsResponse` adds today's used, held and remaining amounts and `limitDate` (doc 06 MVP-ADR-18 amendment), shown on My Wallet and the money pages (06 R13) | No |
@@ -130,7 +130,7 @@ These are places where a document disagrees with the code, or with another docum
 | D-12 | MVP-ADR-24 "Expiry" bullet omits the late customer cancel | doc 06 MVP-ADR-24 | `HeldTransferDecider#decide` | **Resolved (PR 13)** |
 | D-13 | Doc 06 says `risk_assessments` stores a "band" | doc 06 | `V5:15-35` | **Resolved (PR 13)** |
 | D-14 | MVP-ADR-01 module list omits `risk` | doc 06 MVP-ADR-01 | `ArchitectureRules.java:27-38` | **Resolved (PR 13)** |
-| D-15 | Stale code comments: V1 header ("stay empty until PR 3/4"; merged migration, not editable); `WalletRepository` Javadoc says the database sets `version`; `ReviewAlreadyRecordedException` Javadoc says "the caller maps it"; V9 says outbox rows are kept for good (acknowledged in `V13:2-3`) | `V1:5`; `WalletRepository.java:13-16`; `ReviewAlreadyRecordedException.java:8-9`; `V9` | `WalletRepository.java:139,181,199`; no caller found | **Open, backlog** (doc 08 §5, P-Q5) |
+| D-15 | Stale code comments: V1 header ("stay empty until PR 3/4"; merged migration, not editable); `WalletRepository` Javadoc says the database sets `version`; `ReviewAlreadyRecordedException` Javadoc says "the caller maps it" (**corrected in PR 14**); V9 says outbox rows are kept for good (acknowledged in `V13:2-3`) | `V1:5`; `WalletRepository.java:13-16`; `ReviewAlreadyRecordedException.java:8-9`; `V9` | `WalletRepository.java:139,181,199`; no caller found | **Open, backlog** (doc 08 §5, P-Q5) |
 | D-16 | Doc 08 §4D AC 4 says "Complete KYC first"; the built text is "Complete KYC to continue." (the "confirm dialog" half is resolved: `ConfirmDialog` exists since UI-B1) | doc 08 §4D | `KycRequiredNotice.tsx:5` | **Open** (cosmetic) |
 | D-17 | Doc 08 §4D lists `/admin/transfer-reviews/:id`; the code uses `:transferId` | doc 08 §4D | `router.tsx` | **Open** (cosmetic) |
 | D-18 | The 0.1 discovery route count | Step 1 (0.1) | `router.tsx` | **Superseded:** the full route table is in [06 §1.3](06-ui-ux-and-form-design-specification.md#13-routes-and-guards) |
@@ -155,7 +155,7 @@ These are places where a document disagrees with the code, or with another docum
 
 | # | Item | Frontend | Backend | Impact |
 | --- | --- | --- | --- | --- |
-| X1 | Server field errors | Shows one error. Auth forms (UI-B3) and money forms (UI-B5) place it on the field | Returns only the first `FieldError`, in no guaranteed order (`GlobalExceptionHandler.java:72-76`) | With several invalid fields, which one is reported is unpredictable (INFERRED) |
+| X1 | Server field errors | Shows one error. Auth forms (UI-B3) and money forms (UI-B5) place it on the field | Returns only the first `FieldError`, in no guaranteed order (`GlobalExceptionHandler#handleValidation`) | With several invalid fields, which one is reported is unpredictable (INFERRED) |
 | X2 | Email format on register and forgot-password | Checks for an `@` only (`validation.ts:21-29`) | `@Email` (`RegisterRequest.java:12-18`); every auth DTO also rejects Cc/Cs | A malformed address is caught only by the server |
 | X3 | Phone format | Checks presence only | `\+[0-9]{8,15}` (`PhoneNumber.java:7`) | Error appears late, in the top notice |
 | X4 | Email on login and verify | Requires an `@` | No `@Email` | Client is stricter; harmless |
@@ -206,7 +206,7 @@ All items are PROPOSED and ranked roughly by value against effort. Each one need
 | 4 | Move the customer confirm panels to `ConfirmDialog` if the owner wants one pattern (the PR 10 pages moved onto the B1 tokens in UI-B10) | UI | OQ-31 |
 | 5 | Make OpenAPI complete: patterns, enums, `minLength`, `format: email`, headers, `servers`, the tag description, configuration keys instead of literals | API | D-19, D-22, D-27, D-28; [03 Recommendations](03-api-interface-specification.md#recommendations) |
 | 6 | Correct the remaining stale comments and doc wording | Docs / code comments | D-03, D-15, D-21, D-23–D-25, D-30, D-31 |
-| 7 | Map 406, the binding exceptions and `ReviewAlreadyRecordedException` explicitly (a new code needs a doc 06 entry) | Backend | G-15 |
+| 7 | **Done (PR 14):** 406, the binding exceptions and `ReviewAlreadyRecordedException` mapped, with no new code | Backend | G-15 (closed) |
 | 8 | Pin `READ_COMMITTED` on the customer search and the investigation close | Backend | 04 R-D1; OQ-23 |
 | 9 | Batch the auth purges and add the session-purge indexes; key-immutability guards; the P8 index when `BLOCK` volume grows | DB | 02 Recommendations |
 | 10 | Filters on History and Transfers (the remaining daily allowance was delivered in UI-B15) | Backend + UI | G-19 (G-18 closed) |
@@ -228,8 +228,8 @@ These are open questions that the owner must decide. Rows marked **Answered** or
 | OQ-08 | When should the smoke job become a required check? (`v1.0.0-mvp` was tagged on 2026-12-09) | doc 08 §1, §4E |
 | OQ-09 | What is the correction workflow for approved KYC data? Should duplicate document references across customers be detected? | MVP-ADR-10 P5, P6; doc 07 D30, D31 |
 | OQ-10 | How is an account set to FROZEN or SUSPENDED? **Answered (PR 12):** not in the MVP; rules recorded in the MVP-ADR-23 amendment | G-03 |
-| OQ-11 | Should a 406 get an explicit mapping, with an existing or a new code? | G-15; MVP-ADR-19 |
-| OQ-12 | Is `500` acceptable for `ReviewAlreadyRecordedException`, or should it map to `409 INVALID_TRANSFER_STATE`? | D-15; G-15 |
+| OQ-11 | Should a 406 get an explicit mapping, with an existing or a new code? **Answered (PR 14, P14-Q1):** `406` under `VALIDATION_ERROR`, as `/error` answers it | G-15; MVP-ADR-19 |
+| OQ-12 | Is `500` acceptable for `ReviewAlreadyRecordedException`, or should it map to `409 INVALID_TRANSFER_STATE`? **Answered (PR 14, P14-Q4):** `409 INVALID_TRANSFER_STATE` | D-15; G-15 |
 | OQ-13 | Should doc 02 be annotated or descoped where doc 06 supersedes it? **Answered (PR 13):** labelled in place (P-Q1, P-Q2) | D-04, D-07, D-09 |
 | OQ-14 | Should unauthenticated traffic outside `/auth/**` get a per-IP limit at application level? | G-08 |
 | OQ-15 | Should `/actuator/info` and `/v3/api-docs/**` stay in `PUBLIC_PATHS` for every profile? | `SecurityConfig.java:70` |

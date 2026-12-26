@@ -422,7 +422,7 @@ flowchart TD
    | `STAFF_APPROVE`, a wallet not `ACTIVE` | release; set `REJECTED` with `WALLET_UNAVAILABLE` and a system reason | 3 |
 
 5. `updateDecision`, with a version check. If the V4 guard raises `restrict_violation`, the result is `409 INVALID_TRANSFER_STATE` and everything rolls back.
-6. `RiskReviewService#record`. A duplicate violates `uq_risk_reviews_transfer` and throws `ReviewAlreadyRecordedException`, which nothing maps, so it becomes a `500` ([05 §5.5.5](05-error-handling-and-security-constraints.md#555-database-errors)).
+6. `RiskReviewService#record`. A duplicate violates `uq_risk_reviews_transfer` and throws `ReviewAlreadyRecordedException`; `HeldTransferDecider` answers it as `409 INVALID_TRANSFER_STATE` and logs `TRANSFER_REVIEW_ALREADY_RECORDED`, and the transaction rolls back (PR 14, doc 06 MVP-ADR-19 amendment of 2026-12-26; [05 §5.5.5](05-error-handling-and-security-constraints.md#555-database-errors)).
 7. Write the `TRANSFER_REVIEW` audit row and the outbox rows (`TransferEmails#statusChanged`).
 
 **Release and capture invariants.** On both the wallet and that day's usage row, the reserved amount must cover the transfer amount, otherwise `IllegalStateException` is thrown.
@@ -1174,5 +1174,5 @@ These are consolidated in [07](07-traceability-and-open-questions.md):
 | Kind | Items |
 | --- | --- |
 | Discrepancies | The `WalletRepository` Javadoc says the database sets `version`. Lookup and transfer resolution treat a frozen caller differently (intentional). MVP-ADR-29 "Audit" describes `BOTH`/`NONE` as the `by` of a counted `400`, but the code also writes `EMAIL`/`WALLET_NUMBER` with `INVALID` for a malformed value. The `application.yaml:104-105` comment lists fewer `SET LOCAL` users than the code. Resolved in PR 13: the MVP-ADR-24 "Expiry" bullet now covers a late customer cancel |
-| Gaps | No writer for user `FROZEN`/`SUSPENDED`. A `CLOSED` wallet gives `500`. `ReviewAlreadyRecordedException` is unmapped. Accepted residuals: frequency-window skew, review-window start, offset page shift in the audit read (doc 08a), an investigation detail that can lag a concurrent close. Resolved since 0.1: investigation close (§15) |
+| Gaps | No writer for user `FROZEN`/`SUSPENDED`. A `CLOSED` wallet gives `500`. Accepted residuals: frequency-window skew, review-window start, offset page shift in the audit read (doc 08a), an investigation detail that can lag a concurrent close. Resolved since 0.1: investigation close (§15) |
 | Open questions | Ordering of reminder officers. Initial status of staff bootstrap accounts. The V10 checks were not re-read. Audit-read `count` cost against the statement timeout at scale. Whether `READ COMMITTED` is intended for the customer search and the investigation close (R-D1). Resolved since 0.1: timeouts on KYC, auth and outbox transactions (connection defaults, §0.2) |

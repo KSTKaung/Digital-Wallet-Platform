@@ -22,7 +22,7 @@
 | --- | --- | --- | --- |
 | `success` | boolean | no | always `false` |
 | `errorCode` | string | no | `ErrorCode.name()` |
-| `message` | string | no | A fixed, generic text from the code. It never contains a secret, a token or a rejected value (`ApiException.java:3-6`, `GlobalExceptionHandler.java:168-171`) |
+| `message` | string | no | A fixed, generic text from the code. It never contains a secret, a token or a rejected value (`ApiException.java:3-6`, `GlobalExceptionHandler#body`) |
 | `correlationId` | string | yes | `CorrelationId.current()` (MDC). Null only if no filter set it |
 | `timestamp` | string (ISO-8601) | no | `Instant.now()` when the error is built. The ISO string form is INFERRED from Jackson defaults |
 
@@ -60,8 +60,8 @@ A `413 PAYLOAD_TOO_LARGE` answered by nginx (the body never reached the backend)
 | `CookieEndpointCsrfFilter` | inside the security chain | `403 FORBIDDEN` | `CookieEndpointCsrfFilter.java:45-60` |
 | `JsonCorsProcessor` | inside the security chain (`CorsFilter`) | `403 FORBIDDEN` | `JsonCorsProcessor.java:25-29`; `SecurityConfig.java:175-176` |
 | `JsonSecurityErrorHandler` | entry point and access-denied handler | `401`, `403`, `429` | `JsonSecurityErrorHandler.java:40-83`; `SecurityConfig.java:185, 193-194` |
-| `GlobalExceptionHandler` | `@RestControllerAdvice` | every code thrown by services, plus framework mappings | `GlobalExceptionHandler.java:39-172` |
-| `ApiErrorController` | `/error` (container error dispatch) | a generic code per status (§5.3) | `ApiErrorController.java:25-70` |
+| `GlobalExceptionHandler` | `@RestControllerAdvice` | every code thrown by services, plus framework mappings | `GlobalExceptionHandler.java` |
+| `ApiErrorController` | `/error` (container error dispatch) | a generic code per status (§5.3) | `ApiErrorController.java` |
 
 Spring Boot's own error details are switched off: `server.error.include-message: never`, `include-stacktrace: never`, `include-exception: false` (`application.yaml:65-68`). Status: IMPLEMENTED.
 
@@ -69,34 +69,35 @@ Spring Boot's own error details are switched off: `server.error.include-message:
 
 **IMPLEMENTED.** File: `common/web/GlobalExceptionHandler.java`.
 
-| # | Handler (line) | Exception | HTTP | `errorCode` | Message (verbatim) | Side effects |
+| # | Handler | Exception | HTTP | `errorCode` | Message (verbatim) | Side effects |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | `handleRateLimited` (53) | `RateLimitedException` | 429 | `RATE_LIMITED` | `Too many requests` | sets `Retry-After` |
-| 2 | `handleApi` (62) | `ApiException` | `errorCode.status()` | the exception's code | the exception's message | `FORBIDDEN` writes an `ACCESS_DENIED` audit row |
-| 3 | `handleValidation` (70) | `MethodArgumentNotValidException` | 400 | `VALIDATION_ERROR` | `<field>: <constraint message>` for the first field error, else `Request validation failed` | — |
-| 4 | `handleUnreadable` (80) | `HttpMessageNotReadableException` | 400 | `VALIDATION_ERROR` | `Malformed request body` | — |
-| 5 | `handleMissingHeader` (86) | `MissingRequestHeaderException` | 400 | `VALIDATION_ERROR` | `<header>: header is required` | — |
-| 6 | `handleMissingParameter` (91) | `MissingServletRequestParameterException` | 400 | `VALIDATION_ERROR` | `<param>: parameter is required` | — |
-| 7 | `handleMissingCookie` (97) | `MissingRequestCookieException` | 400 | `VALIDATION_ERROR` | `<cookie>: cookie is required` | — |
-| 8 | `handleMethodValidation` (103) | `HandlerMethodValidationException` | 400 | `VALIDATION_ERROR` | `<param>: invalid value` | — |
-| 9 | `handleTypeMismatch` (114) | `MethodArgumentTypeMismatchException` (for example a non-UUID path id) | 400 | `VALIDATION_ERROR` | `<name>: invalid value` | — |
-| 10 | `handleMediaType` (119) | `HttpMediaTypeNotSupportedException` | 415 | `UNSUPPORTED_MEDIA_TYPE` | `Unsupported media type` | — |
-| 11 | `handleAccessDenied` (126) | `AccessDeniedException` | 401 when anonymous, otherwise 403 | `UNAUTHORIZED` / `FORBIDDEN` | `Authentication required` / `Access denied` | 403 is audited; 401 is logged only |
-| 12 | `handleAuthentication` (136) | `AuthenticationException` | 401 | `UNAUTHORIZED` | `Authentication required` | INFO log |
-| 13 | `handleNotFound` (141) | `NoResourceFoundException` | 404 | `NOT_FOUND` | `Resource not found` | — |
-| 14 | `handleMethod` (146) | `HttpRequestMethodNotSupportedException` | 405 | `METHOD_NOT_ALLOWED` | `Method not allowed` | — |
-| 15 | `handleUnexpected` (151) | any other `Exception` | 500 | `SYSTEM_ERROR` | `An unexpected error occurred` | ERROR log with the stack trace (server side only) |
+| 1 | `handleRateLimited` | `RateLimitedException` | 429 | `RATE_LIMITED` | `Too many requests` | sets `Retry-After` |
+| 2 | `handleApi` | `ApiException` | `errorCode.status()` | the exception's code | the exception's message | `FORBIDDEN` writes an `ACCESS_DENIED` audit row |
+| 3 | `handleValidation` | `MethodArgumentNotValidException` | 400 | `VALIDATION_ERROR` | `<field>: <constraint message>` for the first field error, else `Request validation failed` | — |
+| 4 | `handleUnreadable` | `HttpMessageNotReadableException` | 400 | `VALIDATION_ERROR` | `Malformed request body` | — |
+| 5 | `handleMissingHeader` | `MissingRequestHeaderException` | 400 | `VALIDATION_ERROR` | `<header>: header is required` | — |
+| 6 | `handleMissingParameter` | `MissingServletRequestParameterException` | 400 | `VALIDATION_ERROR` | `<param>: parameter is required` | — |
+| 7 | `handleMissingCookie` | `MissingRequestCookieException` | 400 | `VALIDATION_ERROR` | `<cookie>: cookie is required` | — |
+| 8 | `handleMethodValidation` | `HandlerMethodValidationException` | 400 | `VALIDATION_ERROR` | `<param>: invalid value` | — |
+| 9 | `handleTypeMismatch` | `MethodArgumentTypeMismatchException` (for example a non-UUID path id) | 400 | `VALIDATION_ERROR` | `<name>: invalid value` | — |
+| 10 | `handleMediaType` | `HttpMediaTypeNotSupportedException` | 415 | `UNSUPPORTED_MEDIA_TYPE` | `Unsupported media type` | — |
+| 11 | `handleAccessDenied` | `AccessDeniedException` | 401 when anonymous, otherwise 403 | `UNAUTHORIZED` / `FORBIDDEN` | `Authentication required` / `Access denied` | 403 is audited; 401 is logged only |
+| 12 | `handleAuthentication` | `AuthenticationException` | 401 | `UNAUTHORIZED` | `Authentication required` | INFO log |
+| 13 | `handleNotFound` | `NoResourceFoundException` | 404 | `NOT_FOUND` | `Resource not found` | — |
+| 14 | `handleMethod` | `HttpRequestMethodNotSupportedException` | 405 | `METHOD_NOT_ALLOWED` | `Method not allowed` | — |
+| 15a | `handleUnexpected` | a Spring `ErrorResponse` with a 4xx status and no handler above (for example `HttpMediaTypeNotAcceptableException`, `UnsatisfiedServletRequestParameterException`, `NoHandlerFoundException`) | Spring's status | `ErrorStatuses#codeFor` (406 → `VALIDATION_ERROR`) | `ErrorStatuses#messageFor` (`Invalid request` for `VALIDATION_ERROR`) | DEBUG log with the exception class only (PR 14) |
+| 15b | `handleUnexpected` | any other `Exception`, a 5xx `ErrorResponse` included | 500 | `SYSTEM_ERROR` | `An unexpected error occurred` | ERROR log with the stack trace (server side only) |
 
 - `PAYLOAD_TOO_LARGE` never reaches this handler: the body-size filter answers before MVC (§5.1.3). Status: IMPLEMENTED (`RequestBodyLimitFilter.java:79-93`).
 - Row 11 is also reached by `AuditLogController#category` (`AuditLogController.java:117-131`). It throws `AccessDeniedException` for a token that holds both staff roles or neither, so the caller gets `403 FORBIDDEN` and an audited `ACCESS_DENIED`, not the union of both categories. Status: IMPLEMENTED. INFERRED: unreachable with provisioned accounts, because a staff token carries one role.
 - Validation order for paged staff reads: `@Min`/`@Max` on `page` and `size` in `AuditLogController.java:94-95` and `InvestigationController.java:69-71` run as method validation first (row 8, message `<param>: invalid value`). The service's own page and size messages (`AuditLogReadService.java:69-70`, `InvestigationService.java:56-57`) can therefore only be reached by non-HTTP callers. Status: INFERRED from Spring MVC built-in method validation.
 - `ApiException.notFound()` (`ApiException.java:21-25`) is the only factory for a missing resource. It is used both for resources that do not exist and for resources owned by another user (doc 03 T3; MVP-ADR-19). Status: IMPLEMENTED.
-- `HttpMediaTypeNotAcceptableException` (406), `UnsatisfiedServletRequestParameterException` and `ConstraintViolationException` have no explicit handler, so inside MVC they reach row 15 (`500`). Status: INFERRED. `ApiErrorControllerWebTest.java:36` covers 406 only on the `/error` path ([07](07-traceability-and-open-questions.md#frontendbackend-inconsistencies-and-technical-risks)).
+- **PR 14 (doc 06 MVP-ADR-19 amendment of 2026-12-26):** every row writes its body as `application/json`, whatever `Accept` says; before, an error for a client that did not accept JSON escaped to the container as `500 SYSTEM_ERROR` (measured over real HTTP: `GET /wallet` before KYC with `Accept: text/html`). In row 15, a Spring `ErrorResponse` with a 4xx status (`HttpMediaTypeNotAcceptableException` 406, `UnsatisfiedServletRequestParameterException`, other binding failures, `NoHandlerFoundException`) keeps its status under the code and generic message of `ApiErrorController` (shared `ErrorStatuses`), with no error log; a 5xx `ErrorResponse` stays `500 SYSTEM_ERROR`. `ConstraintViolationException` stays `500` by decision: it cannot come from HTTP. Before any of this, `JsonAcceptInterceptor` (registered for `/api/**` by `ApiWebConfig`) refuses a controller request whose `Accept` rules out JSON with `406`, using Spring's `produces` matching, so a money movement can never commit behind a `406` (P14-Q7). Status: IMPLEMENTED (`GlobalExceptionHandler`, `ErrorStatuses`, `JsonAcceptInterceptor`; `GlobalExceptionHandlerTest`, `AcceptNegotiationIT`, `AcceptBeforeWorkIT`).
 - The catch-all logs the full exception. A `DataAccessException` message contains SQL text but no bound values, because all queries are parameterised. PostgreSQL error detail is turned off (`logServerErrorDetail: false`). Status: INFERRED.
 
 ## 5.3 `ApiErrorController` (errors raised before MVC)
 
-**IMPLEMENTED** (`ApiErrorController.java:25-70`). The controller reads only `RequestDispatcher.ERROR_STATUS_CODE`. It never copies the original message, exception or path into the response. It is public and `@Hidden` from OpenAPI.
+**IMPLEMENTED** (`ApiErrorController.java`; the status-to-code-and-message table is `ErrorStatuses.java`, shared with `GlobalExceptionHandler` since PR 14). The controller reads only `RequestDispatcher.ERROR_STATUS_CODE`. It never copies the original message, exception or path into the response. It is public and `@Hidden` from OpenAPI.
 
 | Container status | `errorCode` | Message |
 | --- | --- | --- |
@@ -126,9 +127,9 @@ PR 11 (MVP-ADR-28) and PR 12 (MVP-ADR-29) add no code. The **Returned?** column 
 | `UNAUTHORIZED` | 401 | Missing, invalid, expired or revoked credential. The body is identical on every path | Every signed-in endpoint; `login` (`LoginService.java:206`); `refresh` (`SessionService.java:331`); `change-password` with a wrong current password (`PasswordService.java:354`) | yes |
 | `FORBIDDEN` | 403 | Wrong role, CSRF refusal, foreign `Origin`, or a business refusal | Role rules and `@PreAuthorize`; the cookie-endpoint CSRF filter; CORS; a reviewer deciding their own KYC application (`KycReviewService.java:196`); a reviewer who is a party to the transfer (`TransferReviewDecisionService.java:131`); an audit-log read with a token that does not hold exactly one staff role (`AuditLogController.java:117-131`) | yes |
 | `NOT_FOUND` | 404 | Missing resource or another user's resource (identical response); unmapped path; `/internal/**` | `ApiException.notFound()` (`ApiException.java:21-25`) in the profile, KYC, KYC review, transfer query, cancel, review decision, review query, lookup and wallet-transfer services; staff freeze and unfreeze (`WalletStatusService.java:109, 123`); investigation detail and close (`InvestigationService.java:109, 153`); customer search and status read, where an unknown account, a wrong check digit, a staff account and a `PENDING_VERIFICATION` account are all identical (`CustomerSearchService.java:214-217, 336-343`; MVP-ADR-29 B-Q3) | yes |
-| `METHOD_NOT_ALLOWED` | 405 | Wrong method on an existing path | framework (`GlobalExceptionHandler.java:146-149`; `ApiErrorController.java:49`) | yes |
-| `UNSUPPORTED_MEDIA_TYPE` | 415 | Body is not `application/json` | framework (`GlobalExceptionHandler.java:119-122`) | yes |
-| `PAYLOAD_TOO_LARGE` | 413 (`HttpStatus.CONTENT_TOO_LARGE`) | Request body over `app.http.max-request-body` (`application.yaml:98-99`; `1MB`, which Spring reads as 1 MiB). Message `Request body too large` | `RequestBodyLimitFilter` on every path, before security (`RequestBodyLimitFilter.java:79-91, 116-124`); `ApiErrorController` for a container 413 (`ApiErrorController.java:50, 63`); nginx (`nginx.conf:41-47`) | yes; never audited |
+| `METHOD_NOT_ALLOWED` | 405 | Wrong method on an existing path | framework (`GlobalExceptionHandler#handleMethod`; `ErrorStatuses#codeFor`) | yes |
+| `UNSUPPORTED_MEDIA_TYPE` | 415 | Body is not `application/json` | framework (`GlobalExceptionHandler#handleMediaType`) | yes |
+| `PAYLOAD_TOO_LARGE` | 413 (`HttpStatus.CONTENT_TOO_LARGE`) | Request body over `app.http.max-request-body` (`application.yaml:98-99`; `1MB`, which Spring reads as 1 MiB). Message `Request body too large` | `RequestBodyLimitFilter` on every path, before security (`RequestBodyLimitFilter.java:79-91, 116-124`); `ApiErrorController` for a container 413 (`ErrorStatuses#codeFor, #messageFor`); nginx (`nginx.conf:41-47`) | yes; never audited |
 | `RATE_LIMITED` | 429 | Over a limit; `Retry-After` is set | In-memory filters; lookup, transfer and ADMIN customer search through `RateLimitedException` (`CustomerSearchService.java:322-327`) | yes |
 
 ### 5.4.2 Wallet and money movement
@@ -180,7 +181,7 @@ These codes are declared in `ErrorCode.java:64-78` and **never returned**: `QR_E
 
 | Code | HTTP | Meaning | Returned? |
 | --- | --- | --- | --- |
-| `SYSTEM_ERROR` | 500 | Unexpected failure, failed risk assessment, lock or statement timeout, or an unmapped database constraint failure | yes (catch-all `GlobalExceptionHandler.java:151-155`; explicit in `RiskAssessmentService.java:173`, `TransferService.java:330, 342`); never stored for a key |
+| `SYSTEM_ERROR` | 500 | Unexpected failure, failed risk assessment, lock or statement timeout, or an unmapped database constraint failure | yes (catch-all `GlobalExceptionHandler#handleUnexpected`; explicit in `RiskAssessmentService.java:173`, `TransferService.java:330, 342`); never stored for a key |
 
 **Summary.** 26 codes are returned and 18 are declared but never returned: `BENEFICIARY_BLOCKED`, `SERVICE_DEGRADED`, `OTP_EXPIRED`, `OTP_ATTEMPTS_EXCEEDED`, `ACCOUNT_LOCKED` and the 13 target-scope codes. Adding a code needs a doc 06 entry (MVP-ADR-19).
 
@@ -210,7 +211,7 @@ Status: IMPLEMENTED. Related points:
 | Cause | Where |
 | --- | --- |
 | Missing, malformed, tampered or expired bearer token; wrong `kid` or `iss`; inactive session | resource server, then `JsonSecurityErrorHandler#commence` |
-| Anonymous caller reaching a role rule | `GlobalExceptionHandler.java:126-131` or the entry point |
+| Anonymous caller reaching a role rule | `GlobalExceptionHandler#handleAccessDenied` or the entry point |
 | Login failure: unknown account, wrong password, locked account, account not `ACTIVE`, lost race | `LoginService#login` (always after one Argon2id computation) |
 | Refresh failure | `SessionService#refresh` |
 | Wrong current password, or a concurrent password change | `PasswordService#changePassword` |
@@ -231,7 +232,7 @@ A 401 is logged at INFO and is **not audited**: anyone can send them without lim
 | Staff audit-log read outside the caller's category | not visible: the category's action list is in every query's `WHERE`, so `actorId`/`resourceId` only narrow within it; an `action` filter outside it is `400 VALIDATION_ERROR` (`AuditLogRepository.java:118-131`; `AuditLogReadService.java:154-156`; MVP-ADR-28) | the successful read is audited as `AUDIT_LOG_READ` |
 | Audit-log read with a token holding both or neither staff role | `403 FORBIDDEN` (`AuditLogController.java:117-131`) | audited `ACCESS_DENIED` (capped) |
 | ADMIN customer search: staff account, `PENDING_VERIFICATION` account, unknown email or number, wrong check digit | identical `404 NOT_FOUND` (`CustomerSearchService.java:214-217`) | audited `CUSTOMER_SEARCH` with `outcome` `NOT_FOUND`, never the term |
-| Business refusals `KYC_REQUIRED`, `RISK_BLOCKED` | 403 with that code | not audited as access denials (`GlobalExceptionHandler.java:62-68`) |
+| Business refusals `KYC_REQUIRED`, `RISK_BLOCKED` | 403 with that code | not audited as access denials (`GlobalExceptionHandler#handleApi`) |
 
 ### 5.5.4 Business refusals (409 / 403 / 400)
 
@@ -258,7 +259,7 @@ Non-money business refusals are not stored for any key, because they take no `Id
 | Unbalanced ledger transaction (deferred trigger) | `23514` | `500` at commit | `V2:192-216` | INFERRED |
 | Balance `CHECK >= 0` | `23514` | `500`; the last guard behind the domain checks | MVP-ADR-08 | INFERRED |
 | Unique wallet per customer | `23505` | `CustomerAlreadyHasWalletException` → `409 INVALID_KYC_STATE` | `WalletService.java:86-101` | IMPLEMENTED |
-| `uq_risk_reviews_transfer` | `23505` | `ReviewAlreadyRecordedException`, which nothing maps → `500` | `RiskReviewService.java:64-81` | INFERRED (designed to be unreachable) |
+| `uq_risk_reviews_transfer` | `23505` | `ReviewAlreadyRecordedException` → `409 INVALID_TRANSFER_STATE` in `HeldTransferDecider` (PR 14) | `RiskReviewService.java:64-81`; `HeldTransferDecider#record` | IMPLEMENTED (designed to be unreachable; `ReviewAlreadyRecordedIT`) |
 | Optimistic `version` mismatch under a held row lock | — | `IllegalStateException` → `500` (guard against a should-never-happen case) | `MoneyMovementService.java:284, 293`; `WalletTransferService.java:441, 456` | IMPLEMENTED |
 
 ### 5.5.6 Idempotency errors
@@ -428,8 +429,8 @@ STRIDE ids come from doc 03 §4.2. "Accepted" means the gap is listed in doc 06 
 
 ### Found in this review (INFERRED, not accepted anywhere)
 
-19. 406 and some binding exceptions (`HttpMediaTypeNotAcceptableException`, `UnsatisfiedServletRequestParameterException`, `ConstraintViolationException`) return `500 SYSTEM_ERROR`. There is still no handler (`GlobalExceptionHandler.java:52-155`).
-20. `ReviewAlreadyRecordedException` is not mapped and would return `500` (`RiskReviewService.java:79`; designed to be unreachable).
+19. **Closed (PR 14):** 406 and Spring's other client errors are mapped, and every error body is JSON whatever `Accept` says; `ConstraintViolationException` stays `500` by decision (§5.2).
+20. **Closed (PR 14):** `ReviewAlreadyRecordedException` returns `409 INVALID_TRANSFER_STATE` (§5.5.5).
 21. Unauthenticated requests outside `/auth/**` are not rate-limited by the application.
 22. The nginx `413` carries nginx's `$request_id` (not a UUID) as `correlationId` and no `X-Correlation-Id` header.
 23. Service-level `page`/`size` messages on the staff reads cannot be reached over HTTP, because the controller `@Min`/`@Max` fire first with `<param>: invalid value` (§5.2).
