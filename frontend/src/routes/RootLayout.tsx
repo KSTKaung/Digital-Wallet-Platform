@@ -1,5 +1,6 @@
 import { AuthProvider } from '../auth/AuthProvider';
 import { useAuth } from '../auth/authContext';
+import { IdleSessionWarning } from '../auth/IdleSessionWarning';
 import { isStaff } from '../auth/roles';
 import { Frame, type FrameMode } from '../shell/AppShell';
 import { RouteFocus } from './RouteFocus';
@@ -41,6 +42,8 @@ function Layout() {
       </a>
       <Frame mode={mode} />
       <RouteFocus />
+      {/* Every signed-in user, customer or staff (U12). */}
+      {status === 'signedIn' && <IdleSessionWarning />}
     </div>
   );
 }

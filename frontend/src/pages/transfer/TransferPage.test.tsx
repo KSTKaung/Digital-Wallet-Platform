@@ -958,7 +958,7 @@ describe('Transfer page: UI-B5 server field error returns to the details (B5-Q2)
 });
 
 describe('Transfer page: UI-B5 RISK_BLOCKED link (B5-Q3) and frozen wallet (B5-Q4)', () => {
-  it('RISK_BLOCKED keeps the plain message and links to the transfers list', async () => {
+  it('RISK_BLOCKED keeps the plain message, says no money left, and links to the transfers list', async () => {
     const user = userEvent.setup({ delay: null });
     await open({ [`POST ${TRANSFERS}`]: () => errorResponse(403, 'RISK_BLOCKED') });
 
@@ -967,12 +967,33 @@ describe('Transfer page: UI-B5 RISK_BLOCKED link (B5-Q3) and frozen wallet (B5-Q
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('The transfer was refused.');
-    expect(alert).not.toHaveTextContent(/support|reason|score|rule/i);
+    // What happened to the money and where to turn (B13-Q1), never why (MVP-ADR-24).
+    expect(alert).toHaveTextContent('No money left your wallet.');
+    expect(alert).toHaveTextContent(
+      'If you think this is a mistake, contact support and give the reference above.',
+    );
+    expect(alert).not.toHaveTextContent(/reason|score|rule|risk/i);
     expect(within(alert).getByRole('link', { name: 'See your transfers' })).toHaveAttribute(
       'href',
       '/transfers',
     );
     expect(screen.queryByText(TRANSFER_UNKNOWN_OUTCOME_MESSAGE)).not.toBeInTheDocument();
+  });
+
+  it('RISK_BLOCKED without a reference does not point at one (review 7)', async () => {
+    const user = userEvent.setup({ delay: null });
+    await open({
+      [`POST ${TRANSFERS}`]: () =>
+        jsonResponse(403, { success: false, errorCode: 'RISK_BLOCKED', message: 'Refused' }),
+    });
+
+    const confirm = await toConfirm(user);
+    await user.click(confirm.getByRole('button', { name: 'Confirm transfer' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('No money left your wallet.');
+    expect(alert).toHaveTextContent('If you think this is a mistake, contact support.');
+    expect(alert).not.toHaveTextContent(/reference/i);
   });
 
   it('asks before leaving an unsent draft, but not on the link after RISK_BLOCKED (UI-B11, review M2)', async () => {

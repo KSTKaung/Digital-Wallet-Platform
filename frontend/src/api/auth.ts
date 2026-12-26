@@ -1,7 +1,8 @@
 // Auth endpoints (doc 02 §2.1, doc 06 MVP-ADR-14 and MVP-ADR-23). Request and response types come
 // from the generated schema by path and method; `purpose` is narrowed to the values doc 02 allows.
 
-import { refreshAccessToken } from '../auth/refresh';
+import { withoutActivity } from '../auth/activity';
+import { refreshAccessToken, refreshForSameUser } from '../auth/refresh';
 import {
   clearSession,
   endSession,
@@ -108,21 +109,31 @@ export async function login(request: LoginRequest): Promise<SessionSnapshot> {
  * so the next page load could restore the session. The end reason (`loggedOut` or
  * `logoutUnconfirmed`) is recorded either way, so /login shows the matching notice.
  */
-export async function logout(): Promise<boolean> {
+export async function logout(
+  reason: 'loggedOut' | 'idleSignedOut' = 'loggedOut',
+): Promise<boolean> {
   let confirmed = false;
   try {
-    confirmed = await endServerSession();
+    confirmed = await withoutActivity(endServerSession);
   } catch {
     // Network or server failure: unconfirmed; local state is cleared below regardless.
   } finally {
-    clearSession(confirmed ? 'loggedOut' : 'logoutUnconfirmed');
+    clearSession(confirmed ? reason : 'logoutUnconfirmed');
   }
   return confirmed;
 }
 
 async function endServerSession(): Promise<boolean> {
-  if (!hasFreshAccessToken() && (await refreshAccessToken()) === 'signedOut') {
-    return true;
+  if (!hasFreshAccessToken()) {
+    const outcome = await refreshForSameUser();
+    if (outcome === 'signedOut') {
+      return true;
+    }
+    if (outcome === 'otherUser') {
+      // The cookie now belongs to someone who signed in in another tab: never sign them out.
+      // This tab's own server session cannot be reached, so the sign-out is unconfirmed.
+      return false;
+    }
   }
   try {
     await postLogout();
@@ -132,8 +143,12 @@ async function endServerSession(): Promise<boolean> {
       return false;
     }
   }
-  if ((await refreshAccessToken()) === 'signedOut') {
+  const outcome = await refreshForSameUser();
+  if (outcome === 'signedOut') {
     return true;
+  }
+  if (outcome === 'otherUser') {
+    return false;
   }
   await postLogout();
   return true;

@@ -50,6 +50,9 @@ import {
   DESCRIPTION_MAX_LENGTH,
   descriptionError,
   HELD_FOR_REVIEW_NOTE,
+  REFUSED_NO_MONEY_NOTE,
+  REFUSED_SUPPORT_HINT,
+  REFUSED_SUPPORT_HINT_NO_REFERENCE,
   LOOKUP_RATE_LIMITED_MESSAGE,
   RECIPIENT_NOT_FOUND_MESSAGE,
 } from './transferText';
@@ -621,11 +624,19 @@ function ConfirmStep({
         <ErrorNotice error={error.described}>
           {frozen && <p className="text-sm">{FROZEN_HINT}</p>}
           {error.code === 'RISK_BLOCKED' && (
-            <p className="text-sm">
-              <Link to="/transfers" className={LINK_CLASSES}>
-                See your transfers
-              </Link>
-            </p>
+            <>
+              <p className="text-sm">{REFUSED_NO_MONEY_NOTE}</p>
+              <p className="text-sm">
+                {error.described.correlationId
+                  ? REFUSED_SUPPORT_HINT
+                  : REFUSED_SUPPORT_HINT_NO_REFERENCE}
+              </p>
+              <p className="text-sm">
+                <Link to="/transfers" className={LINK_CLASSES}>
+                  See your transfers
+                </Link>
+              </p>
+            </>
           )}
         </ErrorNotice>
       )}
