@@ -34,37 +34,11 @@ public class ApiErrorController implements ErrorController {
                 && code >= 400
             ? code
             : ErrorCode.NOT_FOUND.status().value();
-    ErrorCode code = codeFor(status);
+    ErrorCode code = ErrorStatuses.codeFor(status);
     return ResponseEntity.status(status)
         .contentType(MediaType.APPLICATION_JSON)
-        .body(ApiErrorResponse.of(code, messageFor(code), CorrelationId.current().orElse(null)));
-  }
-
-  // A status without a code of its own keeps that status, under the nearest generic code.
-  private static ErrorCode codeFor(int status) {
-    return switch (status) {
-      case 401 -> ErrorCode.UNAUTHORIZED;
-      case 403 -> ErrorCode.FORBIDDEN;
-      case 404 -> ErrorCode.NOT_FOUND;
-      case 405 -> ErrorCode.METHOD_NOT_ALLOWED;
-      case 413 -> ErrorCode.PAYLOAD_TOO_LARGE;
-      case 415 -> ErrorCode.UNSUPPORTED_MEDIA_TYPE;
-      case 429 -> ErrorCode.RATE_LIMITED;
-      default -> status >= 500 ? ErrorCode.SYSTEM_ERROR : ErrorCode.VALIDATION_ERROR;
-    };
-  }
-
-  private static String messageFor(ErrorCode code) {
-    return switch (code) {
-      case UNAUTHORIZED -> "Authentication required";
-      case FORBIDDEN -> "Access denied";
-      case NOT_FOUND -> "Resource not found";
-      case METHOD_NOT_ALLOWED -> "Method not allowed";
-      case PAYLOAD_TOO_LARGE -> RequestBodyLimitFilter.MESSAGE;
-      case UNSUPPORTED_MEDIA_TYPE -> "Unsupported media type";
-      case RATE_LIMITED -> "Too many requests";
-      case VALIDATION_ERROR -> "Invalid request";
-      default -> "An unexpected error occurred";
-    };
+        .body(
+            ApiErrorResponse.of(
+                code, ErrorStatuses.messageFor(code), CorrelationId.current().orElse(null)));
   }
 }

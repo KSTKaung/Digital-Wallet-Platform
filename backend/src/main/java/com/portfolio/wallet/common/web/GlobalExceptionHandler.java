@@ -12,6 +12,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
@@ -20,6 +21,7 @@ import org.springframework.security.authentication.AuthenticationTrustResolverIm
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.validation.FieldError;
+import org.springframework.web.ErrorResponse;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -35,6 +37,10 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 /**
  * Maps exceptions to the documented error body (documentations/02 §1.7). Unexpected errors are
  * logged server-side and returned as {@code SYSTEM_ERROR} without internal details.
+ *
+ * <p>Every body is written as {@code application/json} whatever the request's {@code Accept} says:
+ * otherwise a client that does not accept JSON would get the error of writing the body, a {@code
+ * 500}, instead of the documented answer (doc 08 §4O P14-Q2).
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -54,6 +60,7 @@ public class GlobalExceptionHandler {
   ResponseEntity<ApiErrorResponse> handleRateLimited(RateLimitedException ex) {
     return ResponseEntity.status(ErrorCode.RATE_LIMITED.status())
         .header(HttpHeaders.RETRY_AFTER, Long.toString(ex.retryAfterSeconds()))
+        .contentType(MediaType.APPLICATION_JSON)
         .body(
             ApiErrorResponse.of(
                 ErrorCode.RATE_LIMITED, ex.getMessage(), CorrelationId.current().orElse(null)));
@@ -148,8 +155,25 @@ public class GlobalExceptionHandler {
     return body(ErrorCode.METHOD_NOT_ALLOWED, "Method not allowed");
   }
 
+  /**
+   * Everything else. A Spring MVC exception that names a client error (an {@link ErrorResponse}
+   * with a 4xx status and no handler above, such as {@code HttpMediaTypeNotAcceptableException} or
+   * {@code UnsatisfiedServletRequestParameterException}) keeps its status under the code and
+   * generic message {@code /error} gives that status, and is not logged as an error (doc 08 §4O
+   * P14-Q2). Any other exception, a 5xx {@code ErrorResponse} included, is a server fault.
+   */
   @ExceptionHandler(Exception.class)
   ResponseEntity<ApiErrorResponse> handleUnexpected(Exception ex) {
+    if (ex instanceof ErrorResponse response && response.getStatusCode().is4xxClientError()) {
+      int status = response.getStatusCode().value();
+      log.debug("Refused a request: {}", ex.getClass().getName());
+      ErrorCode code = ErrorStatuses.codeFor(status);
+      return ResponseEntity.status(status)
+          .contentType(MediaType.APPLICATION_JSON)
+          .body(
+              ApiErrorResponse.of(
+                  code, ErrorStatuses.messageFor(code), CorrelationId.current().orElse(null)));
+    }
     log.error("Unhandled exception", ex);
     return body(ErrorCode.SYSTEM_ERROR, "An unexpected error occurred");
   }
@@ -162,6 +186,7 @@ public class GlobalExceptionHandler {
 
   private static ResponseEntity<ApiErrorResponse> body(ErrorCode code, String message) {
     return ResponseEntity.status(code.status())
+        .contentType(MediaType.APPLICATION_JSON)
         .body(ApiErrorResponse.of(code, message, CorrelationId.current().orElse(null)));
   }
 

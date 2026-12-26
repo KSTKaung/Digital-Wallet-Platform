@@ -5,6 +5,7 @@ import com.portfolio.wallet.audit.application.AuditService;
 import com.portfolio.wallet.common.error.ApiException;
 import com.portfolio.wallet.common.error.ErrorCode;
 import com.portfolio.wallet.common.money.Money;
+import com.portfolio.wallet.risk.application.ReviewAlreadyRecordedException;
 import com.portfolio.wallet.risk.application.RiskReviewOutcome;
 import com.portfolio.wallet.risk.application.RiskReviewService;
 import com.portfolio.wallet.risk.application.WalletUnavailability;
@@ -22,6 +23,8 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -129,6 +132,8 @@ class HeldTransferDecider {
       return expired;
     }
   }
+
+  private static final Logger log = LoggerFactory.getLogger(HeldTransferDecider.class);
 
   private final TransferRepository transfers;
   private final WalletTransferService wallets;
@@ -285,9 +290,23 @@ class HeldTransferDecider {
     return new ReviewFacts("EXPIRE", "SYSTEM", request.requestedAction, null, DEADLINE_PASSED);
   }
 
-  /** The review row, in this transaction (RiskReviewService joins it). */
+  /**
+   * The review row, in this transaction (RiskReviewService joins it). A review row that already
+   * exists means the transfer has left review, so the caller gets the same {@code 409} as any
+   * action on a transfer that is no longer held (doc 08 §4O P14-Q4). It cannot happen while the
+   * status is re-read under the row lock, so it is logged as an error: the transfer stays held and
+   * every later decision fails the same way, so the hold needs a person. The transaction is already
+   * rollback-only, so nothing of this decision is written.
+   */
   private void record(TransferRow held, RiskReviewOutcome outcome) {
-    reviews.record(held.id(), held.riskAssessmentId(), outcome);
+    try {
+      reviews.record(held.id(), held.riskAssessmentId(), outcome);
+    } catch (ReviewAlreadyRecordedException e) {
+      log.error(
+          "TRANSFER_REVIEW_ALREADY_RECORDED: a held transfer already has a review row: {}",
+          held.id());
+      throw new ApiException(ErrorCode.INVALID_TRANSFER_STATE, NOT_PENDING);
+    }
   }
 
   /** The audit row with the review's facts, then the emails, last, so all commit together. */

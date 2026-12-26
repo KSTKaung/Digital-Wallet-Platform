@@ -19,9 +19,15 @@ import java.math.BigDecimal;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
@@ -32,6 +38,8 @@ import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.ErrorResponseException;
+import org.springframework.web.bind.ServletRequestBindingException;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -40,8 +48,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.NoHandlerFoundException;
 
 /** Error-body shape and mapping (documentations/02 §1.7), without a Spring context. */
+@ExtendWith(OutputCaptureExtension.class)
 class GlobalExceptionHandlerTest {
 
   private final MockMvc mvc =
@@ -252,8 +262,131 @@ class GlobalExceptionHandlerTest {
     return body.replaceAll("\"timestamp\":\"[^\"]*\"", "");
   }
 
+  // PR 14 (doc 08 §4O): an Accept that rules out JSON, and Spring's own 4xx exceptions.
+
+  @ParameterizedTest
+  @ValueSource(strings = {"text/html", "application/xml"})
+  void anErrorIsTheDocumentedJsonBodyWhateverTheClientAccepts(String accept) throws Exception {
+    mvc.perform(get("/probe/insufficient").header(HttpHeaders.ACCEPT, accept))
+        .andExpect(status().isConflict())
+        .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+        .andExpect(jsonPath("$.errorCode").value("INSUFFICIENT_BALANCE"));
+    mvc.perform(get("/probe/typed/not-a-uuid").header(HttpHeaders.ACCEPT, accept))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.message").value("id: invalid value"));
+    mvc.perform(get("/probe/wallets/x").header(HttpHeaders.ACCEPT, accept))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.errorCode").value("NOT_FOUND"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"text/html", "application/xml"})
+  void aBodyTheClientDoesNotAcceptIs406WithoutAnErrorLog(String accept, CapturedOutput output)
+      throws Exception {
+    mvc.perform(get("/probe/record").header(HttpHeaders.ACCEPT, accept))
+        .andExpect(status().isNotAcceptable())
+        .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+        .andExpect(jsonPath("$.success").value(false))
+        .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"))
+        .andExpect(jsonPath("$.message").value("Invalid request"))
+        .andExpect(jsonPath("$.correlationId").isNotEmpty());
+
+    assertThat(output).doesNotContain("Unhandled exception");
+  }
+
+  @Test
+  void anUnmetParameterConditionIsAGeneric400(CapturedOutput output) throws Exception {
+    mvc.perform(get("/probe/mode"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"))
+        .andExpect(jsonPath("$.message").value("Invalid request"));
+
+    assertThat(output).doesNotContain("Unhandled exception");
+  }
+
+  @Test
+  void aBindingFailureNeverEchoesTheExceptionText() throws Exception {
+    String body =
+        mvc.perform(get("/probe/binding"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.message").value("Invalid request"))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+
+    assertThat(body).doesNotContain("secret-detail", "Exception");
+  }
+
+  @Test
+  void noHandlerIsTheGeneric404() throws Exception {
+    mvc.perform(get("/probe/no-handler"))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.errorCode").value("NOT_FOUND"))
+        .andExpect(jsonPath("$.message").value("Resource not found"));
+  }
+
+  /** The same table as {@code ApiErrorControllerWebTest}: one answer per status. */
+  @ParameterizedTest(name = "{0} is {1}")
+  @CsvSource({
+    "400, VALIDATION_ERROR, Invalid request",
+    "401, UNAUTHORIZED, Authentication required",
+    "403, FORBIDDEN, Access denied",
+    "404, NOT_FOUND, Resource not found",
+    "405, METHOD_NOT_ALLOWED, Method not allowed",
+    "406, VALIDATION_ERROR, Invalid request",
+    "409, VALIDATION_ERROR, Invalid request",
+    "413, PAYLOAD_TOO_LARGE, " + RequestBodyLimitFilter.MESSAGE,
+    "415, UNSUPPORTED_MEDIA_TYPE, Unsupported media type",
+    "429, RATE_LIMITED, Too many requests"
+  })
+  void aSpringClientErrorKeepsItsStatusUnderTheSharedCode(int status, String code, String message)
+      throws Exception {
+    mvc.perform(get("/probe/status/" + status))
+        .andExpect(status().is(status))
+        .andExpect(jsonPath("$.errorCode").value(code))
+        .andExpect(jsonPath("$.message").value(message));
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {500, 503})
+  void aSpringServerErrorStaysASystemErrorAndIsLogged(int status, CapturedOutput output)
+      throws Exception {
+    mvc.perform(get("/probe/status/" + status))
+        .andExpect(status().isInternalServerError())
+        .andExpect(jsonPath("$.errorCode").value("SYSTEM_ERROR"));
+
+    assertThat(output).contains("Unhandled exception");
+  }
+
   @RestController
   static class ProbeController {
+
+    record Probe(String value) {}
+
+    @GetMapping("/probe/record")
+    Probe record() {
+      return new Probe("ok");
+    }
+
+    @GetMapping(path = "/probe/mode", params = "mode=a")
+    String mode() {
+      return "ok";
+    }
+
+    @GetMapping("/probe/binding")
+    String binding() throws ServletRequestBindingException {
+      throw new ServletRequestBindingException("secret-detail");
+    }
+
+    @GetMapping("/probe/no-handler")
+    String noHandler() throws NoHandlerFoundException {
+      throw new NoHandlerFoundException("GET", "/secret-detail", new HttpHeaders());
+    }
+
+    @GetMapping("/probe/status/{status}")
+    String status(@PathVariable int status) {
+      throw new ErrorResponseException(HttpStatus.valueOf(status));
+    }
 
     // Simulates a service that must not reveal whether another user's wallet exists.
     @GetMapping("/probe/wallets/{id}")
