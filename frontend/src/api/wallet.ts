@@ -2,6 +2,7 @@
 // 404 WALLET_NOT_FOUND and the money endpoints are 403 KYC_REQUIRED (doc 06 MVP-ADR-10); see
 // isKycRequired in errorMessages.ts. Deposits and withdrawals are simulated (MVP-ADR-13).
 
+import { observeForSender, observeWalletExists } from '../decisions/decisionWatch';
 import { apiRequest } from './client';
 import type { RequestBodyOf, ResponseBodyOf } from './types';
 
@@ -40,7 +41,8 @@ export function moneyJson(amount: string, rest: Record<string, unknown>): string
 }
 
 export function getWallet(signal?: AbortSignal): Promise<Wallet> {
-  return apiRequest<Wallet>('/api/v1/wallet', { signal });
+  // A wallet exists only after the KYC approval: feeds the in-session notice (B13-Q3).
+  return observeForSender(apiRequest<Wallet>('/api/v1/wallet', { signal }), observeWalletExists);
 }
 
 /** Display only (D8): the server applies the limits. */

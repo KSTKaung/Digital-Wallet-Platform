@@ -15,11 +15,13 @@ export interface AuthContextValue {
    * /login shows the "could not be confirmed" alert. Never throws.
    */
   logout: () => Promise<void>;
+  /** Signs out when the idle warning has run out (U12); /login then says why. */
+  signOutIdle: () => Promise<void>;
   hasRole: (role: Role) => boolean;
 }
 
 /** Why /login is shown after a completed flow; the login page shows the matching text. */
-export type LoginNotice = 'passwordChanged' | 'passwordReset';
+export type LoginNotice = 'passwordChanged' | 'passwordReset' | 'idleSignedOut';
 
 /** Router state handed to /login. Kept in history state, never in the URL. */
 export interface LoginLocationState {
@@ -45,6 +47,7 @@ export const LOGOUT_UNCONFIRMED_GUIDANCE =
 export const LOGIN_NOTICE_MESSAGES: Readonly<Record<LoginNotice, string>> = {
   passwordChanged: 'Password changed. Sign in again.',
   passwordReset: 'Password reset. Sign in with your new password.',
+  idleSignedOut: 'You were signed out after 30 minutes without activity.',
 };
 
 /**
@@ -65,6 +68,8 @@ export function loginStateFor(
       return undefined;
     case 'logoutUnconfirmed':
       return { logoutUnconfirmed: true };
+    case 'idleSignedOut':
+      return { notice: 'idleSignedOut' };
     default:
       return { from };
   }

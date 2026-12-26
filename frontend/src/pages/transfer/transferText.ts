@@ -70,6 +70,19 @@ export const TRANSFER_NOT_FOUND_MESSAGE = 'We could not find this transfer.';
 export const HELD_FOR_REVIEW_NOTE =
   'The amount is held from your available balance while we review the transfer, for at most 24 hours. The recipient receives nothing until it is approved. If it is not decided in time, it expires and the held amount returns to your available balance.';
 
+/**
+ * After a risk refusal (spec 06 R22, B13-Q1): what happened to the money and where to turn, never
+ * why it was refused (MVP-ADR-24). The MVP has no support address; support asks for the reference.
+ */
+export const REFUSED_NO_MONEY_NOTE = 'No money left your wallet.';
+export const REFUSED_SUPPORT_HINT =
+  'If you think this is a mistake, contact support and give the reference above.';
+/** When the answer had no reference to show (review 7). */
+export const REFUSED_SUPPORT_HINT_NO_REFERENCE = 'If you think this is a mistake, contact support.';
+/** On the refused transfer's own page, where its reference is listed below the note. */
+export const REFUSED_DETAIL_SUPPORT_HINT =
+  "If you think this is a mistake, contact support and give this transfer's reference.";
+
 /** Customer statuses of doc 02 §2.4. */
 const STATUS_LABELS: Readonly<Record<string, string>> = {
   COMPLETED: 'Completed',

@@ -272,6 +272,32 @@ describe('Transfer receipt (B7-Q3)', () => {
     }
   });
 
+  it('says on a refused transfer that no money left and where to turn, never why (B13-Q1)', async () => {
+    const transfer = { ...CANCELLED_TRANSFER, status: 'BLOCKED', rejectionReason: null };
+    setup({ [`GET /api/v1/transfers/${transfer.id}`]: () => jsonResponse(200, transfer) });
+    renderRoute(`/transfers/${transfer.id}`);
+
+    expect(await screen.findByText('No money left your wallet.')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "If you think this is a mistake, contact support and give this transfer's reference.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/score|rule|risk/i)).not.toBeInTheDocument();
+  });
+
+  it.each(['REJECTED', 'CANCELLED', 'EXPIRED'])(
+    'has no refusal note on a %s transfer',
+    async (status) => {
+      const transfer = { ...CANCELLED_TRANSFER, status, rejectionReason: null };
+      setup({ [`GET /api/v1/transfers/${transfer.id}`]: () => jsonResponse(200, transfer) });
+      renderRoute(`/transfers/${transfer.id}`);
+
+      await screen.findByText('1,500.00 THB');
+      expect(screen.queryByText('No money left your wallet.')).not.toBeInTheDocument();
+    },
+  );
+
   it('keeps the focused heading mounted when the transfer finishes loading', async () => {
     const user = userEvent.setup({ delay: null });
     let release: () => void = () => {};

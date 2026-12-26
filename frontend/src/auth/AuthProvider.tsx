@@ -68,6 +68,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   }, [navigate]);
 
+  const signOutIdle = useCallback(async () => {
+    const confirmed = await authApi.logout('idleSignedOut');
+    navigate('/login', {
+      replace: true,
+      state: loginStateFor(confirmed ? 'idleSignedOut' : 'logoutUnconfirmed', pathnameRef.current),
+    });
+  }, [navigate]);
+
   const value = useMemo<AuthContextValue>(() => {
     const user = session?.user ?? null;
     return {
@@ -75,9 +83,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       login,
       logout,
+      signOutIdle,
       hasRole: (role: Role) => user?.roles.includes(role) ?? false,
     };
-  }, [session, restoreDone, login, logout]);
+  }, [session, restoreDone, login, logout, signOutIdle]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

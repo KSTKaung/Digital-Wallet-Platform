@@ -57,6 +57,7 @@ function renderGuardOnly(path: string) {
       throw new Error('unused');
     },
     logout: async () => undefined,
+    signOutIdle: async () => undefined,
     hasRole: () => false,
   };
   const router = createMemoryRouter(

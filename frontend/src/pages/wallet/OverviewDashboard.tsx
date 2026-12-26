@@ -1,15 +1,17 @@
 import { useCallback, useMemo } from 'react';
 import { Link } from 'react-router';
 import { listTransactions, type TransactionPage } from '../../api/transactions';
+import { getTransfer } from '../../api/transfers';
 import { BangkokTime } from '../../components/BangkokTime';
 import { Button } from '../../components/Button';
 import { Card, CardHeader } from '../../components/Card';
 import { useLoad, type Load } from '../../components/dataHooks';
 import { ErrorNotice, LoadErrorNotice } from '../../components/ErrorNotice';
-import { KycRequiredNotice } from '../../components/KycRequiredNotice';
 import { RefreshFailed } from '../../components/RefreshFailed';
 import { LoadingSkeleton } from '../../components/Skeleton';
 import { LINK_CLASSES } from '../../components/SubmitButton';
+import { DecisionNotices } from '../../decisions/DecisionNotices';
+import { heldTransferIds } from '../../decisions/decisionWatch';
 import { formatMoney } from '../../format/money';
 import { signedAmount, transactionTypeLabel } from '../transactions/transactionText';
 import {
@@ -22,6 +24,7 @@ import {
   type MonthActivity,
 } from './activity';
 import { ActivityChart } from './ActivityChart';
+import { KycStatusNotice } from './KycStatusNotice';
 import { useWalletOverview } from './useWalletOverview';
 import { WalletStatusChip } from './WalletChips';
 import { MoneyActions } from './WalletDashboard';
@@ -36,6 +39,13 @@ const fetchActivity = (signal: AbortSignal) =>
   listTransactions({ page: 0, size: ACTIVITY_SAMPLE_SIZE }, signal);
 
 /**
+ * Reads again each sent transfer this session saw held, so a decision shows as a notice (B13-Q3).
+ * No request while none is known. A failed read changes nothing: the notice is only a courtesy.
+ */
+const fetchHeldTransfers = (signal: AbortSignal) =>
+  Promise.all(heldTransferIds().map((id) => getTransfer(id, signal).catch(() => null)));
+
+/**
  * The customer Overview at `/` (documentations/08 §4H.8): the balance with the money actions,
  * this month's money in and out, the activity chart and the latest transactions. The wallet and
  * the history are two reads: a failed history read never hides the balance (B6-Q5). Refresh and
@@ -44,17 +54,20 @@ const fetchActivity = (signal: AbortSignal) =>
 export function OverviewDashboard() {
   const wallet = useWalletOverview({ withLimits: false });
   const history = useLoad<TransactionPage>(fetchActivity);
+  const { reload: reloadHeld } = useLoad(fetchHeldTransfers);
   const { reload: reloadWallet } = wallet;
   const { reload: reloadHistory } = history;
   const refresh = useCallback(() => {
     reloadWallet();
     reloadHistory();
-  }, [reloadWallet, reloadHistory]);
+    reloadHeld();
+  }, [reloadWallet, reloadHistory, reloadHeld]);
   const refreshing = wallet.refreshing || history.refreshing;
   const load = wallet.load;
 
   return (
     <div className="space-y-6">
+      <DecisionNotices />
       <Card aria-labelledby="balance-heading">
         <CardHeader
           id="balance-heading"
@@ -75,7 +88,7 @@ export function OverviewDashboard() {
         />
         <div className="space-y-4">
           {load.kind === 'loading' && <LoadingSkeleton label="Loading your wallet…" lines={2} />}
-          {load.kind === 'kycRequired' && <KycRequiredNotice />}
+          {load.kind === 'kycRequired' && <KycStatusNotice onWalletCreated={reloadWallet} />}
           {load.kind === 'error' && (
             <ErrorNotice error={load.error}>
               <Button variant="secondary" size="sm" onClick={wallet.retry} className="mt-2">

@@ -3,6 +3,7 @@
 // masked name and number before confirming. Request and response bodies are never logged; the
 // description is stored by the server but never returned.
 
+import { observeForSender, observeTransfer } from '../decisions/decisionWatch';
 import { apiRequest } from './client';
 import { pageQueryString, type PageQuery } from './paging';
 import type { RequestBodyOf, ResponseBodyOf } from './types';
@@ -38,6 +39,12 @@ export const TRANSFER_STATUSES = [
 
 const TRANSFERS = '/api/v1/transfers';
 
+/** Every transfer answer feeds the in-session decision notices (B13-Q3). */
+/** Feeds the in-session decision notices (B13-Q3), for the user who sent the request only. */
+function observed(answer: Promise<Transfer>): Promise<Transfer> {
+  return observeForSender(answer, observeTransfer);
+}
+
 function transferPath(id: string): string {
   return `${TRANSFERS}/${encodeURIComponent(id)}`;
 }
@@ -52,21 +59,26 @@ export function createTransfer(
 ): Promise<Transfer> {
   const { amount, description, ...rest } = body;
   const fields = description === undefined || description === '' ? rest : { ...rest, description };
-  return apiRequest<Transfer>(TRANSFERS, {
-    method: 'POST',
-    body: moneyJson(amount, fields),
-    idempotencyKey,
-  });
+  return observed(
+    apiRequest<Transfer>(TRANSFERS, {
+      method: 'POST',
+      body: moneyJson(amount, fields),
+      idempotencyKey,
+    }),
+  );
 }
 
 /** Newest first. The sender sees every status, the receiver only `COMPLETED` ones. */
 export function listTransfers(query: PageQuery, signal?: AbortSignal): Promise<TransferPage> {
-  return apiRequest<TransferPage>(`${TRANSFERS}${pageQueryString(query)}`, { signal });
+  return observeForSender(
+    apiRequest<TransferPage>(`${TRANSFERS}${pageQueryString(query)}`, { signal }),
+    (page) => page.items?.forEach(observeTransfer),
+  );
 }
 
 /** The identical `404` for a missing transfer and one the caller may not see. */
 export function getTransfer(id: string, signal?: AbortSignal): Promise<Transfer> {
-  return apiRequest<Transfer>(transferPath(id), { signal });
+  return observed(apiRequest<Transfer>(transferPath(id), { signal }));
 }
 
 /**
@@ -74,7 +86,7 @@ export function getTransfer(id: string, signal?: AbortSignal): Promise<Transfer>
  * an existing transfer; a repeat is `409 INVALID_TRANSFER_STATE` and changes nothing.
  */
 export function cancelTransfer(id: string): Promise<Transfer> {
-  return apiRequest<Transfer>(`${transferPath(id)}/cancel`, { method: 'POST' });
+  return observed(apiRequest<Transfer>(`${transferPath(id)}/cancel`, { method: 'POST' }));
 }
 
 /** True for a transfer the caller sent that is still held for review (UI only; server decides). */

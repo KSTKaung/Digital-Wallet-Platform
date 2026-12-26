@@ -4,6 +4,7 @@
 // application it reports (documentations/08 §4D D11). The document reference is always returned
 // masked. Request and response bodies are never logged.
 
+import { observeForSender, observeKycStatus } from '../decisions/decisionWatch';
 import { apiRequest } from './client';
 import type { RequestBodyOf, ResponseBodyOf } from './types';
 
@@ -72,5 +73,9 @@ export function submitApplication(id: string): Promise<KycApplication> {
  * latest rejected one; status NONE and `applicationId: null` without either.
  */
 export function getKycStatus(signal?: AbortSignal): Promise<KycStatusResponse> {
-  return apiRequest<KycStatusResponse>('/api/v1/kyc/status', { signal });
+  // Feeds the in-session "approved" notice (B13-Q3).
+  return observeForSender(
+    apiRequest<KycStatusResponse>('/api/v1/kyc/status', { signal }),
+    (status) => observeKycStatus(status.status, status.walletCreated),
+  );
 }

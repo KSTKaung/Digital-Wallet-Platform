@@ -5,6 +5,7 @@ import { setSession } from '../auth/tokenStore';
 import { KYC_REQUIRED_MESSAGE } from '../components/KycRequiredNotice';
 import { errorResponse, jsonResponse, makeJwt, stubFetch } from '../test/http';
 import { renderRoute } from '../test/render';
+import { WELCOME_STEPS } from './homeText';
 
 const CUSTOMER = makeJwt({ sub: 'cust-1', roles: ['CUSTOMER'], sid: 's1' });
 const ADMIN = makeJwt({ sub: 'staff-1', roles: ['ADMIN'], sid: 's2' });
@@ -90,5 +91,45 @@ describe('HomePage', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Balance' })).not.toBeInTheDocument();
     expect(http.callsTo('GET', '/api/v1/wallet')).toHaveLength(0);
+  });
+});
+
+describe('HomePage signed out (spec 07 U3, B13-Q2)', () => {
+  function welcome() {
+    return within(screen.getByRole('region', { name: 'Welcome to Digital Wallet' }));
+  }
+
+  it('welcomes with the steps, the simulated-money note and both calls to action', async () => {
+    const user = userEvent.setup({ delay: null });
+    stubFetch({ 'GET /actuator/health': health });
+    const router = renderRoute('/');
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeInTheDocument();
+    const items = welcome().getAllByRole('listitem');
+    expect(items.map((item) => item.textContent)).toEqual([...WELCOME_STEPS]);
+    expect(welcome().getByText(/Simulated money/)).toBeInTheDocument();
+    expect(welcome().getByRole('link', { name: 'Create an account' })).toHaveAttribute(
+      'href',
+      '/register',
+    );
+    expect(welcome().getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
+    expect(await screen.findByText('The service is up')).toBeInTheDocument();
+
+    await user.click(welcome().getByRole('link', { name: 'Create an account' }));
+    expect(router.state.location.pathname).toBe('/register');
+  });
+
+  it('shows no welcome to a signed-in customer', async () => {
+    setSession(CUSTOMER, 900);
+    stubFetch({
+      'GET /actuator/health': health,
+      'GET /api/v1/wallet': () => errorResponse(500, 'SYSTEM_ERROR'),
+    });
+    renderRoute('/');
+
+    await screen.findByRole('heading', { level: 1, name: 'Overview' });
+    expect(
+      screen.queryByRole('region', { name: 'Welcome to Digital Wallet' }),
+    ).not.toBeInTheDocument();
   });
 });

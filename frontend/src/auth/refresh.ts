@@ -10,7 +10,13 @@
 
 import { apiBaseUrl, CORRELATION_ID_HEADER, newUuid, readBody, toApiError } from '../api/http';
 import type { ResponseBodyOf } from '../api/types';
-import { clearSession, getAccessToken, getSessionGeneration, setSession } from './tokenStore';
+import {
+  clearSession,
+  decodeJwtClaims,
+  getAccessToken,
+  getSessionGeneration,
+  setSession,
+} from './tokenStore';
 
 export const REFRESH_LOCK_NAME = 'wallet-refresh';
 export const REFRESH_PATH = '/api/v1/auth/refresh';
@@ -103,6 +109,25 @@ async function sendRefresh(): Promise<RefreshOutcome> {
     throw new UnusableRefreshResponseError();
   }
   return 'refreshed';
+}
+
+/**
+ * A refresh for the user this tab shows. The refresh cookie is shared by every tab, so a stale tab
+ * can be answered for somebody who signed in elsewhere since. `otherUser`: the new token belongs to
+ * another subject; it is stored (the cookie already rotated), and the caller ends the local session
+ * without acting for that user (UI-B13 security review M1, L2; the same check as `client.ts`).
+ */
+export async function refreshForSameUser(): Promise<RefreshOutcome | 'otherUser'> {
+  const before = subjectOf(getAccessToken());
+  const outcome = await refreshAccessToken();
+  if (outcome === 'refreshed' && before !== null && subjectOf(getAccessToken()) !== before) {
+    return 'otherUser';
+  }
+  return outcome;
+}
+
+function subjectOf(token: string | null): string | null {
+  return token === null ? null : (decodeJwtClaims(token)?.sub ?? null);
 }
 
 /** A 2xx refresh answer without a usable access token: the server session may still be alive. */

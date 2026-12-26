@@ -1,12 +1,18 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
+import { resetActivity } from '../auth/activity';
 import { clearSession } from '../auth/tokenStore';
+import { resetDecisionWatch } from '../decisions/decisionWatch';
 
 afterEach(() => {
   cleanup();
   // The token store is module state; never let one test's session leak into the next.
   clearSession();
+  // The decision notices are module state too (B13-Q3).
+  resetDecisionWatch();
+  // So is the idle clock (U12).
+  resetActivity();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();

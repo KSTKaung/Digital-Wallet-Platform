@@ -14,6 +14,7 @@
 //   signed out and someone else signed in, so the shared cookie now belongs to them), the request
 //   is not retried, the session ends and the original error is thrown.
 
+import { recordActivity } from '../auth/activity';
 import { refreshAccessToken } from '../auth/refresh';
 import { clearSession, decodeJwtClaims, endSession, getAccessToken } from '../auth/tokenStore';
 import { CORRELATION_ID_HEADER, newUuid, readBody, toApiError, apiBaseUrl } from './http';
@@ -91,6 +92,11 @@ export async function apiRequest<T>(path: string, init: ApiRequestInit = {}): Pr
 
   const sentToken = useBearer ? getAccessToken() : null;
   let response = await send(sentToken);
+  if (sentToken !== null && response.status !== 401) {
+    // An authenticated request the server answered: it counts as session activity (U12). A
+    // network failure or a 401 does not; a retry after a refresh is counted by setSession.
+    recordActivity();
+  }
 
   if (response.status === 401 && mayRefresh) {
     const firstError = await toApiError(response);

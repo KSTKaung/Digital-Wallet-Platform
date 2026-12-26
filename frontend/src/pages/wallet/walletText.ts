@@ -70,3 +70,29 @@ export function noteError(note: string): string | undefined {
   }
   return note.length > NOTE_MAX_LENGTH ? NOTE_MESSAGES.tooLong : undefined;
 }
+
+/** The Overview's notice while there is no wallet, by KYC status (B13-Q3); others are generic. */
+export const KYC_STATUS_NOTICES: Readonly<
+  Record<string, { message: string; detail: string; link: string }>
+> = {
+  DRAFT: {
+    message: 'Your KYC application is not sent yet.',
+    detail: 'Your wallet is created when your application is approved.',
+    link: 'Continue your application',
+  },
+  PENDING_REVIEW: {
+    message: 'We are reviewing your KYC application.',
+    detail: 'Your wallet is created when it is approved.',
+    link: 'See your application',
+  },
+  APPROVED: {
+    message: 'Your KYC application was approved.',
+    detail: 'Your wallet is being set up.',
+    link: 'See your application',
+  },
+  REJECTED: {
+    message: 'Your KYC application was not approved.',
+    detail: 'You can see why and apply again.',
+    link: 'See why',
+  },
+};

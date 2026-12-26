@@ -6,6 +6,8 @@
 // (navigation, guards). They are never verified here and never trusted for security: the server
 // decides every permission.
 
+import { forgetActivity, recordActivity } from './activity';
+
 export type Role = 'CUSTOMER' | 'ADMIN' | 'COMPLIANCE_OFFICER';
 
 const KNOWN_ROLES: ReadonlySet<string> = new Set<Role>(['CUSTOMER', 'ADMIN', 'COMPLIANCE_OFFICER']);
@@ -33,13 +35,17 @@ type Listener = () => void;
  * answered for another user). `passwordChanged`: change-password ended every session.
  * `loggedOut`: the user signed out and the server confirmed it. `logoutUnconfirmed`: the user
  * signed out and local state is cleared, but the server did not confirm it, so the refresh
- * cookie may still be valid.
+ * cookie may still be valid. `idleSignedOut`: the client signed out after the idle warning ran out
+ * (U12) and the server confirmed it.
  */
 export type SessionEndReason =
-  'sessionEnded' | 'passwordChanged' | 'loggedOut' | 'logoutUnconfirmed';
+  'sessionEnded' | 'passwordChanged' | 'loggedOut' | 'logoutUnconfirmed' | 'idleSignedOut';
 
 /** The reasons that emit the session-ended event (a chosen sign-out does not). */
-export type EndedReason = Exclude<SessionEndReason, 'loggedOut' | 'logoutUnconfirmed'>;
+export type EndedReason = Exclude<
+  SessionEndReason,
+  'loggedOut' | 'logoutUnconfirmed' | 'idleSignedOut'
+>;
 
 type EndedListener = (reason: EndedReason) => void;
 
@@ -106,6 +112,8 @@ export function setSession(token: string, expiresInSeconds: number): SessionSnap
   snapshot = { user, expiresAt: Date.now() + lifetimeMs };
   generation += 1;
   endReason = null;
+  // A login or refresh opened or touched the server session (U12), before listeners render.
+  recordActivity();
   emit(changeListeners);
   return snapshot;
 }
@@ -123,6 +131,7 @@ export function clearSession(reason: SessionEndReason | null = null): void {
   accessToken = null;
   snapshot = null;
   generation += 1;
+  forgetActivity();
   emit(changeListeners);
 }
 

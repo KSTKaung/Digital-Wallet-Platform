@@ -21,6 +21,8 @@ import {
   counterpartyText,
   directionLabel,
   HELD_FOR_REVIEW_NOTE,
+  REFUSED_DETAIL_SUPPORT_HINT,
+  REFUSED_NO_MONEY_NOTE,
   rejectionReasonText,
   signedTransferAmount,
   TRANSFER_NOT_FOUND_MESSAGE,
@@ -167,6 +169,12 @@ function Receipt({ transfer }: { transfer: Transfer }) {
         <p>
           {HELD_FOR_REVIEW_NOTE} Review deadline: <BangkokTime value={transfer.reviewExpiresAt} />.
         </p>
+      )}
+      {transfer.status === 'BLOCKED' && sent && (
+        <div className="space-y-1">
+          <p>{REFUSED_NO_MONEY_NOTE}</p>
+          <p>{REFUSED_DETAIL_SUPPORT_HINT}</p>
+        </div>
       )}
       <dl className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-[auto_1fr]">
         {rejection && (

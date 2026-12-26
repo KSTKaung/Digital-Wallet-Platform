@@ -11,6 +11,7 @@ import { LINK_CLASSES } from '../../components/SubmitButton';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { LoadingSkeleton } from '../../components/Skeleton';
+import { DecisionNotices } from '../../decisions/DecisionNotices';
 import { TransactionsLayout } from '../transactions/TransactionsLayout';
 import { TransferLedger, TransferStatusChip } from './TransferParts';
 import {
@@ -41,6 +42,7 @@ export function TransfersPage() {
       <p className="text-slate-700">
         Transfers you sent, in every status, and transfers you received once completed.
       </p>
+      <DecisionNotices kinds={['transfer']} />
       <TransferList
         key={page}
         page={page}
