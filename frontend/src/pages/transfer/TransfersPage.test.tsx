@@ -101,7 +101,8 @@ describe('Transfers list', () => {
     setup({ [`GET ${LIST}`]: () => jsonResponse(200, page([], 0, 0, 0)) });
     renderRoute('/transfers');
 
-    expect(await screen.findByText('No transfers yet.')).toBeInTheDocument();
+    // A list page's empty state is an EmptyState (UI-B14, F20).
+    expect(await screen.findByText('No transfers yet.')).toHaveClass('font-semibold');
     expect(screen.getByRole('link', { name: 'Make a transfer' })).toHaveAttribute(
       'href',
       '/transfer',

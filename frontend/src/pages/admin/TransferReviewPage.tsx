@@ -11,6 +11,7 @@ import { BangkokTime } from '../../components/BangkokTime';
 import { Button } from '../../components/Button';
 import { Card, CardHeader } from '../../components/Card';
 import { CopyButton } from '../../components/CopyButton';
+import { RefreshButton } from '../../components/RefreshButton';
 import { useLoad } from '../../components/dataHooks';
 import { ErrorNotice, LoadErrorNotice } from '../../components/ErrorNotice';
 import { useFocusOn } from '../../components/formHooks';
@@ -148,15 +149,7 @@ function TransferReview({ transferId }: { transferId: string }) {
               {formatMoney(transfer.amount, transfer.currency)}
             </p>
           </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={reload}
-            busy={refreshing}
-            busyText="Refreshing…"
-          >
-            Refresh
-          </Button>
+          <RefreshButton onClick={reload} busy={refreshing} />
         </div>
         {refreshError && (
           <RefreshFailed
@@ -216,18 +209,10 @@ function Section({ id, title, children }: { id: string; title: string; children:
 }
 
 /** A reference or internal id with a Copy button (B8-Q4). */
-function Copyable({
-  value,
-  label,
-  mono = false,
-}: {
-  value: string | null | undefined;
-  label: string;
-  mono?: boolean;
-}) {
+function Copyable({ value, label }: { value: string | null | undefined; label: string }) {
   return (
     <span className="flex flex-wrap items-center gap-2">
-      <span className={mono ? 'font-mono break-all' : 'break-all'}>{value ?? '—'}</span>
+      <span className="font-mono break-all">{value ?? '—'}</span>
       <CopyButton value={value} label={label} />
     </span>
   );
@@ -261,7 +246,7 @@ function TransferSection({
           <TransferStatusChip status={transfer.status} />
         </Row>
         <Row term="Reference">
-          <Copyable value={transfer.reference} label="reference" mono />
+          <Copyable value={transfer.reference} label="reference" />
         </Row>
         <Row term="Amount">
           <span className="tabular-nums">{formatMoney(transfer.amount, transfer.currency)}</span>

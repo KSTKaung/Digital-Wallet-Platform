@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { Button, ButtonLink, buttonClasses } from './Button';
-import { PRIMARY_BUTTON_CLASSES, SECONDARY_BUTTON_CLASSES, SubmitButton } from './SubmitButton';
+import { createRef } from 'react';
+import { SubmitButton } from './SubmitButton';
 
 describe('buttonClasses', () => {
   it.each([
@@ -20,14 +21,15 @@ describe('buttonClasses', () => {
     expect(buttonClasses({ fullWidth: true })).toContain('w-full');
     expect(buttonClasses()).not.toContain('w-full');
   });
-
-  it('keeps the legacy constants', () => {
-    expect(PRIMARY_BUTTON_CLASSES).toBe(buttonClasses({ variant: 'primary' }));
-    expect(SECONDARY_BUTTON_CLASSES).toBe(buttonClasses({ variant: 'secondary' }));
-  });
 });
 
 describe('Button', () => {
+  it('passes a ref to the button element (spec 07 F8)', () => {
+    const ref = createRef<HTMLButtonElement>();
+    render(<Button ref={ref}>Go</Button>);
+    expect(ref.current).toBe(screen.getByRole('button', { name: 'Go' }));
+  });
+
   it('defaults to type button and fires onClick', async () => {
     const onClick = vi.fn();
     render(<Button onClick={onClick}>Save</Button>);

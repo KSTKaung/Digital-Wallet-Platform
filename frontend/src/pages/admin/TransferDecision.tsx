@@ -13,12 +13,11 @@ import {
   type DescribedError,
   type ErrorOverrides,
 } from '../../api/errorMessages';
-import { buttonClasses } from '../../components/Button';
+import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { ErrorNotice } from '../../components/ErrorNotice';
 import { useFocusFirstInvalid, useFocusOn, useSubmitGuard } from '../../components/formHooks';
 import { RequiredLegend } from '../../components/RequiredLegend';
-import { PRIMARY_BUTTON_CLASSES, SECONDARY_BUTTON_CLASSES } from '../../components/SubmitButton';
 import { TextAreaField } from '../../components/TextAreaField';
 import { UnsavedChangesGuard } from '../../components/UnsavedChangesGuard';
 import { useRateLimitWait } from '../../components/useRateLimitWait';
@@ -32,9 +31,6 @@ import {
   TRANSFER_REVIEW_NOT_FOUND_MESSAGE,
   reasonTextLength,
 } from './transferReviewText';
-
-/** The last step of a rejection (spec 06 R11). */
-const DANGER_BUTTON_CLASSES = buttonClasses({ variant: 'danger' });
 
 export type TransferDecisionKind = 'approved' | 'rejected';
 
@@ -198,22 +194,12 @@ export function TransferDecision({
       <>
         {guard}
         <div className="flex flex-wrap gap-2">
-          <button
-            ref={approveButtonRef}
-            type="button"
-            onClick={() => open('approve')}
-            className={PRIMARY_BUTTON_CLASSES}
-          >
+          <Button ref={approveButtonRef} onClick={() => open('approve')} variant="primary">
             Approve
-          </button>
-          <button
-            ref={rejectButtonRef}
-            type="button"
-            onClick={() => open('rejectEdit')}
-            className={SECONDARY_BUTTON_CLASSES}
-          >
+          </Button>
+          <Button ref={rejectButtonRef} onClick={() => open('rejectEdit')} variant="secondary">
             Reject
-          </button>
+          </Button>
         </div>
       </>
     );
@@ -242,23 +228,18 @@ export function TransferDecision({
           <DecisionFacts facts={facts} label="The transfer you are approving" />
           {panelError && <ErrorNotice error={panelError} />}
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
+            <Button
               onClick={approve}
-              disabled={busy || wait.waiting}
-              aria-busy={busy}
-              className={PRIMARY_BUTTON_CLASSES}
+              disabled={wait.waiting}
+              variant="primary"
+              busy={busy}
+              busyText="Approving…"
             >
-              {busy ? 'Approving…' : wait.label('Yes, approve and send the money')}
-            </button>
-            <button
-              type="button"
-              onClick={close}
-              disabled={busy}
-              className={SECONDARY_BUTTON_CLASSES}
-            >
+              {wait.label('Yes, approve and send the money')}
+            </Button>
+            <Button onClick={close} disabled={busy} variant="secondary">
               Cancel
-            </button>
+            </Button>
           </div>
         </Card>
       </>
@@ -306,12 +287,12 @@ export function TransferDecision({
               counter={{ max: TRANSFER_REJECTION_REASON_MAX_LENGTH, count: reasonTextLength }}
             />
             <div className="flex flex-wrap gap-2">
-              <button type="submit" className={PRIMARY_BUTTON_CLASSES}>
+              <Button type="submit" variant="primary">
                 Continue
-              </button>
-              <button type="button" onClick={close} className={SECONDARY_BUTTON_CLASSES}>
+              </Button>
+              <Button onClick={close} variant="secondary">
                 Cancel
-              </button>
+              </Button>
             </div>
           </form>
         </Card>
@@ -347,35 +328,29 @@ export function TransferDecision({
         </figure>
         {panelError && <ErrorNotice error={panelError} />}
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
+          <Button
             onClick={reject}
-            disabled={busy || wait.waiting}
-            aria-busy={busy}
-            className={DANGER_BUTTON_CLASSES}
+            disabled={wait.waiting}
+            variant="danger"
+            busy={busy}
+            busyText="Rejecting…"
           >
-            {busy ? 'Rejecting…' : wait.label('Yes, reject and return the money')}
-          </button>
-          <button
-            type="button"
+            {wait.label('Yes, reject and return the money')}
+          </Button>
+          <Button
             onClick={() => {
               setPanelError(null);
               setStage('rejectEdit');
               setFocusReason((n) => n + 1);
             }}
             disabled={busy}
-            className={SECONDARY_BUTTON_CLASSES}
+            variant="secondary"
           >
             Change the reason
-          </button>
-          <button
-            type="button"
-            onClick={close}
-            disabled={busy}
-            className={SECONDARY_BUTTON_CLASSES}
-          >
+          </Button>
+          <Button onClick={close} disabled={busy} variant="secondary">
             Cancel
-          </button>
+          </Button>
         </div>
       </Card>
     </>

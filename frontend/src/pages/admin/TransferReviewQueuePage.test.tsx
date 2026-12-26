@@ -127,7 +127,10 @@ describe('Transfer review queue', () => {
     });
     const router = renderRoute('/admin/transfer-reviews?page=2');
 
-    expect(await screen.findByText('There are no transfers on this page.')).toBeInTheDocument();
+    // An EmptyState with the first-page action (UI-B14, F20).
+    expect(await screen.findByText('There are no transfers on this page.')).toHaveClass(
+      'font-semibold',
+    );
     await user.click(screen.getByRole('button', { name: 'Go to the first page' }));
     expect(await screen.findByText('TRF-20261121-0001')).toBeInTheDocument();
     expect(router.state.location.search).toBe('');

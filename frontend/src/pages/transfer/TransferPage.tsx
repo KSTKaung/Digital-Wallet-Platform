@@ -11,7 +11,7 @@ import {
 import { createTransfer, getTransfer, type Transfer } from '../../api/transfers';
 import { lookupWallet } from '../../api/wallet';
 import { BangkokTime } from '../../components/BangkokTime';
-import { Button } from '../../components/Button';
+import { Button, ButtonLink } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { ErrorNotice, InfoNotice } from '../../components/ErrorNotice';
 import {
@@ -27,12 +27,7 @@ import { MoneyReview } from '../../components/MoneyReview';
 import { RequiredLegend } from '../../components/RequiredLegend';
 import { LoadingSkeleton } from '../../components/Skeleton';
 import { Stepper } from '../../components/Stepper';
-import {
-  LINK_CLASSES,
-  PRIMARY_BUTTON_CLASSES,
-  SECONDARY_BUTTON_CLASSES,
-  SubmitButton,
-} from '../../components/SubmitButton';
+import { LINK_CLASSES, SubmitButton } from '../../components/SubmitButton';
 import { TextField } from '../../components/TextField';
 import { UnsavedChangesGuard } from '../../components/UnsavedChangesGuard';
 import { checkAmount, CURRENCY, formatMoney } from '../../format/money';
@@ -150,9 +145,9 @@ export function TransferPage() {
       {load.kind === 'kycRequired' && <KycRequiredNotice />}
       {load.kind === 'error' && (
         <ErrorNotice error={load.error}>
-          <button type="button" onClick={retry} className={`${SECONDARY_BUTTON_CLASSES} mt-2`}>
+          <Button onClick={retry} variant="secondary" className="mt-2">
             Try again
-          </button>
+          </Button>
         </ErrorNotice>
       )}
       {load.kind === 'loaded' && (
@@ -358,17 +353,18 @@ function RecipientStep({
           </ErrorNotice>
         )}
         <div className="flex flex-wrap gap-2">
-          <button
+          <Button
             type="submit"
-            disabled={busy || waiting}
-            aria-busy={busy}
-            className={PRIMARY_BUTTON_CLASSES}
+            disabled={waiting}
+            variant="primary"
+            busy={busy}
+            busyText="Checking…"
           >
-            {busy ? 'Checking…' : waiting ? `Wait ${waitSeconds} s` : 'Find recipient'}
-          </button>
-          <Link to="/" className={SECONDARY_BUTTON_CLASSES}>
+            {waiting ? `Wait ${waitSeconds} s` : 'Find recipient'}
+          </Button>
+          <ButtonLink to="/" variant="secondary">
             Cancel
-          </Link>
+          </ButtonLink>
         </div>
       </form>
     </Card>
@@ -381,7 +377,7 @@ function RecipientDetails({ recipient }: { recipient: Recipient }) {
       <dt className="font-medium">Recipient</dt>
       <dd>{recipient.maskedName ?? '—'}</dd>
       <dt className="font-medium">Wallet number</dt>
-      <dd>{recipient.maskedWalletNumber ?? '—'}</dd>
+      <dd className="font-mono">{recipient.maskedWalletNumber ?? '—'}</dd>
     </>
   );
 }
@@ -449,9 +445,9 @@ function DetailsStep({
       <dl className="grid grid-cols-1 gap-x-4 gap-y-1 rounded-md border border-slate-200 bg-slate-50 p-3 sm:grid-cols-[auto_1fr]">
         <RecipientDetails recipient={recipient} />
       </dl>
-      <button type="button" onClick={onChangeRecipient} className={SECONDARY_BUTTON_CLASSES}>
+      <Button onClick={onChangeRecipient} variant="secondary">
         Change recipient
-      </button>
+      </Button>
       <form
         ref={formRef}
         noValidate
@@ -485,9 +481,9 @@ function DetailsStep({
           <SubmitButton busy={false} busyText="">
             Review
           </SubmitButton>
-          <Link to="/" className={SECONDARY_BUTTON_CLASSES}>
+          <ButtonLink to="/" variant="secondary">
             Cancel
-          </Link>
+          </ButtonLink>
         </div>
       </form>
     </Card>
@@ -737,20 +733,18 @@ function ResultStep({
       />
       <p className="text-sm text-slate-700">{SIMULATED_MONEY_NOTE}</p>
       <div className="flex flex-wrap gap-2">
-        {transfer.id !== undefined && (
-          <Link
-            to={`/transfers/${encodeURIComponent(transfer.id)}`}
-            className={SECONDARY_BUTTON_CLASSES}
-          >
-            {transfer.status === 'COMPLETED' ? 'View receipt' : 'View transfer details'}
-          </Link>
-        )}
-        <Link to="/wallet" className={PRIMARY_BUTTON_CLASSES}>
+        {/* The primary action first, as on the deposit and withdrawal results (spec 07 F18). */}
+        <ButtonLink to="/wallet" variant="primary">
           Back to your wallet
-        </Link>
-        <button type="button" onClick={onAgain} className={SECONDARY_BUTTON_CLASSES}>
+        </ButtonLink>
+        {transfer.id !== undefined && (
+          <ButtonLink to={`/transfers/${encodeURIComponent(transfer.id)}`} variant="secondary">
+            {transfer.status === 'COMPLETED' ? 'View receipt' : 'View transfer details'}
+          </ButtonLink>
+        )}
+        <Button onClick={onAgain} variant="secondary">
           Make another transfer
-        </button>
+        </Button>
       </div>
     </Card>
   );

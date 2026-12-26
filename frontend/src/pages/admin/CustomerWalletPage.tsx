@@ -29,6 +29,7 @@ import { Button } from '../../components/Button';
 import { Card, CardHeader } from '../../components/Card';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ErrorNotice } from '../../components/ErrorNotice';
+import { RefreshButton } from '../../components/RefreshButton';
 import { useFocusFirstInvalid, useFocusOn, useSubmitGuard } from '../../components/formHooks';
 import { Notice } from '../../components/Notice';
 import { RefreshFailed } from '../../components/RefreshFailed';
@@ -503,16 +504,11 @@ export function CustomerWalletPage() {
             id="customer-summary-heading"
             actions={
               !stale && (
-                <Button
-                  variant="secondary"
-                  size="sm"
+                <RefreshButton
                   onClick={refreshSummary}
                   busy={refreshing}
-                  busyText="Refreshing…"
                   disabled={search.busy || change.busy}
-                >
-                  Refresh
-                </Button>
+                />
               )
             }
           />
@@ -625,13 +621,14 @@ function SummaryDetails({
   const { wallet } = summary;
   return (
     <div className="space-y-4">
-      <h2
+      {/* Under the card's h2 "Customer"; the wallet is this customer's h4 (spec 07 F22, B14-Q6). */}
+      <h3
         ref={headingRef}
         tabIndex={-1}
         className="text-base font-semibold break-words focus:outline-none"
       >
         {summary.maskedLegalName ?? NO_LEGAL_NAME_MESSAGE}
-      </h2>
+      </h3>
       <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-[10rem_1fr]">
         <dt className="font-medium">Email</dt>
         <dd className="break-all">{summary.maskedEmail}</dd>
@@ -645,9 +642,9 @@ function SummaryDetails({
         <dd>{kycStatusLabel(summary.kycStatus)}</dd>
       </dl>
       <section aria-labelledby="customer-wallet-section-heading" className="space-y-2">
-        <h3 id="customer-wallet-section-heading" className="text-base font-semibold">
+        <h4 id="customer-wallet-section-heading" className="text-base font-semibold">
           Wallet
-        </h3>
+        </h4>
         {wallet ? (
           <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-[10rem_1fr]">
             <dt className="font-medium">Wallet number</dt>

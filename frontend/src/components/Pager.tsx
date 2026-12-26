@@ -1,4 +1,4 @@
-import { SECONDARY_BUTTON_CLASSES } from './SubmitButton';
+import { Button } from './Button';
 
 /**
  * Previous and next buttons with "Page N of M" for a paged list (doc 02 §1.5). `page` is 1-based;
@@ -24,25 +24,23 @@ export function Pager({
   const last = Math.max(totalPages, 1);
   return (
     <nav aria-label={label} className="flex flex-wrap items-center gap-3">
-      <button
-        type="button"
+      <Button
         onClick={() => onPage(Math.min(page - 1, last))}
         disabled={disabled || page <= 1}
-        className={SECONDARY_BUTTON_CLASSES}
+        variant="secondary"
       >
         Previous page
-      </button>
+      </Button>
       <p className="text-sm">
         Page {page} of {last}
       </p>
-      <button
-        type="button"
+      <Button
         onClick={() => onPage(page + 1)}
         disabled={disabled || page >= totalPages}
-        className={SECONDARY_BUTTON_CLASSES}
+        variant="secondary"
       >
         Next page
-      </button>
+      </Button>
     </nav>
   );
 }

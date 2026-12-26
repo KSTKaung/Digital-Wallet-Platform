@@ -5,6 +5,7 @@ import { getTransfer } from '../../api/transfers';
 import { BangkokTime } from '../../components/BangkokTime';
 import { Button } from '../../components/Button';
 import { Card, CardHeader } from '../../components/Card';
+import { RefreshButton } from '../../components/RefreshButton';
 import { useLoad, type Load } from '../../components/dataHooks';
 import { ErrorNotice, LoadErrorNotice } from '../../components/ErrorNotice';
 import { RefreshFailed } from '../../components/RefreshFailed';
@@ -72,19 +73,7 @@ export function OverviewDashboard() {
         <CardHeader
           id="balance-heading"
           title="Balance"
-          actions={
-            load.kind === 'loaded' && (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={refresh}
-                busy={refreshing}
-                busyText="Refreshing…"
-              >
-                Refresh
-              </Button>
-            )
-          }
+          actions={load.kind === 'loaded' && <RefreshButton onClick={refresh} busy={refreshing} />}
         />
         <div className="space-y-4">
           {load.kind === 'loading' && <LoadingSkeleton label="Loading your wallet…" lines={2} />}
@@ -119,11 +108,7 @@ export function OverviewDashboard() {
                 </div>
               </div>
               {wallet.refreshError && (
-                <p className="text-sm font-medium text-danger-700">
-                  The wallet could not be refreshed. {wallet.refreshError.message}
-                  {wallet.refreshError.correlationId &&
-                    ` Reference: ${wallet.refreshError.correlationId}`}
-                </p>
+                <RefreshFailed described={wallet.refreshError} what="wallet" />
               )}
               <MoneyActions status={load.overview.wallet.status} />
               <p className="text-sm text-slate-600">{SIMULATED_MONEY_NOTE}</p>

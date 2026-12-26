@@ -25,6 +25,7 @@ import { Card } from '../../components/Card';
 import { CopyButton } from '../../components/CopyButton';
 import { EmptyState } from '../../components/EmptyState';
 import { LoadErrorNotice } from '../../components/ErrorNotice';
+import { RefreshButton } from '../../components/RefreshButton';
 import { useFocusFirstInvalid, useFocusOn } from '../../components/formHooks';
 import { Pager } from '../../components/Pager';
 import { RefreshFailed } from '../../components/RefreshFailed';
@@ -391,16 +392,13 @@ function AuditResults({
           Entries, page {page}
         </h2>
         {state.kind === 'loaded' && (
-          <Button
-            variant="secondary"
-            size="sm"
+          <RefreshButton
             onClick={onRefresh}
             busy={busy === 'refresh'}
-            busyText="Refreshing…"
             disabled={(busy !== null && busy !== 'refresh') || waitLabel !== null}
           >
             {waitLabel ? waitLabel('Refresh') : 'Refresh'}
-          </Button>
+          </RefreshButton>
         )}
       </div>
       {state.kind === 'loading' && <LoadingSkeleton label="Loading audit entries…" />}

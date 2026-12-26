@@ -1,6 +1,6 @@
 // The shared class helpers / hook live beside the components they style, as the spec requires.
 /* eslint-disable react-refresh/only-export-components */
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react';
 import { Link, type LinkProps } from 'react-router';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
@@ -31,7 +31,7 @@ const SIZE_CLASSES: Readonly<Record<ButtonSize, string>> = {
   md: 'px-4 py-2 text-sm',
 };
 
-/** Class string shared by Button, ButtonLink and the legacy *_BUTTON_CLASSES constants. */
+/** Class string shared by Button, ButtonLink and the few controls styled as buttons (NavLink). */
 export function buttonClasses({
   variant = 'primary',
   size = 'md',
@@ -46,6 +46,8 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement>, Bu
   /** While busy the button is disabled, aria-busy, and shows `busyText` (or its children). */
   busy?: boolean;
   busyText?: ReactNode;
+  /** React 19 passes `ref` as a prop; it reaches the `<button>` (focus returns, spec 07 F8). */
+  ref?: Ref<HTMLButtonElement>;
 }
 
 export function Button({

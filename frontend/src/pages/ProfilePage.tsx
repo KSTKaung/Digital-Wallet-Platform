@@ -6,10 +6,10 @@ import { describeError, validationErrorField, type DescribedError } from '../api
 import { getKycStatus } from '../api/kyc';
 import { Button } from '../components/Button';
 import { Card, CardHeader } from '../components/Card';
+import { RefreshButton } from '../components/RefreshButton';
 import { useRefetchOnFocus } from '../components/dataHooks';
 import { ErrorNotice, InfoNotice } from '../components/ErrorNotice';
 import { useFocusFirstInvalid, useSubmitGuard } from '../components/formHooks';
-import { RefreshIcon } from '../components/icons';
 import { Notice } from '../components/Notice';
 import { RefreshFailed } from '../components/RefreshFailed';
 import { RequiredLegend } from '../components/RequiredLegend';
@@ -169,18 +169,7 @@ export function ProfilePage() {
         <h1 id="profile-heading" className="text-xl font-semibold text-slate-900">
           Profile
         </h1>
-        {load.kind === 'loaded' && (
-          <Button
-            variant="secondary"
-            size="sm"
-            busy={refreshing}
-            busyText="Refreshing…"
-            onClick={reload}
-          >
-            <RefreshIcon className="h-4 w-4" />
-            Refresh
-          </Button>
-        )}
+        {load.kind === 'loaded' && <RefreshButton busy={refreshing} onClick={reload} />}
       </div>
       {load.kind === 'loading' && <LoadingSkeleton label="Loading your profile…" lines={5} />}
       {load.kind === 'error' && (

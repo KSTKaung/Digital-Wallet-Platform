@@ -1,8 +1,8 @@
-import { Link, Navigate } from 'react-router';
+import { Navigate } from 'react-router';
 import { useAuth } from '../auth/authContext';
 import { STAFF_HOME } from '../auth/redirect';
 import { isStaff } from '../auth/roles';
-import { buttonClasses } from '../components/Button';
+import { ButtonLink } from '../components/Button';
 import { Card, CardHeader } from '../components/Card';
 import { HealthStatus } from '../components/HealthStatus';
 import { WELCOME_STEPS } from './homeText';
@@ -43,12 +43,12 @@ function Welcome() {
       </ol>
       <p className="text-sm text-slate-600">{SIMULATED_MONEY_NOTE}</p>
       <div className="flex flex-wrap gap-3">
-        <Link to="/register" className={buttonClasses({ variant: 'primary' })}>
+        <ButtonLink to="/register" variant="primary">
           Create an account
-        </Link>
-        <Link to="/login" className={buttonClasses({ variant: 'secondary' })}>
+        </ButtonLink>
+        <ButtonLink to="/login" variant="secondary">
           Sign in
-        </Link>
+        </ButtonLink>
       </div>
     </Card>
   );

@@ -77,7 +77,7 @@ describe('Transaction history', () => {
     setup({ [`GET ${HISTORY}`]: () => jsonResponse(200, page([], 0, 0, 0)) });
     renderRoute('/transactions');
 
-    expect(await screen.findByText('No transactions yet.')).toBeInTheDocument();
+    expect(await screen.findByText('No transactions yet.')).toHaveClass('font-semibold');
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'History pages' })).not.toBeInTheDocument();
   });
@@ -115,7 +115,10 @@ describe('Transaction history', () => {
     });
     const router = renderRoute('/transactions?page=7');
 
-    expect(await screen.findByText('There are no transactions on this page.')).toBeInTheDocument();
+    // An EmptyState with the first-page action (UI-B14, F20).
+    expect(await screen.findByText('There are no transactions on this page.')).toHaveClass(
+      'font-semibold',
+    );
     expect(http.callsTo('GET', HISTORY)[0]!.search).toBe('?page=6&size=20');
     const pager = within(screen.getByRole('navigation', { name: 'History pages' }));
     expect(pager.getByRole('button', { name: 'Next page' })).toBeDisabled();

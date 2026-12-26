@@ -145,6 +145,13 @@ describe('History detail dialog (B7-Q2)', () => {
     setup();
     const { user, dialog } = await openDetails('TRF-out');
 
+    // References are mono in the table and the sheet (UI-B14, F21).
+    expect(dialog.getByText('TRF-out')).toHaveClass('font-mono');
+    expect(
+      within(screen.getByRole('table', { name: 'Your transactions, newest first' })).getByText(
+        'TRF-out',
+      ),
+    ).toHaveClass('font-mono');
     expect(dialog.getByText(TRANSFER_ITEM_NOTE)).toBeInTheDocument();
     expect(dialog.queryByText('Simulated bank (demo)')).not.toBeInTheDocument();
     await user.click(dialog.getByRole('link', { name: 'Go to Transfers' }));
