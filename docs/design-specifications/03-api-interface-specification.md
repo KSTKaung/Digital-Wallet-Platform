@@ -632,7 +632,7 @@ Status: IMPLEMENTED.
 
 #### 4.3.4 `GET /api/v1/wallet/limits` (`getWalletLimits`)
 
-Returns the limits for the caller's tier, read from `app.limits.*`. The values below are the configured defaults.
+Returns the limits for the caller's tier, read from `app.limits.*`, and today's usage of the caller's wallet (UI-B15, doc 06 MVP-ADR-18 amendment of 2026-12-26). The values below are the configured defaults and a wallet with no usage today. "Today" is the Asia/Bangkok day (MVP-ADR-22), returned as `limitDate`. The usage rows (`wallet.daily_limit_usage`) are read without a lock and a missing row reads as `0.00`. Remaining = daily − used − reserved, never below `0.00`. A frozen wallet still gets `200`.
 
 | Response field | Type |
 | --- | --- |
@@ -640,9 +640,13 @@ Returns the limits for the caller's tier, read from `app.limits.*`. The values b
 | `singleTransfer`, `singleWithdrawal`, `singleDeposit` | number |
 | `minTransfer`, `minWithdrawal`, `minDeposit` | number |
 | `currency` | string |
+| `usedTransfer`, `usedWithdrawal`, `usedDeposit` | number: today's `COMPLETED` movements |
+| `reservedTransfer` | number: held today by transfers in `PENDING_REVIEW` (MVP-ADR-24) |
+| `remainingTransfer`, `remainingWithdrawal`, `remainingDeposit` | number |
+| `limitDate` | string, ISO date |
 
 ```json
-{ "dailyTransfer": 100000.00, "dailyWithdrawal": 50000.00, "dailyDeposit": 200000.00, "singleTransfer": 50000.00, "singleWithdrawal": 30000.00, "singleDeposit": 100000.00, "minTransfer": 1.00, "minWithdrawal": 100.00, "minDeposit": 100.00, "currency": "THB" }
+{ "dailyTransfer": 100000.00, "dailyWithdrawal": 50000.00, "dailyDeposit": 200000.00, "singleTransfer": 50000.00, "singleWithdrawal": 30000.00, "singleDeposit": 100000.00, "minTransfer": 1.00, "minWithdrawal": 100.00, "minDeposit": 100.00, "currency": "THB", "usedTransfer": 0.00, "usedWithdrawal": 0.00, "usedDeposit": 0.00, "reservedTransfer": 0.00, "remainingTransfer": 100000.00, "remainingWithdrawal": 50000.00, "remainingDeposit": 200000.00, "limitDate": "2026-12-27" }
 ```
 
 #### 4.3.5 `POST /api/v1/wallet/freeze` (`freezeWallet`)

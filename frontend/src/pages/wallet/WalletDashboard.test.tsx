@@ -67,11 +67,23 @@ describe('WalletDashboard', () => {
     expect(deposit.getByText('100.00 THB')).toBeInTheDocument();
     expect(deposit.getByText('100,000.00 THB')).toBeInTheDocument();
     expect(deposit.getByText('200,000.00 THB')).toBeInTheDocument();
+    expect(deposit.getByText('2,000.00 THB')).toBeInTheDocument();
+    expect(deposit.getByText('198,000.00 THB')).toBeInTheDocument();
     const withdrawal = within(limits.getByRole('row', { name: /Withdrawal/ }));
     expect(withdrawal.getByText('30,000.00 THB')).toBeInTheDocument();
     expect(withdrawal.getByText('50,000.00 THB')).toBeInTheDocument();
     const transfer = within(limits.getByRole('row', { name: /Transfer/ }));
     expect(transfer.getByText('1.00 THB')).toBeInTheDocument();
+    expect(transfer.getByText('2,299.99 THB')).toBeInTheDocument();
+    expect(transfer.getByText('includes 1,300.00 THB held for review')).toBeInTheDocument();
+    expect(transfer.getByText('97,700.01 THB')).toBeInTheDocument();
+    expect(withdrawal.getByText('500.00 THB')).toBeInTheDocument();
+    expect(withdrawal.getByText('49,500.00 THB')).toBeInTheDocument();
+    expect(
+      limits.getByText(
+        'Used today counts completed movements and transfers held for review on 27 Dec 2026 (Bangkok). Left today is what the daily limit still allows.',
+      ),
+    ).toBeInTheDocument();
     expect(limits.getByText(LIMITS_NOTE)).toBeInTheDocument();
   });
 

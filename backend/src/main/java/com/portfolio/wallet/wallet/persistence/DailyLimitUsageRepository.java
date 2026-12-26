@@ -62,8 +62,9 @@ public class DailyLimitUsageRepository {
   }
 
   /**
-   * The day's row as committed now, without a lock: for the read-only transfer pre-check only (doc
-   * 08 §4C.2 Q3 step 5), which the money transaction repeats under its locks.
+   * The day's row as committed now, without a lock: for the read-only transfer pre-check (doc 08
+   * §4C.2 Q3 step 5), which the money transaction repeats under its locks, and the customer's
+   * limits read (UI-B15), which is information only.
    */
   public Optional<DailyLimitUsageRow> find(UUID walletId, String operation, LocalDate limitDate) {
     return read(walletId, operation, limitDate, "");

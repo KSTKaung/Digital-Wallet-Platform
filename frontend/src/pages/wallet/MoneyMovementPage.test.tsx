@@ -77,6 +77,9 @@ describe('Deposit page', () => {
     expect(wallet.getByText('100.00 THB')).toBeInTheDocument();
     expect(wallet.getByText('100,000.00 THB')).toBeInTheDocument();
     expect(wallet.getByText('200,000.00 THB')).toBeInTheDocument();
+    expect(wallet.getByText('2,000.00 THB')).toBeInTheDocument();
+    expect(wallet.getByText('198,000.00 THB')).toBeInTheDocument();
+    expect(wallet.queryByText(/held for review$/)).not.toBeInTheDocument();
     expect(screen.getAllByText(/Simulated money/).length).toBeGreaterThan(0);
     expect(screen.getByLabelText('Amount (THB)')).toHaveAccessibleDescription(
       'Thai baht, digits only, with up to 2 decimal places, for example 150.50.',
@@ -107,6 +110,26 @@ describe('Deposit page', () => {
     expect(call!.headers.get('Idempotency-Key')).toMatch(UUID_V4);
     // The balance is reloaded after the movement.
     await waitFor(() => expect(http.callsTo('GET', '/api/v1/wallet')).toHaveLength(2));
+  });
+
+  it('reads today’s usage again after the deposit and shows the new figures (UI-B15)', async () => {
+    const user = userEvent.setup({ delay: null });
+    const { http } = await open('/deposit', {
+      'GET /api/v1/wallet/limits': [
+        () => jsonResponse(200, LIMITS),
+        () => jsonResponse(200, { ...LIMITS, usedDeposit: 2150.5, remainingDeposit: 197849.5 }),
+      ],
+    });
+    const wallet = within(screen.getByRole('region', { name: 'Your wallet' }));
+    expect(wallet.getByText('2,000.00 THB')).toBeInTheDocument();
+
+    await review(user, '150.50');
+    await user.click(screen.getByRole('button', { name: 'Confirm deposit' }));
+
+    await screen.findByRole('region', { name: 'Deposit completed' });
+    expect(await wallet.findByText('2,150.50 THB')).toBeInTheDocument();
+    expect(wallet.getByText('197,849.50 THB')).toBeInTheDocument();
+    expect(http.callsTo('GET', '/api/v1/wallet/limits')).toHaveLength(2);
   });
 
   it('sends the amount exactly as checked, with no float rounding and no note when empty', async () => {
@@ -393,6 +416,8 @@ describe('Withdraw page', () => {
     const wallet = within(screen.getByRole('region', { name: 'Your wallet' }));
     expect(wallet.getByText('30,000.00 THB')).toBeInTheDocument();
     expect(wallet.getByText('50,000.00 THB')).toBeInTheDocument();
+    expect(wallet.getByText('500.00 THB')).toBeInTheDocument();
+    expect(wallet.getByText('49,500.00 THB')).toBeInTheDocument();
     expect(screen.queryByLabelText('Note (optional)')).not.toBeInTheDocument();
 
     await review(user, '200');

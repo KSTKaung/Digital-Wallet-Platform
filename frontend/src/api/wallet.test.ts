@@ -25,6 +25,14 @@ const LIMITS = {
   minWithdrawal: 100,
   minDeposit: 100,
   currency: 'THB',
+  usedTransfer: 0,
+  usedWithdrawal: 0,
+  usedDeposit: 0,
+  reservedTransfer: 0,
+  remainingTransfer: 100000,
+  remainingWithdrawal: 50000,
+  remainingDeposit: 200000,
+  limitDate: '2026-12-27',
 };
 
 describe('moneyJson', () => {
