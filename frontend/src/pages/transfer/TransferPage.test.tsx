@@ -90,6 +90,9 @@ describe('Transfer page: recipient lookup', () => {
     expect(wallet.getByText('1.00 THB')).toBeInTheDocument();
     expect(wallet.getByText('50,000.00 THB')).toBeInTheDocument();
     expect(wallet.getByText('100,000.00 THB')).toBeInTheDocument();
+    expect(wallet.getByText('2,299.99 THB')).toBeInTheDocument();
+    expect(wallet.getByText('includes 1,300.00 THB held for review')).toBeInTheDocument();
+    expect(wallet.getByText('97,700.01 THB')).toBeInTheDocument();
     expect(screen.getAllByText(/Simulated money/).length).toBeGreaterThan(0);
   });
 

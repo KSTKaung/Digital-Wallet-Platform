@@ -1,9 +1,12 @@
 package com.portfolio.wallet.wallet.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import com.portfolio.wallet.auth.domain.Role;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -110,16 +113,26 @@ class WalletFlowIT extends WalletFlowSupport {
   @Test
   void theLimitsOfABasicWallet() throws Exception {
     Account customer = withWallet("BASIC");
+    LocalDate day = LocalDate.ofInstant(clock.instant(), ZoneId.of("Asia/Bangkok"));
 
     MockHttpServletResponse response = getAs(LIMITS, customer.token());
 
+    // The real clock: a run across Bangkok midnight is skipped, not failed.
+    assumeTrue(
+        day.equals(LocalDate.ofInstant(clock.instant(), ZoneId.of("Asia/Bangkok"))),
+        "the run crossed Bangkok midnight");
     assertThat(response.getStatus()).isEqualTo(200);
     assertThat(response.getContentAsString())
         .isEqualTo(
             "{\"dailyTransfer\":100000.00,\"dailyWithdrawal\":50000.00,\"dailyDeposit\":200000.00,"
                 + "\"singleTransfer\":50000.00,\"singleWithdrawal\":30000.00,"
                 + "\"singleDeposit\":100000.00,\"minTransfer\":1.00,\"minWithdrawal\":100.00,"
-                + "\"minDeposit\":100.00,\"currency\":\"THB\"}");
+                + "\"minDeposit\":100.00,\"currency\":\"THB\",\"usedTransfer\":0.00,"
+                + "\"usedWithdrawal\":0.00,\"usedDeposit\":0.00,\"reservedTransfer\":0.00,"
+                + "\"remainingTransfer\":100000.00,\"remainingWithdrawal\":50000.00,"
+                + "\"remainingDeposit\":200000.00,\"limitDate\":\""
+                + day
+                + "\"}");
   }
 
   @Test

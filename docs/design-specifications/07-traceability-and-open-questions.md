@@ -86,7 +86,7 @@ These are GAPs: functionality that a document or an ADR requires or targets, but
 | G-15 | No explicit mapping for 406 or some binding exceptions (they return 500). `ReviewAlreadyRecordedException` is unmapped | MVP-ADR-19 | `GlobalExceptionHandler.java:52-155`; `RiskReviewService.java:79` | Yes |
 | G-16 | Metrics, tracing, dashboards; no load test | doc 04 §4.2, §6 | Actuator exposes `health,info` only | Yes |
 | G-17 | Staff customer search; wallet-status read for ADMIN; staff dashboard | doc 05 F-ADMIN; doc 08 §4D D5 | **Closed (PR 12) for the search and the status read** (#41, #42; MVP-ADR-29). **Dashboard partly built (UI-B9, 2026-12-24):** `/admin` shows the pending KYC, held transfer and open investigation totals from the existing queue reads (screen S18). The doc 05 target figures (customers, today's transactions and volume, failed transactions, ledger lag, reconciliation exceptions) and any ADMIN figures need aggregates the API does not offer (doc 08 §4H.1 G2) | Yes (aggregates) |
-| G-18 | Remaining daily allowance is not shown to the customer | — (UX) | `WalletLimitsResponse` holds configured limits only | Yes |
+| G-18 | Remaining daily allowance is not shown to the customer | — (UX) | **Closed (UI-B15, 2026-12-26):** `WalletLimitsResponse` adds today's used, held and remaining amounts and `limitDate` (doc 06 MVP-ADR-18 amendment), shown on My Wallet and the money pages (06 R13) | No |
 | G-19 | No filters or search on History and Transfers | doc 05 §2.3 (backlog) | Only `page` and `size`; UI-B7 adds no page-only filter, as it would silently hide items on other pages (B7-Q5) | Yes |
 | G-20 | The nginx `413` carries nginx's `$request_id` (not a UUID) as `correlationId` and no `X-Correlation-Id` header (INFERRED) | MVP-ADR-26 (body only) | `nginx.conf:41-47` | No (nginx) |
 | G-21 | The service-level `page`/`size` messages of the investigation list and the audit-log read cannot be reached over HTTP: the controller `@Min`/`@Max` answer first with `<param>: invalid value` (INFERRED, cosmetic) | — | `AuditLogController.java:94-95`; `InvestigationController.java:69-71` | No |
@@ -209,7 +209,7 @@ All items are PROPOSED and ranked roughly by value against effort. Each one need
 | 7 | Map 406, the binding exceptions and `ReviewAlreadyRecordedException` explicitly (a new code needs a doc 06 entry) | Backend | G-15 |
 | 8 | Pin `READ_COMMITTED` on the customer search and the investigation close | Backend | 04 R-D1; OQ-23 |
 | 9 | Batch the auth purges and add the session-purge indexes; key-immutability guards; the P8 index when `BLOCK` volume grows | DB | 02 Recommendations |
-| 10 | Remaining daily allowance; filters on History and Transfers | Backend + UI | G-18, G-19 |
+| 10 | Filters on History and Transfers (the remaining daily allowance was delivered in UI-B15) | Backend + UI | G-19 (G-18 closed) |
 | 11 | HSTS, Permissions-Policy, HTTPS, SAST, image scanning, SBOM, secret manager, separate migration job, edge body limit before any deployment | Ops/Security | [05 §5.7](05-error-handling-and-security-constraints.md#57-security-control-table) |
 
 ## Unresolved decisions

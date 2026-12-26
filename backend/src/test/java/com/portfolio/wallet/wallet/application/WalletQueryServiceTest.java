@@ -2,15 +2,25 @@ package com.portfolio.wallet.wallet.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.portfolio.wallet.common.error.ApiException;
 import com.portfolio.wallet.common.error.ErrorCode;
+import com.portfolio.wallet.common.time.BusinessTimeProperties;
+import com.portfolio.wallet.wallet.persistence.DailyLimitUsageRepository;
+import com.portfolio.wallet.wallet.persistence.DailyLimitUsageRow;
 import com.portfolio.wallet.wallet.persistence.WalletRepository;
 import com.portfolio.wallet.wallet.persistence.WalletRow;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
@@ -23,17 +33,34 @@ class WalletQueryServiceTest {
 
   private static final UUID CUSTOMER = UUID.randomUUID();
   private static final Instant CREATED = Instant.parse("2026-11-03T08:00:00Z");
+  private static final UUID WALLET = UUID.randomUUID();
+  // 01:30 on 27 December in Bangkok, still 26 December in UTC: the day is Bangkok's (MVP-ADR-22).
+  private static final Instant NOW = Instant.parse("2026-12-26T18:30:00Z");
+  private static final LocalDate BANGKOK_TODAY = LocalDate.parse("2026-12-27");
 
   private final WalletRepository repository = mock(WalletRepository.class);
+  private final DailyLimitUsageRepository usages = mock(DailyLimitUsageRepository.class);
   private final WalletQueryService service =
-      new WalletQueryService(repository, LimitPropertiesTest.adrValues().toPolicy());
+      new WalletQueryService(
+          repository,
+          usages,
+          LimitPropertiesTest.adrValues().toPolicy(),
+          new BusinessTimeProperties(ZoneId.of("Asia/Bangkok")),
+          Clock.fixed(NOW, ZoneOffset.UTC));
+
+  private void used(String operation, String used, String reserved) {
+    when(usages.find(WALLET, operation, BANGKOK_TODAY))
+        .thenReturn(
+            Optional.of(new DailyLimitUsageRow(new BigDecimal(used), new BigDecimal(reserved), 4)));
+  }
 
   private void stored(String tier, String status, String available, String reserved) {
+    when(usages.find(any(), anyString(), any())).thenReturn(Optional.empty());
     when(repository.findByCustomer(CUSTOMER))
         .thenReturn(
             Optional.of(
                 new WalletRow(
-                    UUID.randomUUID(),
+                    WALLET,
                     "12345678903",
                     CUSTOMER,
                     tier,
@@ -96,7 +123,47 @@ class WalletQueryServiceTest {
                 new BigDecimal("1.00"),
                 new BigDecimal("100.00"),
                 new BigDecimal("100.00"),
-                "THB"));
+                "THB",
+                new BigDecimal("0.00"),
+                new BigDecimal("0.00"),
+                new BigDecimal("0.00"),
+                new BigDecimal("0.00"),
+                new BigDecimal("100000.00"),
+                new BigDecimal("50000.00"),
+                new BigDecimal("200000.00"),
+                BANGKOK_TODAY));
+  }
+
+  /** UI-B15 (R13 / G5): what the money services count, on the Bangkok day. */
+  @Test
+  void todaysUsageSubtractsUsedAndHeldAndNeverGoesBelowZero() {
+    stored("BASIC", "ACTIVE", "0", "0");
+    used("TRANSFER", "2000", "40001.50");
+    used("WITHDRAWAL", "50000.00", "0");
+    // More than a (lowered) limit: the remainder is 0.00, not negative (B15-Q2).
+    used("DEPOSIT", "250000.00", "0");
+
+    WalletLimitsView limits = service.limits(CUSTOMER);
+
+    assertThat(limits.usedTransfer()).isEqualTo(new BigDecimal("2000.00"));
+    assertThat(limits.reservedTransfer()).isEqualTo(new BigDecimal("40001.50"));
+    assertThat(limits.remainingTransfer()).isEqualTo(new BigDecimal("57998.50"));
+    assertThat(limits.usedWithdrawal()).isEqualTo(new BigDecimal("50000.00"));
+    assertThat(limits.remainingWithdrawal()).isEqualTo(new BigDecimal("0.00"));
+    assertThat(limits.usedDeposit()).isEqualTo(new BigDecimal("250000.00"));
+    assertThat(limits.remainingDeposit()).isEqualTo(new BigDecimal("0.00"));
+    assertThat(limits.limitDate()).isEqualTo(BANGKOK_TODAY);
+    verify(usages).find(WALLET, "TRANSFER", BANGKOK_TODAY);
+  }
+
+  @Test
+  void aHeldAmountOnAnOperationOtherThanTransferStillReducesTheRemainder() {
+    // LimitPolicy subtracts the reserved amount for every operation; so does the read.
+    stored("BASIC", "ACTIVE", "0", "0");
+    used("WITHDRAWAL", "100.00", "900.00");
+
+    assertThat(service.limits(CUSTOMER).remainingWithdrawal())
+        .isEqualTo(new BigDecimal("49000.00"));
   }
 
   @Test

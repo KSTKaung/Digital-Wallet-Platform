@@ -1321,12 +1321,21 @@ export interface components {
             dailyDeposit: number;
             dailyTransfer: number;
             dailyWithdrawal: number;
+            /** Format: date */
+            limitDate: string;
             minDeposit: number;
             minTransfer: number;
             minWithdrawal: number;
+            remainingDeposit: number;
+            remainingTransfer: number;
+            remainingWithdrawal: number;
+            reservedTransfer: number;
             singleDeposit: number;
             singleTransfer: number;
             singleWithdrawal: number;
+            usedDeposit: number;
+            usedTransfer: number;
+            usedWithdrawal: number;
         };
         WalletLookupResponse: {
             maskedName: string;

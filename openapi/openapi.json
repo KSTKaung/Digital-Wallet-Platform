@@ -1257,6 +1257,10 @@
           "dailyWithdrawal" : {
             "type" : "number"
           },
+          "limitDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
           "minDeposit" : {
             "type" : "number"
           },
@@ -1264,6 +1268,18 @@
             "type" : "number"
           },
           "minWithdrawal" : {
+            "type" : "number"
+          },
+          "remainingDeposit" : {
+            "type" : "number"
+          },
+          "remainingTransfer" : {
+            "type" : "number"
+          },
+          "remainingWithdrawal" : {
+            "type" : "number"
+          },
+          "reservedTransfer" : {
             "type" : "number"
           },
           "singleDeposit" : {
@@ -1274,9 +1290,18 @@
           },
           "singleWithdrawal" : {
             "type" : "number"
+          },
+          "usedDeposit" : {
+            "type" : "number"
+          },
+          "usedTransfer" : {
+            "type" : "number"
+          },
+          "usedWithdrawal" : {
+            "type" : "number"
           }
         },
-        "required" : [ "currency", "dailyDeposit", "dailyTransfer", "dailyWithdrawal", "minDeposit", "minTransfer", "minWithdrawal", "singleDeposit", "singleTransfer", "singleWithdrawal" ],
+        "required" : [ "currency", "dailyDeposit", "dailyTransfer", "dailyWithdrawal", "limitDate", "minDeposit", "minTransfer", "minWithdrawal", "remainingDeposit", "remainingTransfer", "remainingWithdrawal", "reservedTransfer", "singleDeposit", "singleTransfer", "singleWithdrawal", "usedDeposit", "usedTransfer", "usedWithdrawal" ],
         "type" : "object"
       },
       "WalletLookupResponse" : {

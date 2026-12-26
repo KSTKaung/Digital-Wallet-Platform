@@ -38,7 +38,7 @@ describe('UI-B10 QA fixes', () => {
 
     const table = screen.getByRole('table', { name: 'Your limits' });
     const cells = within(table).getAllByRole('cell');
-    expect(cells.length).toBe(9);
+    expect(cells.length).toBe(15);
     for (const cell of cells) {
       expect(cell).toHaveClass('text-right', 'tabular-nums');
     }
@@ -50,7 +50,7 @@ describe('UI-B10 QA fixes', () => {
     );
 
     const values = container.querySelectorAll('dd');
-    expect(values).toHaveLength(3);
+    expect(values).toHaveLength(5);
     values.forEach((value) => expect(value).toHaveClass('tabular-nums'));
   });
 
