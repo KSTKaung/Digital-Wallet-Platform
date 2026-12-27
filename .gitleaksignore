@@ -14,3 +14,9 @@ c99011e1f6311ea7bc1a6213f6136cac0766e64c:frontend/src/api/transfers.test.ts:gene
 # low-entropy synthetic UUID 3f2c9a4e-0000-4000-8000-0000000000a1 in the follow-up commit; this
 # fingerprint covers the first commit of chore/docs-refresh that the full-history scan still reads.
 bea133258bcbb3740ba6809767725cca2c6fa57e:documentations/02. ApiDocumentation.md:generic-api-key:473
+#
+# Manual test docs (2026-12-27): a made-up test password for a fictional staff account shown in a
+# dotenv example of the manual test plan, not a credential (rule generic-api-key). Replaced by a
+# reference to TEST_DATA.md in the follow-up commit; this fingerprint covers the first commit of
+# chore/manual-test-cases that the full-history scan still reads.
+cdb1034d902047bd9d2e41ca0e74df15469bdf6b:docs/testing/MANUAL_TEST_PLAN.md:generic-api-key:102

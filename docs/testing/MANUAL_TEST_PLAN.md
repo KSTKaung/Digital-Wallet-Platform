@@ -94,13 +94,7 @@ Edit `.env`. Do not share or commit it.
 
 1. Replace `change-me` for `POSTGRES_SUPERUSER_PASSWORD`, `WALLET_OWNER_PASSWORD` and `WALLET_APP_PASSWORD` with your own local values.
 2. Run `bash scripts/generate-dev-secrets.sh` and paste the four printed lines over the `JWT_PRIVATE_KEY`, `JWT_KID`, `OTP_HMAC_SECRET` and `REFRESH_TOKEN_PEPPER` placeholders. The backend refuses to start without them.
-3. Uncomment and set the staff accounts. The values are from [TEST_DATA.md §2.1](TEST_DATA.md#21-staff-accounts-created-at-start-up-from-env):
-   ```dotenv
-   STAFF_ADMIN_EMAIL=qa.admin@example.test
-   STAFF_ADMIN_PASSWORD=QaAdmin-Pass-2026
-   STAFF_COMPLIANCE_EMAIL=qa.compliance@example.test
-   STAFF_COMPLIANCE_PASSWORD=QaCompliance-Pass-2026
-   ```
+3. Uncomment and set the staff accounts: `STAFF_ADMIN_EMAIL`, `STAFF_ADMIN_PASSWORD`, `STAFF_COMPLIANCE_EMAIL` and `STAFF_COMPLIANCE_PASSWORD`. Use the emails and passwords in [TEST_DATA.md §2.1](TEST_DATA.md#21-staff-accounts-created-at-start-up-from-env), or your own values (passwords of 12–128 characters), and record them in your execution copy.
 4. Keep `SPRING_PROFILES_ACTIVE=local`. It enables the OpenAPI document.
 
 Start the stack and wait until every service is healthy:
