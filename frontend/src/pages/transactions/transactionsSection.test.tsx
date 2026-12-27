@@ -2,7 +2,7 @@ import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setSession } from '../../auth/tokenStore';
-import { jsonResponse, makeJwt, stubFetch } from '../../test/http';
+import { errorResponse, jsonResponse, makeJwt, stubFetch } from '../../test/http';
 import { renderRoute } from '../../test/render';
 import {
   CANCELLED_TRANSFER,
@@ -12,7 +12,7 @@ import {
   RECEIVED_TRANSFER,
 } from '../../test/transferFixtures';
 import { DETAILS_TITLE, RECEIPT_TITLE, YOU } from '../transfer/TransferDetailPage';
-import { TRANSFER_ITEM_NOTE } from './TransactionsPage';
+import { TRANSFER_ITEM_NOTE, TRANSFER_RECEIPT_NOTE } from './TransactionsPage';
 
 const CUSTOMER = makeJwt({ sub: 'cust-1', roles: ['CUSTOMER'], sid: 's1' });
 
@@ -202,6 +202,145 @@ describe('History detail dialog (B7-Q2)', () => {
     fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(button).toHaveFocus();
+  });
+});
+
+describe('History detail with the record behind it (§4P, G3)', () => {
+  const DEPOSIT_ID = '0d6c1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a01';
+  const WITHDRAWAL_ID = '0d6c1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a02';
+  const LINKED = [
+    { ...item('DEPOSIT', 1000, 'DEP-0001'), movementId: DEPOSIT_ID },
+    { ...item('WITHDRAWAL', 200, 'WDR-0001'), movementId: WITHDRAWAL_ID },
+    { ...item('TRANSFER_OUT', 1500, 'TRF-out'), movementId: COMPLETED_TRANSFER.id },
+  ];
+
+  function record(id: string, reference: string, amount: number, note: string | null) {
+    return {
+      id,
+      walletNumber: '12345678903',
+      amount,
+      currency: 'THB',
+      status: 'COMPLETED',
+      reference,
+      ledgerStatus: 'POSTED',
+      note,
+      createdAt: '2026-11-20T03:00:00Z',
+    };
+  }
+
+  async function open(reference: string) {
+    const user = userEvent.setup({ delay: null });
+    renderRoute('/transactions');
+    const table = within(
+      await screen.findByRole('table', { name: 'Your transactions, newest first' }),
+    );
+    await user.click(table.getByRole('button', { name: `Details of ${reference}` }));
+    return { user, dialog: within(screen.getByRole('dialog')) };
+  }
+
+  it("loads a deposit's own record: wallet, status and the note as text", async () => {
+    const { callsTo } = setup({
+      'GET /api/v1/transactions': () => jsonResponse(200, page(LINKED)),
+      [`GET /api/v1/wallet/deposits/${DEPOSIT_ID}`]: () =>
+        jsonResponse(200, record(DEPOSIT_ID, 'DEP-0001', 1000, '<b>Rent</b> for May')),
+    });
+    const { dialog } = await open('DEP-0001');
+
+    const facts = within(await dialog.findByLabelText('Record details'));
+    expect(facts.getByText('12345678903')).toHaveClass('font-mono');
+    expect(facts.getByText('Completed')).toBeInTheDocument();
+    // Shown as typed, never as markup.
+    expect(facts.getByText('<b>Rent</b> for May')).toBeInTheDocument();
+    expect(dialog.getByText('+1,000.00 THB')).toBeInTheDocument();
+    expect(callsTo('GET', `/api/v1/wallet/deposits/${DEPOSIT_ID}`)).toHaveLength(1);
+  });
+
+  it('says "No note" for a deposit without one; a withdrawal has no note line', async () => {
+    const { callsTo } = setup({
+      'GET /api/v1/transactions': () => jsonResponse(200, page(LINKED)),
+      [`GET /api/v1/wallet/deposits/${DEPOSIT_ID}`]: () =>
+        jsonResponse(200, record(DEPOSIT_ID, 'DEP-0001', 1000, null)),
+      [`GET /api/v1/wallet/withdrawals/${WITHDRAWAL_ID}`]: () =>
+        jsonResponse(200, record(WITHDRAWAL_ID, 'WDR-0001', 200, null)),
+    });
+    const { user, dialog } = await open('DEP-0001');
+    expect(await dialog.findByText('No note')).toBeInTheDocument();
+    await user.click(dialog.getByRole('button', { name: 'Close' }));
+
+    const second = await open('WDR-0001');
+    const facts = within(await second.dialog.findByLabelText('Record details'));
+    expect(facts.getByText('Completed')).toBeInTheDocument();
+    expect(facts.queryByText('Note')).not.toBeInTheDocument();
+    expect(callsTo('GET', `/api/v1/wallet/withdrawals/${WITHDRAWAL_ID}`)).toHaveLength(1);
+  });
+
+  it("keeps the item's fields when the record fails to load, and retries", async () => {
+    setup({
+      'GET /api/v1/transactions': () => jsonResponse(200, page(LINKED)),
+      [`GET /api/v1/wallet/deposits/${DEPOSIT_ID}`]: [
+        () => errorResponse(500, 'SYSTEM_ERROR', 'An unexpected error occurred'),
+        () => jsonResponse(200, record(DEPOSIT_ID, 'DEP-0001', 1000, 'Rent')),
+      ],
+    });
+    const { user, dialog } = await open('DEP-0001');
+
+    await user.click(await dialog.findByRole('button', { name: 'Try again' }));
+    expect(dialog.getByText('DEP-0001')).toBeInTheDocument();
+    expect(dialog.getByText('+1,000.00 THB')).toBeInTheDocument();
+    expect(await dialog.findByText('Rent')).toBeInTheDocument();
+  });
+
+  it('asks for no record when an item has a null movementId (record not found, P15-Q5)', async () => {
+    const { calls } = setup({
+      'GET /api/v1/transactions': () =>
+        jsonResponse(
+          200,
+          page([
+            { ...item('DEPOSIT', 1000, 'DEP-0001'), movementId: null },
+            { ...item('TRANSFER_OUT', 1500, 'TRF-out'), movementId: null },
+          ]),
+        ),
+    });
+    const { user, dialog } = await open('DEP-0001');
+
+    expect(dialog.getByText('DEP-0001')).toBeInTheDocument();
+    expect(dialog.queryByLabelText('Record details')).not.toBeInTheDocument();
+    await user.click(dialog.getByRole('button', { name: 'Close' }));
+    const transfer = await open('TRF-out');
+    expect(transfer.dialog.getByText(TRANSFER_ITEM_NOTE)).toBeInTheDocument();
+    expect(transfer.dialog.getByRole('link', { name: 'Go to Transfers' })).toBeInTheDocument();
+    expect(calls.filter((c) => c.path.startsWith('/api/v1/wallet/'))).toHaveLength(0);
+  });
+
+  it("shows the not-found notice in the dialog when the record is not the caller's", async () => {
+    setup({
+      'GET /api/v1/transactions': () => jsonResponse(200, page(LINKED)),
+      [`GET /api/v1/wallet/deposits/${DEPOSIT_ID}`]: () =>
+        errorResponse(404, 'NOT_FOUND', 'Resource not found'),
+    });
+    const { dialog } = await open('DEP-0001');
+
+    expect(await dialog.findByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(dialog.getByRole('alert')).toBeInTheDocument();
+    expect(dialog.queryByLabelText('Record details')).not.toBeInTheDocument();
+    expect(dialog.getByText('+1,000.00 THB')).toBeInTheDocument();
+  });
+
+  it("links a transfer item to the transfer's own page", async () => {
+    setup({
+      'GET /api/v1/transactions': () => jsonResponse(200, page(LINKED)),
+      [`GET /api/v1/transfers/${COMPLETED_TRANSFER.id}`]: () =>
+        jsonResponse(200, COMPLETED_TRANSFER),
+    });
+    const { user, dialog } = await open('TRF-out');
+
+    expect(dialog.getByText(TRANSFER_RECEIPT_NOTE)).toBeInTheDocument();
+    expect(dialog.queryByText(TRANSFER_ITEM_NOTE)).not.toBeInTheDocument();
+    expect(dialog.queryByLabelText('Record details')).not.toBeInTheDocument();
+    await user.click(dialog.getByRole('link', { name: 'View transfer' }));
+    expect(
+      await screen.findByRole('heading', { level: 1, name: RECEIPT_TITLE }),
+    ).toBeInTheDocument();
   });
 });
 

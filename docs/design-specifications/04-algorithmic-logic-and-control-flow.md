@@ -522,7 +522,7 @@ The job takes no money locks. Officers are processed in ascending id order; this
 
 ## 8. Transaction history
 
-`GET /api/v1/transactions` calls `TransactionHistoryService#list`, which calls `LedgerHistoryService#customerHistory`. Status: IMPLEMENTED.
+`GET /api/v1/transactions` calls `TransactionHistoryService#list`, which calls `LedgerHistoryService#customerHistory`, then finds each item's `movementId` by reference with one query per kind on the page: `MoneyMovementQueryService#depositIds` and `#withdrawalIds` on the caller's wallet, `TransferQueryService#visibleIds` for transfers the caller may see. A reference with no record gets `null` and a WARN log (PR 15, P15-Q5). The reads run one after the other without a shared snapshot; a posting and its record commit together, so a posted reference always has its record. Status: IMPLEMENTED.
 
 1. **Validate paging.** `page` must be at least 0 and `size` between 1 and `MAX_PAGE_SIZE` (100). Anything else is `400`.
 2. **No wallet.** Return `200` with an empty page.

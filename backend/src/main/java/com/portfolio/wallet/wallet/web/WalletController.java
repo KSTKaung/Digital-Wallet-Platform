@@ -3,6 +3,7 @@ package com.portfolio.wallet.wallet.web;
 import com.portfolio.wallet.common.error.ErrorCode;
 import com.portfolio.wallet.common.web.ApiError;
 import com.portfolio.wallet.common.web.OpenApiDocumentation;
+import com.portfolio.wallet.wallet.application.MoneyMovementQueryService;
 import com.portfolio.wallet.wallet.application.MoneyMovementService;
 import com.portfolio.wallet.wallet.application.WalletQueryService;
 import com.portfolio.wallet.wallet.application.WalletStatusService;
@@ -18,6 +19,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -38,6 +40,9 @@ import org.springframework.web.bind.annotation.RestController;
  * <p>Deposits and withdrawals require the {@code Idempotency-Key} header (doc 02 §1.3, §1.4) and
  * are limited to 30 per minute per customer (doc 02 §1.8; {@code SecurityConfig}). A replay returns
  * the original {@code 201} and body.
+ *
+ * <p>A deposit or withdrawal is read back by its id (doc 08 §4P): only the caller's own; anything
+ * else, including a caller without a wallet, is the identical {@code 404 NOT_FOUND} (MVP-ADR-19).
  */
 @Tag(name = "Wallet", description = "The caller's own wallet, deposits and withdrawals")
 @SecurityRequirement(name = OpenApiDocumentation.BEARER)
@@ -59,16 +64,24 @@ public class WalletController {
           + " its own code";
   private static final String OVER_SINGLE = "above the per-transaction maximum";
   private static final String OVER_DAILY = "over the daily limit of the Asia/Bangkok day";
+  private static final String NOT_OWN =
+      "no such movement of the caller's: unknown, another customer's, the other type's, or no"
+          + " wallet yet";
 
   private final WalletQueryService queries;
   private final WalletStatusService statuses;
   private final MoneyMovementService movements;
+  private final MoneyMovementQueryService movementQueries;
 
   public WalletController(
-      WalletQueryService queries, WalletStatusService statuses, MoneyMovementService movements) {
+      WalletQueryService queries,
+      WalletStatusService statuses,
+      MoneyMovementService movements,
+      MoneyMovementQueryService movementQueries) {
     this.queries = queries;
     this.statuses = statuses;
     this.movements = movements;
+    this.movementQueries = movementQueries;
   }
 
   @Operation(operationId = "getWallet", summary = "Get the caller's wallet")
@@ -163,6 +176,28 @@ public class WalletController {
     return MoneyMovementResponse.from(
         movements.withdraw(
             subject(jwt), key, body.amount(), body.currency(), RequestText.clientIp(request)));
+  }
+
+  @Operation(
+      operationId = "getDeposit",
+      summary = "Get one of the caller's deposits",
+      description = "With the deposit's note. Only the caller's own; anything else is the 404.")
+  @ApiError(code = ErrorCode.NOT_FOUND, when = NOT_OWN)
+  @GetMapping("/deposits/{id}")
+  MoneyMovementDetailResponse depositDetail(
+      @AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+    return MoneyMovementDetailResponse.from(movementQueries.deposit(subject(jwt), id));
+  }
+
+  @Operation(
+      operationId = "getWithdrawal",
+      summary = "Get one of the caller's withdrawals",
+      description = "The note is always null. Only the caller's own; anything else is the 404.")
+  @ApiError(code = ErrorCode.NOT_FOUND, when = NOT_OWN)
+  @GetMapping("/withdrawals/{id}")
+  MoneyMovementDetailResponse withdrawalDetail(
+      @AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+    return MoneyMovementDetailResponse.from(movementQueries.withdrawal(subject(jwt), id));
   }
 
   private static UUID subject(Jwt jwt) {

@@ -212,11 +212,13 @@ final class ArchitectureRules {
   /**
    * The history module reads the ledger through its application service, after resolving the
    * caller's wallet through the wallet module's (documentations/06 MVP-ADR-11 amendment; doc 07
-   * D06; owner, 2026-11-14, PR 5b step 11). Within the application it depends only on {@code
-   * common}, {@code wallet.application}, {@code ledger.application} and itself. Classes outside the
-   * application root (JDK, Spring, Jakarta) are not restricted here, as in the other rules.
+   * D06; owner, 2026-11-14, PR 5b step 11), and the ids of the records behind its items through the
+   * wallet and transfer modules' (MVP-ADR-11 amendment of 2026-12-27; doc 08 §4P P15-Q3). Within
+   * the application it depends only on {@code common}, {@code wallet.application}, {@code
+   * ledger.application}, {@code transfer.application} and itself. Classes outside the application
+   * root (JDK, Spring, Jakarta) are not restricted here, as in the other rules.
    */
-  static ArchRule transactionReadsOnlyWalletAndLedger(String root) {
+  static ArchRule transactionReadsOnlyWalletLedgerAndTransfer(String root) {
     return classes()
         .that()
         .resideInAPackage(root + ".transaction..")
@@ -228,10 +230,11 @@ final class ArchitectureRules {
                         root + ".common..",
                         root + ".wallet.application..",
                         root + ".ledger.application..",
+                        root + ".transfer.application..",
                         root + ".transaction..")))
         .as(
             "the transaction module depends only on common, wallet.application,"
-                + " ledger.application and itself");
+                + " ledger.application, transfer.application and itself");
   }
 
   static ArchRule noCyclesBetweenModules(String root) {

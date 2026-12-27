@@ -224,4 +224,16 @@ class TransferQueryServiceTest {
         .isEqualTo(TransactionDefinition.ISOLATION_REPEATABLE_READ);
     org.mockito.Mockito.verify(transactions).commit(any());
   }
+
+  /** The history's transfer ids: the repository's visible ids, unchanged (doc 08 §4P P15-Q3). */
+  @Test
+  void visibleIdsAreTheRepositorysVisibleIds() {
+    UUID id = UUID.randomUUID();
+    when(transfers.findVisibleIdsByReference(RECEIVER, List.of("TRF-1", "TRF-2")))
+        .thenReturn(new java.util.HashMap<>(Map.of("TRF-1", id)));
+
+    assertThat(service.visibleIds(RECEIVER, List.of("TRF-1", "TRF-2")))
+        .containsExactly(Map.entry("TRF-1", id));
+    verifyNoInteractions(counterparties);
+  }
 }

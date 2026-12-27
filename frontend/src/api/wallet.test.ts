@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { setSession } from '../auth/tokenStore';
 import { errorResponse, jsonResponse, makeJwt, stubFetch, tokenResponse } from '../test/http';
 import { ApiError } from './client';
-import { deposit, freezeWallet, getLimits, moneyJson, withdraw } from './wallet';
+import { deposit, freezeWallet, getLimits, getMovement, moneyJson, withdraw } from './wallet';
 
 const TOKEN = makeJwt({ sub: 'cust-1', roles: ['CUSTOMER'], sid: 's-1' });
 const IDEM_UUID = '0b7c6a52-3f1d-4c2e-9a8b-1d2e3f4a5b6c';
@@ -163,5 +163,29 @@ describe('wallet API', () => {
     await expect(deposit({ amount: '1.00', currency: 'THB' }, IDEM_UUID)).rejects.toEqual(
       expect.objectContaining({ status: 429, retryAfterSeconds: 12 }),
     );
+  });
+});
+
+describe('getMovement (§4P)', () => {
+  it.each([
+    ['DEPOSIT', 'deposits'],
+    ['WITHDRAWAL', 'withdrawals'],
+  ] as const)('reads a %s from /wallet/%s/{id} with the bearer token', async (kind, collection) => {
+    setSession(TOKEN, 900);
+    const record = { ...MOVEMENT, currency: 'THB', note: null, createdAt: '2026-12-27T03:00:00Z' };
+    const { calls } = stubFetch({
+      [`GET /api/v1/wallet/${collection}/${MOVEMENT.id}`]: () => jsonResponse(200, record),
+    });
+
+    await expect(getMovement(kind, MOVEMENT.id)).resolves.toEqual(record);
+    expect(calls[0]?.headers.get('Authorization')).toBe(`Bearer ${TOKEN}`);
+  });
+
+  it('encodes the id into the path and surfaces the identical 404', async () => {
+    setSession(TOKEN, 900);
+    const { calls } = stubFetch({});
+
+    await expect(getMovement('DEPOSIT', 'a/b')).rejects.toBeInstanceOf(ApiError);
+    expect(calls[0]?.path).toBe('/api/v1/wallet/deposits/a%2Fb');
   });
 });

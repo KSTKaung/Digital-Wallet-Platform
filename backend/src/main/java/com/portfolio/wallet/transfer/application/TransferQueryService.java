@@ -6,6 +6,7 @@ import com.portfolio.wallet.transfer.persistence.TransferRepository;
 import com.portfolio.wallet.transfer.persistence.TransferRow;
 import com.portfolio.wallet.wallet.application.TransferCounterparties;
 import com.portfolio.wallet.wallet.application.WalletLookupView;
+import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -99,6 +100,18 @@ public class TransferQueryService {
   public TransferStatusView status(UUID caller, UUID transferId) {
     TransferRow row = visible(caller, transferId);
     return new TransferStatusView(row.status(), row.ledgerStatus());
+  }
+
+  /**
+   * The ids of the caller's transfers with these references, keyed by reference, for the history's
+   * {@code movementId} (doc 08 §4P P15-Q2, P15-Q3). Only transfers {@link #get} would show the
+   * caller, so every id opens {@code GET /transfers/{id}}; a reference the caller may not see is
+   * absent. Read-only, no lock.
+   */
+  public Map<String, UUID> visibleIds(UUID caller, Collection<String> references) {
+    Objects.requireNonNull(caller, "caller");
+    Objects.requireNonNull(references, "references");
+    return Map.copyOf(transfers.findVisibleIdsByReference(caller, references));
   }
 
   private TransferRow visible(UUID caller, UUID transferId) {

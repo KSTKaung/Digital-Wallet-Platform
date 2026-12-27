@@ -92,7 +92,7 @@ The supporting features are a read-only ledger-based history, an hourly reconcil
 | `admin` | Staff KYC and transfer review endpoints, investigations, the audit-log read, the ADMIN customer search with its PostgreSQL rate limit and purge job, admin freeze and unfreeze, the reconciliation job | `admin` (V15: `customer_search_attempts`) | `KycReviewController` (4), `TransferReviewController` (4), `InvestigationController` (3), `AuditLogController` (1), `CustomerSearchController` (2), `CustomerWalletController` (2) | Admin & Operations |
 | `common` | Error model, security config and filters, request-body limit, money, idempotency engine, fingerprints, text rules, DB timeouts (connection defaults plus `SET LOCAL`), scheduling, clock, correlation id | none | `ApiErrorController` (`/error`, hidden from OpenAPI) | — |
 
-Operation count: 46 operations on 43 paths, the same in the controllers and in `openapi/openapi.json` ([03 API inventory](03-api-interface-specification.md#2-api-inventory)).
+Operation count: 48 operations on 45 paths (46 on 43 at the baseline; PR 15 added `getDeposit` and `getWithdrawal`), the same in the controllers and in `openapi/openapi.json` ([03 API inventory](03-api-interface-specification.md#2-api-inventory)).
 
 ### 3.3 Component diagram and module dependencies
 
@@ -192,7 +192,7 @@ Source: `backend/src/test/java/com/portfolio/wallet/architecture/ArchitectureRul
 | `onlyAdminDependsOnUser` | Only `admin` depends on `user` | IMPLEMENTED |
 | `moneyCoreDependsDownwardOnly` | `wallet` does not use user, admin, auth or transfer. `ledger` does not use wallet, transfer, user, admin, auth or risk. `risk` does not use transfer, wallet, admin, auth or user | IMPLEMENTED |
 | `applicationApisHidePersistence` | No public `application` method takes or returns a `persistence` type | IMPLEMENTED |
-| `transactionReadsOnlyWalletAndLedger` | `transaction` depends only on `common`, `wallet.application`, `ledger.application` and itself | IMPLEMENTED |
+| `transactionReadsOnlyWalletLedgerAndTransfer` | `transaction` depends only on `common`, `wallet.application`, `ledger.application`, `transfer.application` and itself (widened by PR 15, MVP-ADR-11 amendment of 2026-12-27) | IMPLEMENTED |
 | `noCyclesBetweenModules` / `commonDependsOnNoModule` | As named | IMPLEMENTED |
 | `controllersDoNotReturnEntities` | Controller methods return no `@Entity` type. It passes trivially, because there are no entities. Since PR 8, `jakarta.persistence-api` is on the test classpath only (`backend/pom.xml:125-131`) | IMPLEMENTED (vacuous) |
 | `RecipientNamesArchitectureTest` | Only `user.application` implements `RecipientNames`; `wallet` never depends on `user` | IMPLEMENTED |
@@ -553,7 +553,7 @@ flowchart TD
 | KYC correction workflow; duplicate-document detection | future, open (MVP-ADR-10 P5, P6) |
 | Step-up auth, field-level encryption, breached-password check, ledger hash checksums, KMS, JWKS rotation, WAF, HSTS, Permissions-Policy, SAST, image scanning, SBOM | documented gaps (doc 06 §4) |
 | Degraded mode, `PENDING_POST`, `FAILED_POST` | not applicable (MVP-ADR-03) |
-| `GET /transactions/{id}` | not in the MVP (MVP-ADR-11) |
+| `GET /transactions/{id}` | not in the MVP (MVP-ADR-11); each history item opens its record's own read by `movementId` instead (PR 15) |
 
 ## 12. Integration points
 

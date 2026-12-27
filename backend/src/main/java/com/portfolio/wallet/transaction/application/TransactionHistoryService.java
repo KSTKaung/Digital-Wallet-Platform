@@ -5,11 +5,19 @@ import com.portfolio.wallet.common.error.ErrorCode;
 import com.portfolio.wallet.ledger.application.LedgerHistoryItem;
 import com.portfolio.wallet.ledger.application.LedgerHistoryPage;
 import com.portfolio.wallet.ledger.application.LedgerHistoryService;
+import com.portfolio.wallet.transfer.application.TransferQueryService;
+import com.portfolio.wallet.wallet.application.MoneyMovementQueryService;
 import com.portfolio.wallet.wallet.application.WalletQueryService;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
@@ -35,6 +43,14 @@ import org.springframework.stereotype.Service;
  *       be shown ({@link LedgerHistoryService}).
  * </ul>
  *
+ * <p><b>Movement ids (owner, 2026-12-27; doc 08 §4P P15-Q2, P15-Q3, P15-Q5):</b> each item carries
+ * the id of the deposit, withdrawal or transfer behind it, found by reference with one query per
+ * kind and page: deposits and withdrawals on the caller's wallet through the wallet module,
+ * transfers the caller may see through the transfer module. The ledger keeps only the reference. A
+ * record committed with its posting is always found; one that is not (integrity drift, which
+ * reconciliation reports) gives a null id and a WARN log naming the reference only, and the history
+ * is still served.
+ *
  * <p>Read-only; no lock is taken, and no D14 timeouts, like the other customer reads. End-to-end
  * tests: {@code transfer.web.TransactionHistoryIT}.
  */
@@ -47,15 +63,31 @@ public class TransactionHistoryService {
   /** Every item is a committed posting (MVP-ADR-03). */
   static final String POSTED = "POSTED";
 
+  // The ledger's movement names (LedgerHistoryItem.movement).
+  private static final String DEPOSIT = "DEPOSIT";
+  private static final String WITHDRAWAL = "WITHDRAWAL";
+  private static final String TRANSFER_IN = "TRANSFER_IN";
+  private static final String TRANSFER_OUT = "TRANSFER_OUT";
+
   static final String INVALID_PAGE = "page: must be at least 0";
   static final String INVALID_SIZE = "size: must be between 1 and 100";
 
+  private static final Logger log = LoggerFactory.getLogger(TransactionHistoryService.class);
+
   private final WalletQueryService wallets;
   private final LedgerHistoryService ledger;
+  private final MoneyMovementQueryService movements;
+  private final TransferQueryService transfers;
 
-  public TransactionHistoryService(WalletQueryService wallets, LedgerHistoryService ledger) {
+  public TransactionHistoryService(
+      WalletQueryService wallets,
+      LedgerHistoryService ledger,
+      MoneyMovementQueryService movements,
+      TransferQueryService transfers) {
     this.wallets = Objects.requireNonNull(wallets, "wallets");
     this.ledger = Objects.requireNonNull(ledger, "ledger");
+    this.movements = Objects.requireNonNull(movements, "movements");
+    this.transfers = Objects.requireNonNull(transfers, "transfers");
   }
 
   /**
@@ -78,16 +110,56 @@ public class TransactionHistoryService {
       return new TransactionPage(List.of(), page, size, 0, 0);
     }
     LedgerHistoryPage read = ledger.customerHistory(wallet.get(), page, size);
+    Map<String, UUID> ids = movementIds(caller, wallet.get(), read.items());
     return new TransactionPage(
-        read.items().stream().map(TransactionHistoryService::view).toList(),
+        read.items().stream().map(item -> view(item, ids)).toList(),
         read.page(),
         read.size(),
         read.totalElements(),
         read.totalPages());
   }
 
-  private static TransactionView view(LedgerHistoryItem item) {
+  /** The record id behind each item's reference; one query per kind present on the page. */
+  private Map<String, UUID> movementIds(UUID caller, UUID walletId, List<LedgerHistoryItem> items) {
+    Set<String> deposits = references(items, DEPOSIT);
+    Set<String> withdrawals = references(items, WITHDRAWAL);
+    Set<String> transferRefs = references(items, TRANSFER_IN, TRANSFER_OUT);
+    Map<String, UUID> ids = new HashMap<>();
+    if (!deposits.isEmpty()) {
+      ids.putAll(movements.depositIds(walletId, deposits));
+    }
+    if (!withdrawals.isEmpty()) {
+      ids.putAll(movements.withdrawalIds(walletId, withdrawals));
+    }
+    if (!transferRefs.isEmpty()) {
+      ids.putAll(transfers.visibleIds(caller, transferRefs));
+    }
+    return ids;
+  }
+
+  private static Set<String> references(List<LedgerHistoryItem> items, String... movements) {
+    Set<String> kinds = Set.of(movements);
+    return items.stream()
+        .filter(item -> kinds.contains(item.movement()))
+        .map(LedgerHistoryItem::reference)
+        .collect(Collectors.toSet());
+  }
+
+  private static TransactionView view(LedgerHistoryItem item, Map<String, UUID> ids) {
+    UUID movementId = ids.get(item.reference());
+    if (movementId == null) {
+      log.warn(
+          "TRANSACTION_RECORD_MISSING: no {} record for ledger reference {}",
+          item.movement(),
+          item.reference());
+    }
     return new TransactionView(
-        item.reference(), item.movement(), item.amount(), item.currency(), item.postedAt(), POSTED);
+        item.reference(),
+        item.movement(),
+        item.amount(),
+        item.currency(),
+        item.postedAt(),
+        POSTED,
+        movementId);
   }
 }
