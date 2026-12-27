@@ -256,7 +256,7 @@ flowchart LR
     PG[("postgres 18.6 :5432 - volume pgdata")]
     MP["mailpit :1025 SMTP, :8025 UI"]
   end
-  Dev -->|"127.0.0.1:5173"| FE
+  Dev -->|"localhost:5173, bound to 127.0.0.1"| FE
   Dev -->|"127.0.0.1:8080"| BE
   Dev -->|"127.0.0.1:8025"| MP
   Dev -->|"127.0.0.1:POSTGRES_HOST_PORT"| PG

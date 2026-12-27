@@ -21,6 +21,7 @@ const env = (name) => process.env[name] ?? fileEnv[name] ?? '';
 const BASE = env('SMOKE_BASE_URL') || 'http://127.0.0.1:5173';
 const MAIL = env('SMOKE_MAIL_URL') || 'http://127.0.0.1:8025';
 // The browser's origin for the cookie endpoints (Origin allow-list, documentations/06 MVP-ADR-14).
+// It must be in APP_CORS_ALLOWED_ORIGINS; it differs from BASE on purpose, as explained above.
 const ORIGIN = 'http://localhost:5173';
 const STEP_TIMEOUT_MS = 30_000;
 

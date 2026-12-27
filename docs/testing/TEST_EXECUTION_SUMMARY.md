@@ -75,8 +75,8 @@ Fill in this summary at the end of each manual run. Keep one copy per run, for e
 
 | ID | Short description | Case | Observed | Owner decision |
 | --- | --- | --- | --- | --- |
-| PI-01 | README address `127.0.0.1:5173` vs the origin check on refresh and logout | TC-SES-007 | | |
-| PI-02 | README demo step 7 describes the old "Wallet freeze" screen | TC-ADM-001 | | |
+| PI-01 | README address `127.0.0.1:5173` vs the origin check on refresh and logout | TC-SES-007 | | README gives `localhost:5173`; opt-in origin in `.env` (PR 16) |
+| PI-02 | README demo step 7 describes the old "Wallet freeze" screen | TC-ADM-001 | | README step 7 rewritten (PR 16) |
 | PI-03 | Client and server email checks differ on Wallet management | TC-ADM-005 | | |
 | PI-04 | `SELF_TRANSFER` not reachable through the UI | TC-TRF-003, TC-VAL-009 | | |
 | PI-05 | Long timers cannot be tested quickly | TC-REV-009, TC-REV-010, TC-SES-011, TC-AUTH-013, TC-PWD-005 | | |

@@ -44,7 +44,10 @@ services:
       DB_PASSWORD: ${WALLET_APP_PASSWORD:?Set WALLET_APP_PASSWORD in .env}
       FLYWAY_USERNAME: wallet_owner
       FLYWAY_PASSWORD: ${WALLET_OWNER_PASSWORD:?Set WALLET_OWNER_PASSWORD in .env}
-      APP_CORS_ALLOWED_ORIGINS: http://localhost:5173
+      # Browser origins accepted by CORS and by the refresh/logout Origin check (documentations/06
+      # MVP-ADR-14). Optional in .env, as a comma-separated list; the default is the documented
+      # address. README "Addresses" explains when to add http://127.0.0.1:5173.
+      APP_CORS_ALLOWED_ORIGINS: ${APP_CORS_ALLOWED_ORIGINS:-http://localhost:5173}
       # Required in every profile; scripts/generate-dev-secrets.sh prints values for .env
       # (documentations/06 MVP-ADR-23).
       JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:?Set JWT_PRIVATE_KEY in .env (scripts/generate-dev-secrets.sh)}
