@@ -417,6 +417,7 @@ class OpenApiContractIT {
           Map.entry("getTransferStatus", "GET /api/v1/transfers/{id}/status 200"),
           Map.entry("cancelTransfer", "POST /api/v1/transfers/{id}/cancel 200"),
           Map.entry("listTransactions", "GET /api/v1/transactions 200"),
+          Map.entry("getMonthlyTransactionTotals", "GET /api/v1/transactions/monthly-totals 200"),
           Map.entry("listKycApplicationsForReview", "GET /api/v1/admin/kyc/applications 200"),
           Map.entry("getKycApplicationForReview", "GET /api/v1/admin/kyc/applications/{id} 200"),
           Map.entry(

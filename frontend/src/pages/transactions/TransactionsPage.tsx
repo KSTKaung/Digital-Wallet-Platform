@@ -1,5 +1,5 @@
-import { useCallback, useRef, useState } from 'react';
-import { Link } from 'react-router';
+import { useCallback, useId, useRef, useState, type FormEvent } from 'react';
+import { Link, useSearchParams } from 'react-router';
 import { listTransactions, type Transaction } from '../../api/transactions';
 import { getMovement, type MovementKind } from '../../api/wallet';
 import { BangkokTime } from '../../components/BangkokTime';
@@ -7,6 +7,8 @@ import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { CopyButton } from '../../components/CopyButton';
 import { RefreshButton } from '../../components/RefreshButton';
+import { SelectField } from '../../components/SelectField';
+import { TextField } from '../../components/TextField';
 import { useLoad, usePageParam } from '../../components/dataHooks';
 import { Dialog } from '../../components/Dialog';
 import { EmptyState } from '../../components/EmptyState';
@@ -20,6 +22,16 @@ import { SIMULATED_BANK_LABEL } from '../../components/MoneyReview';
 import { LedgerStatusChip } from '../wallet/WalletChips';
 import { movementStatusLabel, SIMULATED_MONEY_NOTE } from '../wallet/walletText';
 import { TransactionsLayout } from './TransactionsLayout';
+import {
+  filterErrors,
+  hasFilters,
+  NO_FILTERS,
+  readFilters,
+  toQuery,
+  TYPE_OPTIONS,
+  writeFilters,
+  type HistoryFilters,
+} from './historyFilters';
 import { signedAmount, transactionFlow, transactionTypeLabel } from './transactionText';
 
 export const TRANSFER_ITEM_NOTE =
@@ -30,14 +42,25 @@ export const TRANSFER_RECEIPT_NOTE =
 /**
  * The Activity tab of the Transactions section (`/transactions`; doc 02 §2.4 "MVP history";
  * MVP-ADR-11; documentations/08 B7-Q1): the caller's completed movements from the ledger, newest
- * first. Before KYC approval the server answers an empty page. The page number is in `?page=`.
+ * first. Before KYC approval the server answers an empty page. The page number is in `?page=`; the
+ * filters (type, From and To, Bangkok days) in `?type=&from=&to=`, applied by the server (§4R).
  * Each row opens a detail dialog (B7-Q2): the item's own fields, and through its `movementId` the
  * deposit's or withdrawal's own record or a link to the transfer's page (§4P, G3).
  * Refreshed by a button and on window focus (D7).
  */
 export function TransactionsPage() {
   const [page, setPage] = usePageParam();
+  const [params, setParams] = useSearchParams();
   const [moved, setMoved] = useState(false);
+  const filters = readFilters(params);
+  const filterKey = `${filters.type}|${filters.from}|${filters.to}`;
+  const applyFilters = useCallback(
+    (next: HistoryFilters) => {
+      setMoved(false);
+      setParams((current) => writeFilters(current, next));
+    },
+    [setParams],
+  );
 
   return (
     <TransactionsLayout>
@@ -46,9 +69,12 @@ export function TransactionsPage() {
         are listed under Transfers.
       </p>
       <p className="text-sm text-slate-600">{SIMULATED_MONEY_NOTE}</p>
+      <HistoryFilterForm key={filterKey} applied={filters} onApply={applyFilters} />
       <TransactionList
-        key={page}
+        key={`${page}|${filterKey}`}
         page={page}
+        filters={filters}
+        onClearFilters={() => applyFilters(NO_FILTERS)}
         focusHeading={moved}
         onPage={(next) => {
           setMoved(true);
@@ -59,19 +85,111 @@ export function TransactionsPage() {
   );
 }
 
+/**
+ * Type, From and To. Apply sends them to the URL (the list reloads from the server, page 1);
+ * Clear removes them. A From after To is said at the field before any request (P17-Q3).
+ */
+function HistoryFilterForm({
+  applied,
+  onApply,
+}: {
+  applied: HistoryFilters;
+  onApply: (filters: HistoryFilters) => void;
+}) {
+  const [draft, setDraft] = useState<HistoryFilters>(applied);
+  const [errors, setErrors] = useState<{ from?: string }>({});
+  const hintId = useId();
+  const update = (key: keyof HistoryFilters, value: string) => {
+    setDraft((current) => ({ ...current, [key]: value }));
+    setErrors({});
+  };
+  const apply = (event: FormEvent) => {
+    event.preventDefault();
+    const invalid = filterErrors(draft);
+    setErrors(invalid);
+    if (invalid.from === undefined) {
+      onApply(draft);
+    }
+  };
+
+  return (
+    <Card as="div">
+      <form
+        onSubmit={apply}
+        noValidate
+        aria-label="Transaction filters"
+        aria-describedby={hintId}
+        className="space-y-4"
+      >
+        <p id={hintId} className="text-sm text-slate-600">
+          All filters are optional. Days are Bangkok calendar days, From and To included.
+        </p>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <SelectField
+            label="Type"
+            name="type"
+            value={draft.type}
+            onChange={(value) => update('type', value)}
+            options={TYPE_OPTIONS}
+          />
+          <TextField
+            label="From"
+            name="from"
+            type="date"
+            autoComplete="off"
+            value={draft.from}
+            onChange={(value) => update('from', value)}
+            error={errors.from}
+          />
+          <TextField
+            label="To"
+            name="to"
+            type="date"
+            autoComplete="off"
+            value={draft.to}
+            onChange={(value) => update('to', value)}
+          />
+        </div>
+        <div className="flex flex-wrap gap-3">
+          <Button type="submit">Apply</Button>
+          {(hasFilters(applied) || hasFilters(draft)) && (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setDraft(NO_FILTERS);
+                setErrors({});
+                onApply(NO_FILTERS);
+              }}
+            >
+              Clear filters
+            </Button>
+          )}
+        </div>
+      </form>
+    </Card>
+  );
+}
+
 function TransactionList({
   page,
+  filters,
+  onClearFilters,
   focusHeading,
   onPage,
 }: {
   page: number;
+  filters: HistoryFilters;
+  onClearFilters: () => void;
   focusHeading: boolean;
   onPage: (page: number) => void;
 }) {
+  const { type, from, to } = filters;
   const fetcher = useCallback(
-    (signal: AbortSignal) => listTransactions({ page: page - 1 }, signal),
-    [page],
+    (signal: AbortSignal) =>
+      listTransactions({ page: page - 1 }, signal, toQuery({ type, from, to })),
+    [page, type, from, to],
   );
+  const filtered = hasFilters(filters);
   const { load, refreshing, refreshError, reload, retry } = useLoad(fetcher);
   const headingRef = useRef<HTMLHeadingElement>(null);
   useFocusOn(headingRef, focusHeading);
@@ -100,7 +218,13 @@ function TransactionList({
       {load.kind === 'loaded' && (
         <>
           {refreshError && <RefreshFailed error={refreshError.error} what="history" />}
-          <TransactionTable items={load.data.items ?? []} page={page} onPage={onPage} />
+          <TransactionTable
+            items={load.data.items ?? []}
+            page={page}
+            onPage={onPage}
+            filtered={filtered}
+            onClearFilters={onClearFilters}
+          />
           <Pager
             label="History pages"
             page={page}
@@ -125,10 +249,14 @@ function TransactionTable({
   items,
   page,
   onPage,
+  filtered,
+  onClearFilters,
 }: {
   items: Transaction[];
   page: number;
   onPage: (page: number) => void;
+  filtered: boolean;
+  onClearFilters: () => void;
 }) {
   const [open, setOpen] = useState<Transaction | null>(null);
 
@@ -140,6 +268,15 @@ function TransactionTable({
         action={
           <Button variant="secondary" size="sm" onClick={() => onPage(1)}>
             Go to the first page
+          </Button>
+        }
+      />
+    ) : filtered ? (
+      <EmptyState
+        title="No transactions match these filters."
+        action={
+          <Button variant="secondary" size="sm" onClick={onClearFilters}>
+            Clear filters
           </Button>
         }
       />

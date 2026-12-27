@@ -28,7 +28,7 @@ Status labels are explained in the [README](README.md#status-labels). Error-code
 | Versioning | URI versioning; a breaking change would go under `/api/v2` | DOCUMENTED doc 02 §1.9 |
 | Content type | Request and response bodies are `application/json`. A body in another media type gets `415 UNSUPPORTED_MEDIA_TYPE` (`Unsupported media type`) | IMPLEMENTED `GlobalExceptionHandler:119-122` |
 | Public non-API paths | `/actuator/health`, `/actuator/health/**`, `/actuator/info`, `/v3/api-docs/**` (only in the `local` profile), `/error` (hidden from OpenAPI). `/internal/**` returns `404` before security | IMPLEMENTED `SecurityConfig:69-71`; `application.yaml:70-79` (actuator exposure), `386-390` (springdoc off by default); `InternalPathBlockingFilter:23-50` |
-| Operations | 48 operations on 45 paths in 13 controllers (PR 15 added #23a and #23b), all in `openapi/openapi.json`; `/error` (`ApiErrorController`) is hidden | IMPLEMENTED (`openapi.json` operationIds at lines 1374–6069) |
+| Operations | 49 operations on 46 paths in 13 controllers (PR 15 added #23a and #23b, PR 17 #30a), all in `openapi/openapi.json`; `/error` (`ApiErrorController`) is hidden | IMPLEMENTED (`openapi.json` operationIds at lines 1374–6069) |
 | Request body size | At most `app.http.max-request-body` (`1MB`, which Spring reads as 1 MiB). A larger body gets `413 PAYLOAD_TOO_LARGE` (`Request body too large`) on every path, before security, rate limiting and MVC. A declared `Content-Length` over the limit is refused unread; a body of unknown length is read up to the limit plus 1 byte. The refusal is logged with the declared size only and is not audited. Exception: `/internal/**` gets its `404` first, because `InternalPathBlockingFilter` (order +1) runs before `RequestBodyLimitFilter` (order +2) | IMPLEMENTED `RequestBodyLimitFilter:52-124`; `application.yaml:95-99`; MVP-ADR-26. The `/internal/**` precedence is INFERRED from the `@Order` values |
 | Unknown path or method | Unknown path: the generic `404` when signed in, `401` when anonymous. A path that exists only with another method gets `405 METHOD_NOT_ALLOWED` for a caller whose role passes the path rule, and `403` for any other signed-in role, so a wrong role never learns that the path exists | IMPLEMENTED `RoutedAuthorization:21-32, 48-80`; `GlobalExceptionHandler:141-149` |
 
@@ -202,6 +202,7 @@ The error-codes column lists codes specific to the endpoint. The shared codes of
 | 28 | GET | `/api/v1/transfers/{id}/status` | `TransferController#status` (`getTransferStatus`) | transfer | CUSTOMER (party) | Safe | 200 | `NOT_FOUND` |
 | 29 | POST | `/api/v1/transfers/{id}/cancel` | `TransferController#cancel` (`cancelTransfer`) | transfer | CUSTOMER (sender) | No | 200 | `NOT_FOUND`, `INVALID_TRANSFER_STATE` |
 | 30 | GET | `/api/v1/transactions` | `TransactionController#list` (`listTransactions`) | transaction | CUSTOMER | Safe | 200 | `VALIDATION_ERROR` |
+| 30a | GET | `/api/v1/transactions/monthly-totals` | `TransactionController#monthlyTotals` (`getMonthlyTransactionTotals`) | transaction | CUSTOMER | Safe | 200 | `VALIDATION_ERROR` |
 | 31 | POST | `/api/v1/admin/customers/{customerId}/freeze` | `CustomerWalletController#freeze` (`freezeCustomerWallet`) | admin | ADMIN | Repeat-safe | 200 | `VALIDATION_ERROR`, `NOT_FOUND` |
 | 32 | POST | `/api/v1/admin/customers/{customerId}/unfreeze` | `CustomerWalletController#unfreeze` (`unfreezeCustomerWallet`) | admin | ADMIN | Repeat-safe | 200 | `VALIDATION_ERROR`, `NOT_FOUND` |
 | 33 | GET | `/api/v1/admin/kyc/applications` | `KycReviewController#list` (`listKycApplicationsForReview`) | admin | COMPLIANCE_OFFICER | Safe | 200 | `VALIDATION_ERROR` |
@@ -839,8 +840,9 @@ Unknown fields such as `receiverCustomerId` or `beneficiaryId` are ignored.
 | Item | Value |
 | --- | --- |
 | Auth | Bearer token, `CUSTOMER` only |
-| Query | `page`, `size`, with a maximum of 100 |
-| Response | `200 PageResponse<TransactionResponse>`: the caller's own ledger entries, newest first. Empty before KYC approval. Still readable when the wallet is frozen |
+| Query | `page`, `size`, with a maximum of 100. Optional (PR 17, doc 08 §4R): `type` (repeatable enum), `from` and `to` (`date`, inclusive Asia/Bangkok days of `postedAt`) |
+| Response | `200 PageResponse<TransactionResponse>`: the caller's own ledger entries the filters keep, newest first; `totalElements` counts them. Empty before KYC approval. Still readable when the wallet is frozen |
+| Errors | `400 VALIDATION_ERROR`: `type: invalid value`, `from: invalid value`, `to: invalid value`, `from: must not be after to`, and the paging messages |
 | Not provided | `GET /transactions/{id}`: an item opens its record by `movementId` (PR 15) |
 
 | Item field | Type | Notes |
@@ -855,6 +857,20 @@ Unknown fields such as `receiverCustomerId` or `beneficiaryId` are ignored.
 
 ```json
 { "items": [ { "reference": "TRF-3F2C9A4E000040008000000000000003", "type": "TRANSFER_OUT", "amount": 1500.00, "currency": "THB", "postedAt": "2026-11-27T04:00:00Z", "ledgerStatus": "POSTED", "movementId": "3f2c9a4e-0000-4000-8000-000000000031" } ], "page": { "page": 0, "size": 20, "totalElements": 1, "totalPages": 1 } }
+```
+
+#### 4.5.2 `GET /api/v1/transactions/monthly-totals` (`getMonthlyTransactionTotals`)
+
+| Item | Value |
+| --- | --- |
+| Auth | Bearer token, `CUSTOMER` only |
+| Query | `months`, 1–12, default 6 |
+| Response | `200 MonthlyTotalsResponse` `{currency, months: [{month, moneyIn, moneyOut}]}`: consecutive Asia/Bangkok months by `postedAt`, ending with the current month of the clock, oldest first, every month present. Money in = `DEPOSIT` + `TRANSFER_IN`, money out = `WITHDRAWAL` + `TRANSFER_OUT`; exact sums at scale 2. `0.00` for every month before KYC approval. Frozen wallet readable |
+| Errors | `400 VALIDATION_ERROR` `months: must be between 1 and 12` (also for a non-number) |
+| Source | `TransactionHistoryService#monthlyTotals` → `LedgerHistoryService#customerMonthlyTotals` → `LedgerHistoryRepository#monthTotals` (grouped by month bucket, transaction type, entry side and currency; the month starts are Bangkok instants computed in Java and bound as parameters, so PostgreSQL interprets no zone; every group mapped through `AccountMovement#of` and a bucket outside the requested months fails the read, so an entry no MVP posting produces fails the read) |
+
+```json
+{ "currency": "THB", "months": [ { "month": "2026-11", "moneyIn": 2000.00, "moneyOut": 0.00 }, { "month": "2026-12", "moneyIn": 1000.30, "moneyOut": 150.25 } ] }
 ```
 
 ### 4.6 Admin module (`admin/web/*`)
@@ -1166,7 +1182,7 @@ Never returned: client IP, device, old or new values (`AuditLogResponse:8-11`).
 ### 5.1 Code compared with `openapi/openapi.json`
 
 **Matches.** Status: IMPLEMENTED.
-- All 48 operations agree with the controllers: paths, methods, operationIds, tags (`Admin`, `Auth`, `Customer`/`KYC`, `Transaction`, `Transfer`, `Wallet`) and security.
+- All 49 operations agree with the controllers: paths, methods, operationIds, tags (`Admin`, `Auth`, `Customer`/`KYC`, `Transaction`, `Transfer`, `Wallet`) and security.
 - `Idempotency-Key` is a required uuid header on the 3 money POSTs only.
 - Every response property is `required`; nullable fields use type unions, and nullable objects use `anyOf [$ref, null]` (`CustomerSummaryResponse.wallet`, `InvestigationDetailResponse.transfer`).
 - Error responses come from `@ApiError` plus the shared rules, including `413 PAYLOAD_TOO_LARGE` and `415 UNSUPPORTED_MEDIA_TYPE` on every operation with a body (`OpenApiDocumentation:112-118`).

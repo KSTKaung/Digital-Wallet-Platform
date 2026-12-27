@@ -14,14 +14,21 @@ import static org.mockito.Mockito.when;
 
 import com.portfolio.wallet.common.money.CurrencyMismatchException;
 import com.portfolio.wallet.common.money.InvalidAmountException;
+import com.portfolio.wallet.ledger.persistence.LedgerHistoryCriteria;
 import com.portfolio.wallet.ledger.persistence.LedgerHistoryRepository;
 import com.portfolio.wallet.ledger.persistence.LedgerHistoryRow;
+import com.portfolio.wallet.ledger.persistence.LedgerMonthTotalRow;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.YearMonth;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -52,7 +59,7 @@ class LedgerHistoryServiceTest {
 
   private void stored(long total, List<LedgerHistoryRow> rows) {
     when(repository.findCustomerAccountId(WALLET)).thenReturn(Optional.of(ACCOUNT));
-    when(repository.countEntries(ACCOUNT)).thenReturn(total);
+    when(repository.countEntries(any())).thenReturn(total);
     when(repository.pageEntries(any(), anyInt(), anyLong())).thenReturn(rows);
   }
 
@@ -104,7 +111,7 @@ class LedgerHistoryServiceTest {
 
     LedgerHistoryPage page = service.customerHistory(WALLET, 3, 50);
 
-    verify(repository).pageEntries(ACCOUNT, 50, 150L);
+    verify(repository).pageEntries(LedgerHistoryCriteria.all(ACCOUNT), 50, 150L);
     assertThat(page.totalPages()).isEqualTo(5);
     assertThat(page.items()).isEmpty();
   }
@@ -116,7 +123,8 @@ class LedgerHistoryServiceTest {
 
     service.customerHistory(WALLET, Integer.MAX_VALUE, 100);
 
-    verify(repository).pageEntries(ACCOUNT, 100, (long) Integer.MAX_VALUE * 100);
+    verify(repository)
+        .pageEntries(LedgerHistoryCriteria.all(ACCOUNT), 100, (long) Integer.MAX_VALUE * 100);
   }
 
   @Test
@@ -163,5 +171,127 @@ class LedgerHistoryServiceTest {
     assertThatIllegalArgumentException().isThrownBy(() -> service.customerHistory(WALLET, -1, 20));
     assertThatIllegalArgumentException().isThrownBy(() -> service.customerHistory(WALLET, 0, 0));
     verifyNoInteractions(repository, transactions);
+  }
+
+  private static final ZoneId BANGKOK = ZoneId.of("Asia/Bangkok");
+  private static final Instant FROM = Instant.parse("2026-11-30T17:00:00Z");
+  private static final Instant TO = Instant.parse("2026-12-27T17:00:00Z");
+
+  /** doc 08 §4R P17-Q2: movement names become the posting kinds they come from. */
+  @Test
+  void theFilterBecomesTheCriteriaOfTheCountAndThePage() {
+    stored(0, List.of());
+    LedgerHistoryFilter filter =
+        new LedgerHistoryFilter(Set.of("DEPOSIT", "TRANSFER_OUT", "TRANSFER_IN"), FROM, TO);
+
+    service.customerHistory(WALLET, filter, 1, 10);
+
+    LedgerHistoryCriteria expected =
+        new LedgerHistoryCriteria(
+            ACCOUNT, Set.of("DEPOSIT:CREDIT", "TRANSFER:DEBIT", "TRANSFER:CREDIT"), FROM, TO);
+    verify(repository).countEntries(expected);
+    verify(repository).pageEntries(expected, 10, 10L);
+  }
+
+  @Test
+  void anUnknownMovementOrAnEmptyRangeIsRefusedBeforeAnyRead() {
+    assertThatIllegalArgumentException()
+        .isThrownBy(
+            () ->
+                service.customerHistory(
+                    WALLET, new LedgerHistoryFilter(Set.of("REVERSAL"), null, null), 0, 20));
+    assertThatIllegalArgumentException()
+        .isThrownBy(
+            () ->
+                service.customerHistory(WALLET, new LedgerHistoryFilter(Set.of(), TO, TO), 0, 20));
+    assertThatIllegalArgumentException()
+        .isThrownBy(
+            () ->
+                service.customerHistory(
+                    WALLET, new LedgerHistoryFilter(Set.of(), TO, FROM), 0, 20));
+    verifyNoInteractions(repository, transactions);
+  }
+
+  private static LedgerMonthTotalRow total(int bucket, String type, String side, String sum) {
+    return new LedgerMonthTotalRow(bucket, type, side, "THB", new BigDecimal(sum));
+  }
+
+  /** P17-Q5: every month present, oldest first; in = credits, out = debits; exact, scale 2. */
+  @Test
+  void monthlyTotalsCoverEveryMonthWithExactInAndOut() {
+    when(repository.findCustomerAccountId(WALLET)).thenReturn(Optional.of(ACCOUNT));
+    when(repository.monthTotals(any(), any()))
+        .thenReturn(
+            List.of(
+                total(1, "DEPOSIT", "CREDIT", "1000.00"),
+                total(1, "TRANSFER", "CREDIT", "0.10"),
+                total(1, "TRANSFER", "DEBIT", "100.5"),
+                total(5, "WITHDRAWAL", "DEBIT", "20.00"),
+                total(5, "TRANSFER", "DEBIT", "0.01")));
+
+    List<LedgerMonthTotals> months =
+        service.customerMonthlyTotals(WALLET, BANGKOK, YearMonth.of(2026, 7), 6);
+
+    verify(repository)
+        .monthTotals(
+            ACCOUNT,
+            List.of(
+                Instant.parse("2026-06-30T17:00:00Z"),
+                Instant.parse("2026-07-31T17:00:00Z"),
+                Instant.parse("2026-08-31T17:00:00Z"),
+                Instant.parse("2026-09-30T17:00:00Z"),
+                Instant.parse("2026-10-31T17:00:00Z"),
+                Instant.parse("2026-11-30T17:00:00Z"),
+                Instant.parse("2026-12-31T17:00:00Z")));
+    assertThat(months)
+        .extracting(LedgerMonthTotals::month)
+        .containsExactly(
+            YearMonth.of(2026, 7),
+            YearMonth.of(2026, 8),
+            YearMonth.of(2026, 9),
+            YearMonth.of(2026, 10),
+            YearMonth.of(2026, 11),
+            YearMonth.of(2026, 12));
+    assertThat(months.get(0).moneyIn()).isEqualTo(new BigDecimal("0.00"));
+    assertThat(months.get(0).moneyOut()).isEqualTo(new BigDecimal("0.00"));
+    assertThat(months.get(1).moneyIn()).isEqualTo(new BigDecimal("1000.10"));
+    assertThat(months.get(1).moneyOut()).isEqualTo(new BigDecimal("100.50"));
+    assertThat(months.get(5).moneyIn()).isEqualTo(new BigDecimal("0.00"));
+    assertThat(months.get(5).moneyOut()).isEqualTo(new BigDecimal("20.01"));
+  }
+
+  @Test
+  void monthlyTotalsFailClosedOnAnEntryNoMvpPostingProduces() {
+    when(repository.findCustomerAccountId(WALLET)).thenReturn(Optional.of(ACCOUNT));
+    when(repository.monthTotals(any(), any()))
+        .thenReturn(List.of(total(0, "DEPOSIT", "DEBIT", "1.00")));
+
+    assertThatThrownBy(
+            () -> service.customerMonthlyTotals(WALLET, BANGKOK, YearMonth.of(2026, 12), 1))
+        .isInstanceOf(IllegalStateException.class);
+  }
+
+  /** A bucket outside the requested months is refused, never dropped. */
+  @ParameterizedTest
+  @ValueSource(ints = {-1, 1})
+  void monthlyTotalsFailClosedOnABucketOutsideTheMonths(int bucket) {
+    when(repository.findCustomerAccountId(WALLET)).thenReturn(Optional.of(ACCOUNT));
+    when(repository.monthTotals(any(), any()))
+        .thenReturn(List.of(total(bucket, "DEPOSIT", "CREDIT", "1.00")));
+
+    assertThatThrownBy(
+            () -> service.customerMonthlyTotals(WALLET, BANGKOK, YearMonth.of(2026, 12), 1))
+        .isInstanceOf(IllegalStateException.class);
+  }
+
+  @Test
+  void monthlyTotalsNeedAnAccountAndAtLeastOneMonth() {
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> service.customerMonthlyTotals(WALLET, BANGKOK, YearMonth.of(2026, 1), 0));
+    when(repository.findCustomerAccountId(WALLET)).thenReturn(Optional.empty());
+    assertThatThrownBy(
+            () -> service.customerMonthlyTotals(WALLET, BANGKOK, YearMonth.of(2026, 1), 1))
+        .isInstanceOf(IllegalStateException.class);
+    verify(repository, never()).monthTotals(any(), any());
   }
 }

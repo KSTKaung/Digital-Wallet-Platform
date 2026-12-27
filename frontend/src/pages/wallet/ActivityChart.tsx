@@ -1,14 +1,6 @@
 import { useState } from 'react';
 import { formatMoney } from '../../format/money';
-import {
-  ACTIVITY_SAMPLE_SIZE,
-  NOT_COVERED,
-  niceMax,
-  PARTIAL_FOOTNOTE,
-  satangToDecimal,
-  SERIES,
-  type MonthActivity,
-} from './activity';
+import { niceMax, satangToDecimal, SERIES, type MonthActivity } from './activity';
 
 // Hand-written SVG (documentations/08 §4H.2 U3; B6-Q3); colours and the axis maximum in activity.ts.
 
@@ -51,20 +43,18 @@ function barHeight(satang: bigint, max: number): number {
 }
 
 /**
- * Money in and money out per month as grouped columns on one axis. A month the loaded items do
- * not reach shows "Not covered" (never a zero bar); a partly covered month is marked with an
- * asterisk and a footnote. Hovering a month shows its figures; "Show the figures" opens the same
- * figures as a table, for keyboard and screen-reader users and for print.
+ * Money in and money out per month as grouped columns on one axis, from the server's exact totals
+ * over every completed movement (documentations/08 §4R P17-Q5). Hovering a month shows its
+ * figures; "Show the figures" opens the same figures as a table, for keyboard and screen-reader
+ * users and for print.
  */
 export function ActivityChart({ months }: { months: readonly MonthActivity[] }) {
   const [active, setActive] = useState<string | null>(null);
-  const covered = months.filter((m) => m.coverage !== 'none');
-  const largest = covered.reduce((max, m) => {
+  const largest = months.reduce((max, m) => {
     const value = m.moneyIn > m.moneyOut ? m.moneyIn : m.moneyOut;
     return value > max ? value : max;
   }, 0n);
   const max = niceMax(Number(largest) / 100);
-  const hasPartial = months.some((m) => m.coverage === 'partial');
   const ticks = max > 0 ? [max, max / 2, 0] : [0];
 
   return (
@@ -129,8 +119,7 @@ export function ActivityChart({ months }: { months: readonly MonthActivity[] }) 
       </div>
 
       <p className="text-xs text-slate-600">
-        Amounts in THB. Based on your last {ACTIVITY_SAMPLE_SIZE} completed transactions.
-        {hasPartial && ` * ${PARTIAL_FOOTNOTE}`}
+        Amounts in THB, from all your completed transactions.
       </p>
 
       <details className="text-sm">
@@ -158,22 +147,8 @@ export function ActivityChart({ months }: { months: readonly MonthActivity[] }) 
                 <th scope="row" className="py-1 pr-4 font-normal">
                   {month.longLabel}
                 </th>
-                {month.coverage === 'none' ? (
-                  <td colSpan={2} className="py-1 text-right text-slate-600">
-                    {NOT_COVERED}
-                  </td>
-                ) : (
-                  <>
-                    <td className="py-1 pr-4 text-right tabular-nums">
-                      {month.coverage === 'partial' && 'at least '}
-                      {money(month.moneyIn)}
-                    </td>
-                    <td className="py-1 text-right tabular-nums">
-                      {month.coverage === 'partial' && 'at least '}
-                      {money(month.moneyOut)}
-                    </td>
-                  </>
-                )}
+                <td className="py-1 pr-4 text-right tabular-nums">{money(month.moneyIn)}</td>
+                <td className="py-1 text-right tabular-nums">{money(month.moneyOut)}</td>
               </tr>
             ))}
           </tbody>
@@ -212,53 +187,36 @@ function MonthColumn({
       data-month={month.key}
     >
       <div className="relative flex w-full justify-center" style={{ height: PLOT_HEIGHT }}>
-        {month.coverage === 'none' ? (
-          <span className="self-end pb-1 text-center text-[11px] leading-tight text-slate-500">
-            {NOT_COVERED}
-          </span>
-        ) : (
-          <svg
-            width={COLUMN_WIDTH}
-            height={PLOT_HEIGHT}
-            viewBox={`0 0 ${COLUMN_WIDTH} ${PLOT_HEIGHT}`}
-            className="overflow-visible"
-          >
-            {inHeight > 0 && (
-              <path d={barPath(left, inHeight)} fill={SERIES.moneyIn.color} data-series="in" />
-            )}
-            {outHeight > 0 && (
-              <path
-                d={barPath(left + BAR_WIDTH + BAR_GAP, outHeight)}
-                fill={SERIES.moneyOut.color}
-                data-series="out"
-              />
-            )}
-          </svg>
-        )}
+        <svg
+          width={COLUMN_WIDTH}
+          height={PLOT_HEIGHT}
+          viewBox={`0 0 ${COLUMN_WIDTH} ${PLOT_HEIGHT}`}
+          className="overflow-visible"
+        >
+          {inHeight > 0 && (
+            <path d={barPath(left, inHeight)} fill={SERIES.moneyIn.color} data-series="in" />
+          )}
+          {outHeight > 0 && (
+            <path
+              d={barPath(left + BAR_WIDTH + BAR_GAP, outHeight)}
+              fill={SERIES.moneyOut.color}
+              data-series="out"
+            />
+          )}
+        </svg>
       </div>
-      <span className="mt-1 text-xs text-slate-600">
-        {month.shortLabel}
-        {month.coverage === 'partial' && '*'}
-      </span>
+      <span className="mt-1 text-xs text-slate-600">{month.shortLabel}</span>
       {active && (
         <div
           className={`absolute bottom-full z-10 mb-1 w-max max-w-56 rounded-md border border-slate-200 bg-white p-2 text-xs shadow-card ${position}`}
         >
           <p className="font-semibold text-slate-900">{month.longLabel}</p>
-          {month.coverage === 'none' ? (
-            <p className="text-slate-600">{NOT_COVERED}</p>
-          ) : (
-            <>
-              <p className="text-slate-700 tabular-nums">
-                {SERIES.moneyIn.label}: {month.coverage === 'partial' && 'at least '}
-                {money(month.moneyIn)}
-              </p>
-              <p className="text-slate-700 tabular-nums">
-                {SERIES.moneyOut.label}: {month.coverage === 'partial' && 'at least '}
-                {money(month.moneyOut)}
-              </p>
-            </>
-          )}
+          <p className="text-slate-700 tabular-nums">
+            {SERIES.moneyIn.label}: {money(month.moneyIn)}
+          </p>
+          <p className="text-slate-700 tabular-nums">
+            {SERIES.moneyOut.label}: {money(month.moneyOut)}
+          </p>
         </div>
       )}
     </div>

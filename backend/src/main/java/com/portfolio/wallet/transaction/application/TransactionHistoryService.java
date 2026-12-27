@@ -2,12 +2,22 @@ package com.portfolio.wallet.transaction.application;
 
 import com.portfolio.wallet.common.error.ApiException;
 import com.portfolio.wallet.common.error.ErrorCode;
+import com.portfolio.wallet.common.time.BusinessTimeProperties;
+import com.portfolio.wallet.ledger.application.LedgerHistoryFilter;
 import com.portfolio.wallet.ledger.application.LedgerHistoryItem;
 import com.portfolio.wallet.ledger.application.LedgerHistoryPage;
 import com.portfolio.wallet.ledger.application.LedgerHistoryService;
+import com.portfolio.wallet.ledger.application.LedgerMonthTotals;
 import com.portfolio.wallet.transfer.application.TransferQueryService;
 import com.portfolio.wallet.wallet.application.MoneyMovementQueryService;
 import com.portfolio.wallet.wallet.application.WalletQueryService;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,6 +61,13 @@ import org.springframework.stereotype.Service;
  * reconciliation reports) gives a null id and a WARN log naming the reference only, and the history
  * is still served.
  *
+ * <p><b>Filters and monthly totals (owner, 2026-12-27; doc 08 §4R P17-Q1…Q6):</b> {@code type}
+ * keeps the given item types; {@code from} and {@code to} are inclusive business days ({@code
+ * app.business-zone}, Asia/Bangkok, MVP-ADR-22) of {@code postedAt}, turned here into the half-open
+ * instant range {@code [from 00:00, to + 1 day 00:00)}; there is no cap on the range (P17-Q4). The
+ * monthly totals cover consecutive business months ending with the current one of the injected
+ * clock; before KYC approval every month is {@code 0.00}.
+ *
  * <p>Read-only; no lock is taken, and no D14 timeouts, like the other customer reads. End-to-end
  * tests: {@code transfer.web.TransactionHistoryIT}.
  */
@@ -71,6 +88,23 @@ public class TransactionHistoryService {
 
   static final String INVALID_PAGE = "page: must be at least 0";
   static final String INVALID_SIZE = "size: must be between 1 and 100";
+  static final String INVALID_FROM = "from: invalid value";
+  static final String INVALID_TO = "to: invalid value";
+  static final String FROM_AFTER_TO = "from: must not be after to";
+  static final String INVALID_MONTHS = "months: must be between 1 and 12";
+
+  /** P17-Q5: 1–12 months, 6 by default. */
+  public static final int MAX_MONTHS = 12;
+
+  public static final int DEFAULT_MONTHS = 6;
+
+  /** Four-digit ISO years only, so every bound is a timestamp PostgreSQL can hold. */
+  private static final int MIN_YEAR = 1;
+
+  private static final int MAX_YEAR = 9999;
+
+  private static final String CURRENCY = "THB";
+  private static final BigDecimal ZERO = new BigDecimal("0.00");
 
   private static final Logger log = LoggerFactory.getLogger(TransactionHistoryService.class);
 
@@ -78,16 +112,22 @@ public class TransactionHistoryService {
   private final LedgerHistoryService ledger;
   private final MoneyMovementQueryService movements;
   private final TransferQueryService transfers;
+  private final ZoneId zone;
+  private final Clock clock;
 
   public TransactionHistoryService(
       WalletQueryService wallets,
       LedgerHistoryService ledger,
       MoneyMovementQueryService movements,
-      TransferQueryService transfers) {
+      TransferQueryService transfers,
+      BusinessTimeProperties businessTime,
+      Clock clock) {
     this.wallets = Objects.requireNonNull(wallets, "wallets");
     this.ledger = Objects.requireNonNull(ledger, "ledger");
     this.movements = Objects.requireNonNull(movements, "movements");
     this.transfers = Objects.requireNonNull(transfers, "transfers");
+    this.zone = Objects.requireNonNull(businessTime, "businessTime").businessZone();
+    this.clock = Objects.requireNonNull(clock, "clock");
   }
 
   /**
@@ -98,18 +138,30 @@ public class TransactionHistoryService {
    * @throws ApiException {@code VALIDATION_ERROR} for a page or size out of range
    */
   public TransactionPage list(UUID caller, int page, int size) {
+    return list(caller, TransactionFilter.NONE, page, size);
+  }
+
+  /**
+   * The caller's completed movements that the filter keeps, newest first.
+   *
+   * @throws ApiException {@code VALIDATION_ERROR} for a page or size out of range, a day outside
+   *     the four-digit years, or {@code from} after {@code to}
+   */
+  public TransactionPage list(UUID caller, TransactionFilter filter, int page, int size) {
     Objects.requireNonNull(caller, "caller");
+    Objects.requireNonNull(filter, "filter");
     if (page < 0) {
       throw new ApiException(ErrorCode.VALIDATION_ERROR, INVALID_PAGE);
     }
     if (size < 1 || size > MAX_PAGE_SIZE) {
       throw new ApiException(ErrorCode.VALIDATION_ERROR, INVALID_SIZE);
     }
+    LedgerHistoryFilter range = ledgerFilter(filter);
     Optional<UUID> wallet = wallets.findWalletId(caller);
     if (wallet.isEmpty()) {
       return new TransactionPage(List.of(), page, size, 0, 0);
     }
-    LedgerHistoryPage read = ledger.customerHistory(wallet.get(), page, size);
+    LedgerHistoryPage read = ledger.customerHistory(wallet.get(), range, page, size);
     Map<String, UUID> ids = movementIds(caller, wallet.get(), read.items());
     return new TransactionPage(
         read.items().stream().map(item -> view(item, ids)).toList(),
@@ -117,6 +169,55 @@ public class TransactionHistoryService {
         read.size(),
         read.totalElements(),
         read.totalPages());
+  }
+
+  /**
+   * The caller's money in and money out per business month, {@code months} months ending with the
+   * current one, oldest first.
+   *
+   * @throws ApiException {@code VALIDATION_ERROR} for {@code months} outside 1–12
+   */
+  public MonthlyTotalsView monthlyTotals(UUID caller, int months) {
+    Objects.requireNonNull(caller, "caller");
+    if (months < 1 || months > MAX_MONTHS) {
+      throw new ApiException(ErrorCode.VALIDATION_ERROR, INVALID_MONTHS);
+    }
+    YearMonth first = YearMonth.now(clock.withZone(zone)).minusMonths(months - 1L);
+    Optional<UUID> wallet = wallets.findWalletId(caller);
+    List<MonthlyTotalsView.Month> result = new ArrayList<>(months);
+    if (wallet.isEmpty()) {
+      for (int i = 0; i < months; i++) {
+        result.add(new MonthlyTotalsView.Month(first.plusMonths(i), ZERO, ZERO));
+      }
+    } else {
+      for (LedgerMonthTotals month :
+          ledger.customerMonthlyTotals(wallet.get(), zone, first, months)) {
+        result.add(new MonthlyTotalsView.Month(month.month(), month.moneyIn(), month.moneyOut()));
+      }
+    }
+    return new MonthlyTotalsView(CURRENCY, result);
+  }
+
+  /** The business days of the filter as the ledger's half-open instant range. */
+  private LedgerHistoryFilter ledgerFilter(TransactionFilter filter) {
+    LocalDate from = filter.from();
+    LocalDate to = filter.to();
+    requireYear(from, INVALID_FROM);
+    requireYear(to, INVALID_TO);
+    if (from != null && to != null && from.isAfter(to)) {
+      throw new ApiException(ErrorCode.VALIDATION_ERROR, FROM_AFTER_TO);
+    }
+    Set<String> movements =
+        filter.types().stream().map(HistoryType::name).collect(Collectors.toSet());
+    Instant start = from == null ? null : from.atStartOfDay(zone).toInstant();
+    Instant end = to == null ? null : to.plusDays(1).atStartOfDay(zone).toInstant();
+    return new LedgerHistoryFilter(movements, start, end);
+  }
+
+  private static void requireYear(LocalDate day, String message) {
+    if (day != null && (day.getYear() < MIN_YEAR || day.getYear() > MAX_YEAR)) {
+      throw new ApiException(ErrorCode.VALIDATION_ERROR, message);
+    }
   }
 
   /** The record id behind each item's reference; one query per kind present on the page. */

@@ -31,6 +31,28 @@ public enum AccountMovement {
     };
   }
 
+  /** The financial transaction type that produces this movement; the inverse of {@link #of}. */
+  public TransactionType transactionType() {
+    return switch (this) {
+      case DEPOSIT -> TransactionType.DEPOSIT;
+      case WITHDRAWAL -> TransactionType.WITHDRAWAL;
+      case TRANSFER_IN, TRANSFER_OUT -> TransactionType.TRANSFER;
+    };
+  }
+
+  /** The entry's side on the customer account; the inverse of {@link #of}. */
+  public EntryType entryType() {
+    return switch (this) {
+      case DEPOSIT, TRANSFER_IN -> EntryType.CREDIT;
+      case WITHDRAWAL, TRANSFER_OUT -> EntryType.DEBIT;
+    };
+  }
+
+  /** Money into the wallet (a credit on the customer account), as opposed to money out. */
+  public boolean isMoneyIn() {
+    return entryType() == EntryType.CREDIT;
+  }
+
   private static AccountMovement only(EntryType entry, EntryType expected, AccountMovement result) {
     if (entry != expected) {
       throw new IllegalArgumentException(

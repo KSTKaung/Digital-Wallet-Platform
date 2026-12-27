@@ -82,7 +82,7 @@ Fill in this summary at the end of each manual run. Keep one copy per run, for e
 | PI-05 | Long timers cannot be tested quickly | TC-REV-009, TC-REV-010, TC-SES-011, TC-AUTH-013, TC-PWD-005 | | |
 | PI-06 | The deposit note is returned to its owner (W1 narrowing awaiting confirmation) | TC-TXN-002 | | |
 | PI-07 | No email or written confirmation of a customer's own freeze | TC-FRZ-007 | | |
-| PI-08 | Overview figures read at most 100 history items | TC-UX-010 | | |
+| PI-08 | Overview figures read at most 100 history items | TC-UX-010 | | Server totals (PR 17) |
 | PI-09 | Staff-as-party and own-KYC decisions not testable manually | — | not executable | |
 
 ## 7. Blocked and not-tested cases

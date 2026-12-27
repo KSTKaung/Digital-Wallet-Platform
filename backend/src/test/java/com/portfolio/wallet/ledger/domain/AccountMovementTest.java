@@ -77,4 +77,17 @@ class AccountMovementTest {
     assertThatNullPointerException()
         .isThrownBy(() -> AccountMovement.of(TransactionType.DEPOSIT, null));
   }
+
+  /** doc 08 §4R: the history filter selects each movement by the posting kind it comes from. */
+  @Test
+  void eachMovementMapsBackToTheKindItComesFrom() {
+    for (AccountMovement movement : AccountMovement.values()) {
+      assertThat(AccountMovement.of(movement.transactionType(), movement.entryType()))
+          .isEqualTo(movement);
+    }
+    assertThat(AccountMovement.DEPOSIT.isMoneyIn()).isTrue();
+    assertThat(AccountMovement.TRANSFER_IN.isMoneyIn()).isTrue();
+    assertThat(AccountMovement.WITHDRAWAL.isMoneyIn()).isFalse();
+    assertThat(AccountMovement.TRANSFER_OUT.isMoneyIn()).isFalse();
+  }
 }

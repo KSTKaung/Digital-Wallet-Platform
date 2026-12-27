@@ -768,6 +768,42 @@
         "required" : [ "amount", "id", "ledgerStatus", "reference", "status", "walletNumber" ],
         "type" : "object"
       },
+      "MonthTotals" : {
+        "properties" : {
+          "moneyIn" : {
+            "description" : "Deposits and incoming transfers; exact, scale 2",
+            "type" : "number"
+          },
+          "moneyOut" : {
+            "description" : "Withdrawals and outgoing transfers; exact, scale 2",
+            "type" : "number"
+          },
+          "month" : {
+            "description" : "The business month (Asia/Bangkok), YYYY-MM",
+            "example" : "2026-12",
+            "pattern" : "^[0-9]{4}-[0-9]{2}$",
+            "type" : "string"
+          }
+        },
+        "required" : [ "moneyIn", "moneyOut", "month" ],
+        "type" : "object"
+      },
+      "MonthlyTotalsResponse" : {
+        "properties" : {
+          "currency" : {
+            "example" : "THB",
+            "type" : "string"
+          },
+          "months" : {
+            "items" : {
+              "$ref" : "#/components/schemas/MonthTotals"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "currency", "months" ],
+        "type" : "object"
+      },
       "PageInfo" : {
         "properties" : {
           "page" : {
@@ -4816,7 +4852,7 @@
     },
     "/api/v1/transactions" : {
       "get" : {
-        "description" : "Newest first; an empty page before KYC approval.",
+        "description" : "Newest first; an empty page before KYC approval. Optional filters: type (repeatable), and from and to, inclusive business days (Asia/Bangkok) of postedAt.",
         "operationId" : "listTransactions",
         "parameters" : [ {
           "in" : "query",
@@ -4838,6 +4874,36 @@
             "maximum" : 100,
             "minimum" : 1,
             "type" : "integer"
+          }
+        }, {
+          "description" : "Keep only these item types; repeat the parameter for several",
+          "in" : "query",
+          "name" : "type",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "enum" : [ "DEPOSIT", "WITHDRAWAL", "TRANSFER_IN", "TRANSFER_OUT" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "description" : "First business day kept (Asia/Bangkok), inclusive, YYYY-MM-DD",
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Last business day kept (Asia/Bangkok), inclusive, YYYY-MM-DD",
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
           }
         } ],
         "responses" : {
@@ -4914,6 +4980,99 @@
           "bearerAuth" : [ ]
         } ],
         "summary" : "List the caller's completed movements",
+        "tags" : [ "Transaction" ]
+      }
+    },
+    "/api/v1/transactions/monthly-totals" : {
+      "get" : {
+        "description" : "Consecutive business months (Asia/Bangkok, by postedAt) ending with the current one, oldest first, every month present; 0.00 for every month before KYC approval.",
+        "operationId" : "getMonthlyTransactionTotals",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "months",
+          "required" : false,
+          "schema" : {
+            "default" : 6,
+            "format" : "int32",
+            "maximum" : 12,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MonthlyTotalsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`VALIDATION_ERROR`: a missing or invalid query parameter. The message names the field, never its value."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`FORBIDDEN`: the caller's role may not use this endpoint"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`RATE_LIMITED`: too many requests; retry after Retry-After seconds",
+            "headers" : {
+              "Retry-After" : {
+                "description" : "Whole seconds to wait before retrying",
+                "schema" : {
+                  "type" : "integer"
+                }
+              }
+            }
+          },
+          "500" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`SYSTEM_ERROR`: an unexpected error; no internal detail is returned"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "The caller's money in and money out per month",
         "tags" : [ "Transaction" ]
       }
     },

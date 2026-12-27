@@ -1,30 +1,10 @@
-// Customer activity figures for the Overview (documentations/08 §4H.8; U5, B6-Q3, B6-Q4): money in
-// and money out per Bangkok calendar month (MVP-ADR-22), computed from the newest completed
-// history items the Overview loads (at most 100, the server's page maximum). Sums are exact: every
-// amount is turned into whole satang (integer arithmetic on its decimal text), never added as a
-// floating-point number, and never rounded.
+// Customer activity figures for the Overview (documentations/08 §4H.8; U5, B6-Q3, B6-Q4; §4R
+// P17-Q5): money in and money out per Bangkok calendar month (MVP-ADR-22), summed by the server
+// over every completed movement (`GET /transactions/monthly-totals`). Amounts are handled as whole
+// satang (integer arithmetic on their decimal text), never as floating-point numbers, and never
+// rounded.
 
-import { BUSINESS_TIME_ZONE } from '../../format/dateTime';
-
-/** The history page the Overview reads: the server's maximum page size (doc 02 §1.5). */
-export const ACTIVITY_SAMPLE_SIZE = 100;
-
-/** Months shown in the activity chart, the current Bangkok month included (B6-Q3). */
-export const ACTIVITY_MONTHS = 6;
-
-export interface ActivityItem {
-  type?: string;
-  amount?: number | string;
-  postedAt?: string;
-}
-
-/**
- * How much of a month the loaded items cover. `full`: every completed movement of the month is in
- * the items. `partial`: the oldest loaded item is in this month, so older movements of the same
- * month may be missing ("at least"). `none`: the month is older than every loaded item, so nothing
- * is known about it ("Not covered", never 0).
- */
-export type Coverage = 'full' | 'partial' | 'none';
+import type { MonthlyTotals } from '../../api/transactions';
 
 export interface MonthActivity {
   /** "2026-12" */
@@ -36,17 +16,9 @@ export interface MonthActivity {
   /** Whole satang. */
   moneyIn: bigint;
   moneyOut: bigint;
-  coverage: Coverage;
 }
 
-const IN_TYPES: ReadonlySet<string> = new Set(['DEPOSIT', 'TRANSFER_IN']);
-const OUT_TYPES: ReadonlySet<string> = new Set(['WITHDRAWAL', 'TRANSFER_OUT']);
-
-const MONTH_PARTS = new Intl.DateTimeFormat('en-CA', {
-  timeZone: BUSINESS_TIME_ZONE,
-  year: 'numeric',
-  month: '2-digit',
-});
+const MONTH_KEY = /^(\d{4})-(0[1-9]|1[0-2])$/;
 
 const SHORT_MONTH = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', month: 'short' });
 const LONG_MONTH = new Intl.DateTimeFormat('en-GB', {
@@ -54,33 +26,6 @@ const LONG_MONTH = new Intl.DateTimeFormat('en-GB', {
   month: 'long',
   year: 'numeric',
 });
-
-/** The Bangkok calendar month of an instant as "YYYY-MM", or null if unreadable. */
-export function bangkokMonthKey(value: Date | string | null | undefined): string | null {
-  if (value === null || value === undefined) {
-    return null;
-  }
-  const date = typeof value === 'string' ? new Date(value) : value;
-  if (Number.isNaN(date.getTime())) {
-    return null;
-  }
-  let year = '';
-  let month = '';
-  for (const part of MONTH_PARTS.formatToParts(date)) {
-    if (part.type === 'year') year = part.value;
-    if (part.type === 'month') month = part.value;
-  }
-  return `${year}-${month}`;
-}
-
-/** "2026-12" → "2026-11" (steps back `count` months). */
-function previousMonthKey(key: string, count: number): string {
-  const [year, month] = key.split('-').map(Number) as [number, number];
-  const index = year * 12 + (month - 1) - count;
-  const y = Math.floor(index / 12);
-  const m = (index % 12) + 1;
-  return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}`;
-}
 
 function monthLabels(key: string): { shortLabel: string; longLabel: string } {
   const [year, month] = key.split('-').map(Number) as [number, number];
@@ -111,18 +56,6 @@ export function toSatang(value: number | string | null | undefined): bigint | nu
   return BigInt(integer) * 100n + BigInt(fraction.padEnd(2, '0'));
 }
 
-/**
- * Whether `itemCount` loaded items are the whole history. With the page total, they are when it is
- * no larger; without it (never expected, the API always sends it), only a page shorter than the
- * sample is known to be complete, so a missing total never turns an unknown month into 0.
- */
-export function historyComplete(itemCount: number, totalElements: number | undefined): boolean {
-  if (typeof totalElements === 'number') {
-    return totalElements <= itemCount;
-  }
-  return itemCount < ACTIVITY_SAMPLE_SIZE;
-}
-
 /** Whole satang as decimal text with two decimals: 123456n → "1234.56" (for formatMoney). */
 export function satangToDecimal(satang: bigint): string {
   const negative = satang < 0n;
@@ -132,60 +65,25 @@ export function satangToDecimal(satang: bigint): string {
 }
 
 /**
- * Money in and money out for the last `months` Bangkok months, oldest first, ending with the
- * month of `now`. `items` are the newest completed history items, newest first; `complete` says
- * they are the customer's whole history (no older item exists), so every month is fully covered.
- * Items of an unknown type or with an unreadable amount or time are left out of the sums.
+ * The months of the server's totals, oldest first, as the server sends them. Null when a month or
+ * an amount cannot be read, so the Overview never shows a figure it did not receive.
  */
-export function monthlyActivity(
-  items: readonly ActivityItem[],
-  complete: boolean,
-  now: Date = new Date(),
-  months: number = ACTIVITY_MONTHS,
-): MonthActivity[] {
-  const currentKey = bangkokMonthKey(now) ?? '';
-  const keys = Array.from({ length: months }, (_, i) =>
-    previousMonthKey(currentKey, months - 1 - i),
-  );
-
-  // The month of the oldest loaded item: older movements of that month may not be loaded.
-  let oldestKey: string | null = null;
-  for (const item of items) {
-    const key = bangkokMonthKey(item.postedAt);
-    if (key !== null && (oldestKey === null || key < oldestKey)) {
-      oldestKey = key;
-    }
+export function monthsFromTotals(totals: MonthlyTotals | null | undefined): MonthActivity[] | null {
+  const months = totals?.months;
+  if (!Array.isArray(months)) {
+    return null;
   }
-
-  const totals = new Map<string, { moneyIn: bigint; moneyOut: bigint }>(
-    keys.map((key) => [key, { moneyIn: 0n, moneyOut: 0n }]),
-  );
-  for (const item of items) {
-    const key = bangkokMonthKey(item.postedAt);
-    const entry = key === null ? undefined : totals.get(key);
-    const satang = toSatang(item.amount);
-    if (!entry || satang === null || !item.type) {
-      continue;
+  const result: MonthActivity[] = [];
+  for (const month of months) {
+    const key = month.month ?? '';
+    const moneyIn = toSatang(month.moneyIn);
+    const moneyOut = toSatang(month.moneyOut);
+    if (!MONTH_KEY.test(key) || moneyIn === null || moneyOut === null) {
+      return null;
     }
-    if (IN_TYPES.has(item.type)) {
-      entry.moneyIn += satang;
-    } else if (OUT_TYPES.has(item.type)) {
-      entry.moneyOut += satang;
-    }
+    result.push({ key, ...monthLabels(key), moneyIn, moneyOut });
   }
-
-  return keys.map((key) => {
-    const entry = totals.get(key) ?? { moneyIn: 0n, moneyOut: 0n };
-    let coverage: Coverage = 'full';
-    if (!complete && oldestKey !== null) {
-      if (key < oldestKey) {
-        coverage = 'none';
-      } else if (key === oldestKey) {
-        coverage = 'partial';
-      }
-    }
-    return { key, ...monthLabels(key), ...entry, coverage };
-  });
+  return result;
 }
 
 // The chart series (documentations/08 §4H.2 U3; B6-Q3). Two categorical series in fixed order,
@@ -210,7 +108,3 @@ export function niceMax(value: number): number {
   }
   return 10 * power;
 }
-
-/** A month the loaded items do not reach (B6-Q3), and the note for a partly covered month. */
-export const NOT_COVERED = 'Not covered';
-export const PARTIAL_FOOTNOTE = `Only part of this month is in your last ${ACTIVITY_SAMPLE_SIZE} transactions; its figures are at least these.`;

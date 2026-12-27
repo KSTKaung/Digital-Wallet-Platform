@@ -570,9 +570,29 @@ export interface paths {
         };
         /**
          * List the caller's completed movements
-         * @description Newest first; an empty page before KYC approval.
+         * @description Newest first; an empty page before KYC approval. Optional filters: type (repeatable), and from and to, inclusive business days (Asia/Bangkok) of postedAt.
          */
         get: operations["listTransactions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/transactions/monthly-totals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's money in and money out per month
+         * @description Consecutive business months (Asia/Bangkok, by postedAt) ending with the current one, oldest first, every month present; 0.00 for every month before KYC approval.
+         */
+        get: operations["getMonthlyTransactionTotals"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1187,6 +1207,22 @@ export interface components {
             reference: string;
             status: string;
             walletNumber: string;
+        };
+        MonthTotals: {
+            /** @description Deposits and incoming transfers; exact, scale 2 */
+            moneyIn: number;
+            /** @description Withdrawals and outgoing transfers; exact, scale 2 */
+            moneyOut: number;
+            /**
+             * @description The business month (Asia/Bangkok), YYYY-MM
+             * @example 2026-12
+             */
+            month: string;
+        };
+        MonthlyTotalsResponse: {
+            /** @example THB */
+            currency: string;
+            months: components["schemas"]["MonthTotals"][];
         };
         PageInfo: {
             /** Format: int32 */
@@ -4128,6 +4164,12 @@ export interface operations {
             query?: {
                 page?: number;
                 size?: number;
+                /** @description Keep only these item types; repeat the parameter for several */
+                type?: ("DEPOSIT" | "WITHDRAWAL" | "TRANSFER_IN" | "TRANSFER_OUT")[];
+                /** @description First business day kept (Asia/Bangkok), inclusive, YYYY-MM-DD */
+                from?: string;
+                /** @description Last business day kept (Asia/Bangkok), inclusive, YYYY-MM-DD */
+                to?: string;
             };
             header?: never;
             path?: never;
@@ -4142,6 +4184,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PageResponseTransactionResponse"];
+                };
+            };
+            /** @description `VALIDATION_ERROR`: a missing or invalid query parameter. The message names the field, never its value. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `RATE_LIMITED`: too many requests; retry after Retry-After seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    getMonthlyTransactionTotals: {
+        parameters: {
+            query?: {
+                months?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonthlyTotalsResponse"];
                 };
             };
             /** @description `VALIDATION_ERROR`: a missing or invalid query parameter. The message names the field, never its value. */

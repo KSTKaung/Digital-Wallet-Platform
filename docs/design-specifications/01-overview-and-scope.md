@@ -92,7 +92,7 @@ The supporting features are a read-only ledger-based history, an hourly reconcil
 | `admin` | Staff KYC and transfer review endpoints, investigations, the audit-log read, the ADMIN customer search with its PostgreSQL rate limit and purge job, admin freeze and unfreeze, the reconciliation job | `admin` (V15: `customer_search_attempts`) | `KycReviewController` (4), `TransferReviewController` (4), `InvestigationController` (3), `AuditLogController` (1), `CustomerSearchController` (2), `CustomerWalletController` (2) | Admin & Operations |
 | `common` | Error model, security config and filters, request-body limit, money, idempotency engine, fingerprints, text rules, DB timeouts (connection defaults plus `SET LOCAL`), scheduling, clock, correlation id | none | `ApiErrorController` (`/error`, hidden from OpenAPI) | — |
 
-Operation count: 48 operations on 45 paths (46 on 43 at the baseline; PR 15 added `getDeposit` and `getWithdrawal`), the same in the controllers and in `openapi/openapi.json` ([03 API inventory](03-api-interface-specification.md#2-api-inventory)).
+Operation count: 49 operations on 46 paths (46 on 43 at the baseline; PR 15 added `getDeposit` and `getWithdrawal`, PR 17 `getMonthlyTransactionTotals`), the same in the controllers and in `openapi/openapi.json` ([03 API inventory](03-api-interface-specification.md#2-api-inventory)).
 
 ### 3.3 Component diagram and module dependencies
 
@@ -602,7 +602,7 @@ flowchart TD
 | Wallet-number lookup | IMPLEMENTED | — |
 | P2P transfer with risk outcomes, cancel, expiry, reminder; staff review | IMPLEMENTED | beneficiaries (Backlog) |
 | Investigations: open on `BLOCK`, list, read, close | IMPLEMENTED (PR 10) | case management, assignment (target) |
-| Ledger-based history | IMPLEMENTED | `GET /transactions/{id}`, search, statements (Backlog) |
+| Ledger-based history | IMPLEMENTED, with filters by type and Bangkok day and monthly totals (PR 17) | `GET /transactions/{id}`, a status filter, search, statements (Backlog) |
 | Reconciliation | IMPLEMENTED | alert routing (target) |
 | Email outbox and direct auth mail; 30-day retention | IMPLEMENTED (retention in PR 9) | SMS and push (Backlog) |
 | Audit trail with staff read API and screen | IMPLEMENTED (PR 11) | `AUDITOR` role, export, 7-year retention (target) |
