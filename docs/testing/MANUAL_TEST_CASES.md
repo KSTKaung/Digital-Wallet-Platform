@@ -2846,8 +2846,12 @@ TC-FRZ-001 and TC-FRZ-005 run **inside TC-REV-007**. The other cases in this pha
 | 2 | Read the columns | Posted, Type, In or out, Amount (signed, right-aligned), Reference, Ledger, Details |
 | 3 | Check the items, newest first | Deposits +100,000.00, +100.00, +99,900.00; Withdrawals −30,000.00, −20,000.00; Transfer sent −1.00 (T1), −1.00 (T2), −40,000.01 (T3), −50,000.00, −9,997.99; Transfer received +1.00 twice (H-B1, H-B2) |
 | 4 | Look for T4, T5 and the refused attempts | Not listed: no money moved for them |
+| 5 | Filters (PR 17): Type **Money out**, **Apply** | Only withdrawals and transfers sent; the URL has `?type=out`; F5 keeps the filter |
+| 6 | Type **Deposits**, From and To today, **Apply** | Only today's deposits (Bangkok days) |
+| 7 | From tomorrow, To today, **Apply** | "From must be on or before To." at From; the list does not change |
+| 8 | **Clear filters** | The full list again; the URL has no filter |
 
-**Final expected result:** the history lists exactly the posted movements, each with the right sign.
+**Final expected result:** the history lists exactly the posted movements, each with the right sign, and the filters keep exactly the chosen types and days.
 
 | Actual result | Status | Notes / Bug ID |
 | --- | --- | --- |
@@ -4101,7 +4105,7 @@ Run the time-dependent cases of this phase, too: TC-AUTH-013, TC-SES-011, TC-PWD
 | 2 | Check **This month** | Money in = deposits + transfers received (200,000.00 + 2.00 + any later ones); Money out = withdrawals + transfers sent (50,000.00 + 100,000.00) |
 | 3 | Check **Activity** | Grouped columns for the last 6 Bangkok months; only this month has bars |
 
-**Final expected result:** the summary agrees with the history. With more than 100 history items the figures become "at least" values (PI-08).
+**Final expected result:** the summary agrees with the history, however long it is: the figures are the server's exact monthly totals, never "at least" or "Not covered" (PI-08, resolved in PR 17).
 
 | Actual result | Status | Notes / Bug ID |
 | --- | --- | --- |

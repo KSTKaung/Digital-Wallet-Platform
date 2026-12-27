@@ -1,28 +1,16 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import {
-  NOT_COVERED,
-  niceMax,
-  PARTIAL_FOOTNOTE,
-  type Coverage,
-  type MonthActivity,
-} from './activity';
+import { niceMax, type MonthActivity } from './activity';
 import { ActivityChart } from './ActivityChart';
 
-function month(
-  key: string,
-  shortLabel: string,
-  moneyIn: bigint,
-  moneyOut: bigint,
-  coverage: Coverage = 'full',
-): MonthActivity {
-  return { key, shortLabel, longLabel: `${shortLabel} 2026`, moneyIn, moneyOut, coverage };
+function month(key: string, shortLabel: string, moneyIn: bigint, moneyOut: bigint): MonthActivity {
+  return { key, shortLabel, longLabel: `${shortLabel} 2026`, moneyIn, moneyOut };
 }
 
 const MONTHS = [
-  month('2026-07', 'Jul', 0n, 0n, 'none'),
-  month('2026-08', 'Aug', 0n, 0n, 'none'),
-  month('2026-09', 'Sep', 500000n, 0n, 'partial'),
+  month('2026-07', 'Jul', 0n, 0n),
+  month('2026-08', 'Aug', 0n, 0n),
+  month('2026-09', 'Sep', 500000n, 0n),
   month('2026-10', 'Oct', 1000000n, 250000n),
   month('2026-11', 'Nov', 0n, 0n),
   month('2026-12', 'Dec', 12345n, 99n),
@@ -49,7 +37,7 @@ describe('ActivityChart', () => {
   it('draws a bar per non-zero value, scaled to a round maximum', () => {
     const { container } = render(<ActivityChart months={MONTHS} />);
 
-    // Sep in; Oct in and out; Dec in and out. Nov has no bars; Jul and Aug are not covered.
+    // Sep in; Oct in and out; Dec in and out. Jul, Aug and Nov have no movements and no bars.
     expect(container.querySelectorAll('path[data-series="in"]')).toHaveLength(3);
     expect(container.querySelectorAll('path[data-series="out"]')).toHaveLength(2);
     const october = container.querySelector('[data-month="2026-10"]');
@@ -75,15 +63,14 @@ describe('ActivityChart', () => {
     expect(within(plot()).getByText('1.25K')).toBeInTheDocument();
   });
 
-  it('marks months the history does not reach and the partly covered month', () => {
+  it('says the figures cover every completed transaction, with no coverage marks (§4R)', () => {
     render(<ActivityChart months={MONTHS} />);
 
-    expect(within(plot()).getAllByText(NOT_COVERED)).toHaveLength(2);
-    expect(within(plot()).getByText('Sep*')).toBeInTheDocument();
     expect(
-      screen.getByText(new RegExp(PARTIAL_FOOTNOTE.replace(/[.;]/g, '.'))),
+      screen.getByText('Amounts in THB, from all your completed transactions.'),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Based on your last 100 completed transactions/)).toBeInTheDocument();
+    expect(within(plot()).getByText('Sep')).toBeInTheDocument();
+    expect(screen.queryByText(/Not covered|at least|\*/)).not.toBeInTheDocument();
   });
 
   it('has a legend naming both series, and hides the drawing from assistive technology', () => {
@@ -100,11 +87,10 @@ describe('ActivityChart', () => {
 
     fireEvent.click(screen.getByText('Show the figures'));
     const table = within(screen.getByRole('table', { name: 'Money in and money out by month' }));
-    expect(
-      within(table.getByRole('row', { name: /Jul 2026/ })).getByText(NOT_COVERED),
-    ).toBeVisible();
+    const july = within(table.getByRole('row', { name: /Jul 2026/ }));
+    expect(july.getAllByText('0.00 THB')).toHaveLength(2);
     const september = within(table.getByRole('row', { name: /Sep 2026/ }));
-    expect(september.getByText('at least 5,000.00 THB')).toBeVisible();
+    expect(september.getByText('5,000.00 THB')).toBeVisible();
     const october = within(table.getByRole('row', { name: /Oct 2026/ }));
     expect(october.getByText('10,000.00 THB')).toBeVisible();
     expect(october.getByText('2,500.00 THB')).toBeVisible();
@@ -126,7 +112,7 @@ describe('ActivityChart', () => {
 
     const july = container.querySelector('[data-month="2026-07"]') as HTMLElement;
     fireEvent.mouseEnter(july);
-    expect(within(july).getAllByText(NOT_COVERED)).toHaveLength(2);
+    expect(within(july).getByText('Money in: 0.00 THB')).toBeInTheDocument();
   });
 
   it('draws no bars and a single zero line when every amount is zero', () => {

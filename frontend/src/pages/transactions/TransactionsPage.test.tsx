@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { setSession } from '../../auth/tokenStore';
@@ -190,4 +190,84 @@ describe('Transaction history', () => {
     expect(await screen.findByRole('heading', { level: 1 })).not.toHaveTextContent('Transactions');
     expect(http.callsTo('GET', HISTORY)).toHaveLength(0);
   });
+
+  describe('filters (documentations/08 §4R)', () => {
+    it('applies the type and days through the URL and the server, from page 1', async () => {
+      const user = userEvent.setup();
+      const http = setup({ [`GET ${HISTORY}`]: () => jsonResponse(200, page(ITEMS)) });
+      renderRoute('/transactions?page=2');
+      await findTable();
+
+      const filters = within(screen.getByRole('form', { name: 'Transaction filters' }));
+      await user.selectOptions(filters.getByLabelText('Type'), 'Money in');
+      fireEvent.change(filters.getByLabelText('From'), { target: { value: '2026-12-01' } });
+      fireEvent.change(filters.getByLabelText('To'), { target: { value: '2026-12-27' } });
+      await user.click(filters.getByRole('button', { name: 'Apply' }));
+
+      await waitForCalls(http, 2);
+      expect(http.callsTo('GET', HISTORY)[1]!.search).toBe(
+        '?page=0&size=20&type=DEPOSIT&type=TRANSFER_IN&from=2026-12-01&to=2026-12-27',
+      );
+      // A reload keeps them: the form reads the URL.
+      expect(
+        within(screen.getByRole('form', { name: 'Transaction filters' })).getByLabelText('Type'),
+      ).toHaveValue('in');
+    });
+
+    it('reads the filters from the URL and clears them', async () => {
+      const user = userEvent.setup();
+      const http = setup({ [`GET ${HISTORY}`]: () => jsonResponse(200, page(ITEMS)) });
+      renderRoute('/transactions?type=TRANSFER_OUT&from=2026-12-01');
+      await findTable();
+      expect(http.callsTo('GET', HISTORY)[0]!.search).toBe(
+        '?page=0&size=20&type=TRANSFER_OUT&from=2026-12-01',
+      );
+
+      await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+
+      await waitForCalls(http, 2);
+      expect(http.callsTo('GET', HISTORY)[1]!.search).toBe('?page=0&size=20');
+      expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
+    });
+
+    it('says a From after To at the field and sends nothing', async () => {
+      const user = userEvent.setup();
+      const http = setup({ [`GET ${HISTORY}`]: () => jsonResponse(200, page(ITEMS)) });
+      renderRoute('/transactions');
+      await findTable();
+
+      const filters = within(screen.getByRole('form', { name: 'Transaction filters' }));
+      fireEvent.change(filters.getByLabelText('From'), { target: { value: '2026-12-28' } });
+      fireEvent.change(filters.getByLabelText('To'), { target: { value: '2026-12-27' } });
+      await user.click(filters.getByRole('button', { name: 'Apply' }));
+
+      expect(filters.getByLabelText('From')).toHaveAccessibleDescription(
+        expect.stringContaining('From must be on or before To.'),
+      );
+      expect(http.callsTo('GET', HISTORY)).toHaveLength(1);
+    });
+
+    it('says when nothing matches the filters, with a way back', async () => {
+      const user = userEvent.setup();
+      const http = setup({
+        [`GET ${HISTORY}`]: [
+          () => jsonResponse(200, page([], 0, 0, 0)),
+          () => jsonResponse(200, page(ITEMS)),
+        ],
+      });
+      renderRoute('/transactions?type=WITHDRAWAL');
+
+      expect(await screen.findByText('No transactions match these filters.')).toBeInTheDocument();
+      expect(screen.queryByText('No transactions yet.')).not.toBeInTheDocument();
+      const buttons = screen.getAllByRole('button', { name: 'Clear filters' });
+      await user.click(buttons[buttons.length - 1]!);
+
+      await findTable();
+      expect(http.callsTo('GET', HISTORY)[1]!.search).toBe('?page=0&size=20');
+    });
+  });
 });
+
+async function waitForCalls(http: ReturnType<typeof setup>, count: number) {
+  await waitFor(() => expect(http.callsTo('GET', HISTORY)).toHaveLength(count));
+}

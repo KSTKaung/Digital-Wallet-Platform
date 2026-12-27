@@ -4,14 +4,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import com.portfolio.wallet.auth.domain.Role;
+import com.portfolio.wallet.ledger.persistence.LedgerHistoryCriteria;
 import com.portfolio.wallet.ledger.persistence.LedgerHistoryRepository;
 import com.portfolio.wallet.ledger.persistence.LedgerHistoryRow;
+import com.portfolio.wallet.ledger.persistence.LedgerMonthTotalRow;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -337,7 +343,7 @@ class TransactionHistoryIT extends TransferReviewFlowSupport {
                           String.class,
                           account));
               assertThat(plan).contains("Sort").doesNotContain("Index");
-              return historyRows.pageEntries(account, 3, 0).stream()
+              return historyRows.pageEntries(LedgerHistoryCriteria.all(account), 3, 0).stream()
                   .map(LedgerHistoryRow::reference)
                   .toList();
             });
@@ -551,5 +557,269 @@ class TransactionHistoryIT extends TransferReviewFlowSupport {
       names.add(fields.group(1));
     }
     assertThat(names).containsOnly("items", "page", "size", "totalElements", "totalPages");
+  }
+
+  // ---- Filters and monthly totals (doc 08 §4R, P17-Q1…Q6) ------------------------------------
+
+  static final String TOTALS = HISTORY + "/monthly-totals";
+  private static final ZoneId BANGKOK = ZoneId.of("Asia/Bangkok");
+
+  /** An item with its posting time, for the date filter and the monthly totals. */
+  record Posted(String reference, String type, BigDecimal amount, Instant postedAt) {}
+
+  private List<Posted> posted(Account caller) throws Exception {
+    MockHttpServletResponse response = history(caller, "?size=100");
+    assertThat(response.getStatus()).isEqualTo(200);
+    List<Posted> items = new ArrayList<>();
+    for (JsonNode item : body(response).get("items")) {
+      items.add(
+          new Posted(
+              item.get("reference").asString(),
+              item.get("type").asString(),
+              item.get("amount").decimalValue(),
+              Instant.parse(item.get("postedAt").asString())));
+    }
+    return items;
+  }
+
+  /** Alice: a deposit, a withdrawal, a transfer out and a transfer in. */
+  private Account mixedHistory() throws Exception {
+    Account alice = funded("1000.00");
+    Account bob = funded("500.00");
+    withdraw(alice, "200.00");
+    transfer(alice, bob, "100.00");
+    transfer(bob, alice, "40.00");
+    return alice;
+  }
+
+  private static List<String> types(List<Item> items) {
+    return items.stream().map(Item::type).toList();
+  }
+
+  @Test
+  void theTypeFilterKeepsOnlyTheGivenTypesAndCountsThem() throws Exception {
+    Account alice = mixedHistory();
+
+    assertThat(types(items(history(alice, "?type=DEPOSIT")))).containsExactly("DEPOSIT");
+    MockHttpServletResponse transfers = history(alice, "?type=TRANSFER_IN&type=TRANSFER_OUT");
+    assertThat(types(items(transfers))).containsExactly("TRANSFER_IN", "TRANSFER_OUT");
+    assertThat(body(transfers).get("page").get("totalElements").asLong()).isEqualTo(2);
+    // A single comma-separated value is split; a repeated type counts once; an empty value is no
+    // filter, as an empty from or to is no bound.
+    assertThat(types(items(history(alice, "?type=WITHDRAWAL,DEPOSIT"))))
+        .containsExactly("WITHDRAWAL", "DEPOSIT");
+    assertThat(types(items(history(alice, "?type=DEPOSIT&type=DEPOSIT"))))
+        .containsExactly("DEPOSIT");
+    assertThat(types(items(history(alice, "?type=&from=&to="))))
+        .containsExactly("TRANSFER_IN", "TRANSFER_OUT", "WITHDRAWAL", "DEPOSIT");
+    // Paging runs over the filtered items.
+    MockHttpServletResponse second =
+        history(alice, "?type=TRANSFER_IN&type=TRANSFER_OUT&size=1&page=1");
+    assertThat(types(items(second))).containsExactly("TRANSFER_OUT");
+    assertThat(body(second).get("page").get("totalPages").asLong()).isEqualTo(2);
+    // No filter: unchanged.
+    assertThat(types(allItems(alice)))
+        .containsExactly("TRANSFER_IN", "TRANSFER_OUT", "WITHDRAWAL", "DEPOSIT");
+  }
+
+  /** P17-Q3: inclusive Bangkok days of postedAt; days without movements give an empty page. */
+  @Test
+  void theDayFilterKeepsTheBangkokDaysOfPostedAt() throws Exception {
+    Account alice = mixedHistory();
+    List<Posted> all = posted(alice);
+    LocalDate newest = LocalDate.ofInstant(all.getFirst().postedAt(), BANGKOK);
+    LocalDate oldest = LocalDate.ofInstant(all.getLast().postedAt(), BANGKOK);
+    List<String> onNewest =
+        all.stream()
+            .filter(p -> LocalDate.ofInstant(p.postedAt(), BANGKOK).equals(newest))
+            .map(Posted::reference)
+            .toList();
+
+    assertThat(references(history(alice, "?from=" + newest + "&to=" + newest)))
+        .containsExactlyElementsOf(onNewest);
+    assertThat(references(history(alice, "?from=" + oldest)))
+        .containsExactlyElementsOf(all.stream().map(Posted::reference).toList());
+    assertThat(items(history(alice, "?to=" + oldest.minusDays(1)))).isEmpty();
+    assertThat(items(history(alice, "?from=" + newest.plusDays(1)))).isEmpty();
+    MockHttpServletResponse both = history(alice, "?type=DEPOSIT&from=" + oldest + "&to=" + newest);
+    assertThat(types(items(both))).containsExactly("DEPOSIT");
+    // The widest accepted days reach PostgreSQL as timestamps without failing.
+    assertThat(references(history(alice, "?from=0001-01-01&to=9999-12-31")))
+        .containsExactlyElementsOf(all.stream().map(Posted::reference).toList());
+  }
+
+  private List<String> references(MockHttpServletResponse response) throws Exception {
+    return items(response).stream().map(Item::reference).toList();
+  }
+
+  /** The SQL range is half-open: an entry at {@code from} is kept, one at {@code to} is not. */
+  @Test
+  void theInstantRangeKeepsFromAndExcludesTo() throws Exception {
+    Account customer = funded("100.00");
+    UUID account =
+        jdbc.queryForObject(
+            "SELECT id FROM ledger.ledger_accounts WHERE owner_reference = ?",
+            UUID.class,
+            walletId(customer));
+    Instant at =
+        jdbc.queryForObject(
+                "SELECT created_at FROM ledger.ledger_entries WHERE account_id = ?",
+                java.time.OffsetDateTime.class,
+                account)
+            .toInstant();
+
+    assertThat(historyRows.countEntries(new LedgerHistoryCriteria(account, Set.of(), at, null)))
+        .isEqualTo(1);
+    assertThat(historyRows.countEntries(new LedgerHistoryCriteria(account, Set.of(), null, at)))
+        .isZero();
+    assertThat(
+            historyRows.countEntries(
+                new LedgerHistoryCriteria(account, Set.of("DEPOSIT:CREDIT"), null, null)))
+        .isEqualTo(1);
+    assertThat(
+            historyRows.countEntries(
+                new LedgerHistoryCriteria(account, Set.of("DEPOSIT:DEBIT"), null, null)))
+        .isZero();
+    // Month buckets follow the same half-open rule on the caller's instants.
+    Instant before = at.minusSeconds(3600);
+    Instant after = at.plusSeconds(3600);
+    assertThat(historyRows.monthTotals(account, List.of(before, at, after)))
+        .extracting(LedgerMonthTotalRow::bucket)
+        .containsExactly(1);
+    assertThat(historyRows.monthTotals(account, List.of(before, at.plusMillis(1), after)))
+        .extracting(LedgerMonthTotalRow::bucket)
+        .containsExactly(0);
+    assertThat(historyRows.monthTotals(account, List.of(before, at))).isEmpty();
+  }
+
+  @Test
+  void badFiltersAreValidationErrorsThatNameTheFieldOnly() throws Exception {
+    Account customer = funded("100.00");
+    Map<String, String> refused =
+        Map.of(
+            "?type=REFUND", "type",
+            "?type=deposit", "type",
+            "?from=2026-13-01", "from",
+            "?to=27-12-2026", "to",
+            "?from=2026-12-28&to=2026-12-27", "from",
+            "?from=%2B10000-01-01", "from",
+            // An empty element next to others is an unknown type; a lone empty value is no filter.
+            "?type=&type=DEPOSIT", "type",
+            "?type=DEPOSIT,", "type");
+    for (Map.Entry<String, String> query : refused.entrySet()) {
+      MockHttpServletResponse response = history(customer, query.getKey());
+      assertThat(response.getStatus()).as(query.getKey()).isEqualTo(400);
+      assertThat(errorCode(response)).as(query.getKey()).isEqualTo("VALIDATION_ERROR");
+      String message = body(response).get("message").asString();
+      assertThat(message).as(query.getKey()).startsWith(query.getValue() + ":");
+      assertThat(message).doesNotContain("REFUND", "deposit", "2026-13", "27-12", "10000");
+    }
+    for (String months : List.of("0", "13", "-1", "x")) {
+      MockHttpServletResponse response = getAs(TOTALS + "?months=" + months, customer.token());
+      assertThat(response.getStatus()).as(months).isEqualTo(400);
+      assertThat(errorCode(response)).isEqualTo("VALIDATION_ERROR");
+      assertThat(body(response).get("message").asString()).startsWith("months:");
+    }
+  }
+
+  private JsonNode totals(Account caller, String query) throws Exception {
+    MockHttpServletResponse response = getAs(TOTALS + query, caller.token());
+    assertThat(response.getStatus()).as("totals").isEqualTo(200);
+    JsonNode body = body(response);
+    assertThat(body.propertyNames()).containsExactlyInAnyOrder("currency", "months");
+    assertThat(body.get("currency").asString()).isEqualTo("THB");
+    for (JsonNode month : body.get("months")) {
+      assertThat(month.propertyNames()).containsExactlyInAnyOrder("month", "moneyIn", "moneyOut");
+    }
+    return body.get("months");
+  }
+
+  /**
+   * P17-Q5: six months by default, ending with the current Bangkok month, oldest first, every month
+   * present; each equals the exact sums of that month's items.
+   */
+  @Test
+  void monthlyTotalsEqualTheSumsOfEachMonthsItems() throws Exception {
+    Account alice = mixedHistory();
+    List<Posted> all = posted(alice);
+    YearMonth current = YearMonth.now(BANGKOK);
+
+    JsonNode months = totals(alice, "");
+
+    assertThat(months).hasSize(6);
+    for (int i = 0; i < 6; i++) {
+      YearMonth month = current.minusMonths(5 - i);
+      JsonNode node = months.get(i);
+      assertThat(node.get("month").asString()).isEqualTo(month.toString());
+      BigDecimal in = BigDecimal.ZERO;
+      BigDecimal out = BigDecimal.ZERO;
+      for (Posted p : all) {
+        if (YearMonth.from(p.postedAt().atZone(BANGKOK)).equals(month)) {
+          if (p.type().equals("DEPOSIT") || p.type().equals("TRANSFER_IN")) {
+            in = in.add(p.amount());
+          } else {
+            out = out.add(p.amount());
+          }
+        }
+      }
+      assertThat(node.get("moneyIn").decimalValue()).isEqualByComparingTo(in);
+      assertThat(node.get("moneyOut").decimalValue()).isEqualByComparingTo(out);
+    }
+    BigDecimal totalIn = BigDecimal.ZERO;
+    BigDecimal totalOut = BigDecimal.ZERO;
+    for (JsonNode node : months) {
+      totalIn = totalIn.add(node.get("moneyIn").decimalValue());
+      totalOut = totalOut.add(node.get("moneyOut").decimalValue());
+    }
+    // Every movement of this test was posted within the window: 1000 + 40 in, 200 + 100 out.
+    assertThat(totalIn).isEqualByComparingTo("1040.00");
+    assertThat(totalOut).isEqualByComparingTo("300.00");
+    assertThat(totalIn.subtract(totalOut)).isEqualByComparingTo(ledgerBalance(alice));
+    assertThat(totals(alice, "?months=1")).hasSize(1);
+    assertThat(totals(alice, "?months=12")).hasSize(12);
+    assertThat(totals(alice, "?months=12").get(11).get("month").asString())
+        .isEqualTo(current.toString());
+  }
+
+  /** P17-Q6: before KYC approval every month is 0.00; staff and anonymous callers are refused. */
+  @Test
+  void monthlyTotalsFollowTheHistoryAccessRules() throws Exception {
+    Account newcomer = customer();
+    JsonNode none = totals(newcomer, "?months=3");
+    // Scale 2 on the wire, as every amount (MVP-ADR-21).
+    assertThat(getAs(TOTALS + "?months=1", newcomer.token()).getContentAsString())
+        .contains("\"moneyIn\":0.00,\"moneyOut\":0.00");
+    assertThat(none).hasSize(3);
+    for (JsonNode month : none) {
+      assertThat(month.get("moneyIn").decimalValue()).isEqualByComparingTo("0.00");
+      assertThat(month.get("moneyOut").decimalValue()).isEqualByComparingTo("0.00");
+    }
+    for (Role role : List.of(Role.ADMIN, Role.COMPLIANCE_OFFICER)) {
+      MockHttpServletResponse refused = getAs(TOTALS, account(role).token());
+      assertThat(refused.getStatus()).as(role.name()).isEqualTo(403);
+      assertThat(refused.getContentAsString()).doesNotContain("\"months\"");
+    }
+    MockHttpServletResponse anonymous = getAs(TOTALS, null);
+    assertThat(anonymous.getStatus()).isEqualTo(401);
+    assertThat(stable(anonymous)).isEqualTo(stable(getAs("/api/v1/wallet", null)));
+    assertThat(getAs(TOTALS, withWallet().token()).getHeader("Cache-Control")).contains("no-store");
+  }
+
+  /** Each customer's totals and filtered history cover their own account only; frozen is read. */
+  @Test
+  void totalsAndFiltersCoverOnlyTheCallersOwnAccount() throws Exception {
+    Account alice = funded("1000.00");
+    Account bob = funded("300.00");
+    transfer(alice, bob, "25.00");
+    assertThat(freeze(bob).getStatus()).isEqualTo(200);
+
+    JsonNode bobMonth = totals(bob, "?months=1").get(0);
+    assertThat(bobMonth.get("moneyIn").decimalValue()).isEqualByComparingTo("325.00");
+    assertThat(bobMonth.get("moneyOut").decimalValue()).isEqualByComparingTo("0.00");
+    assertThat(types(items(history(bob, "?type=TRANSFER_IN")))).containsExactly("TRANSFER_IN");
+    assertThat(items(history(bob, "?type=TRANSFER_OUT"))).isEmpty();
+    JsonNode aliceMonth = totals(alice, "?months=1").get(0);
+    assertThat(aliceMonth.get("moneyIn").decimalValue()).isEqualByComparingTo("1000.00");
+    assertThat(aliceMonth.get("moneyOut").decimalValue()).isEqualByComparingTo("25.00");
   }
 }
