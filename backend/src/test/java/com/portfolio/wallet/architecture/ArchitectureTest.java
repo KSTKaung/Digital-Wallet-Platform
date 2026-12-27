@@ -52,8 +52,8 @@ class ArchitectureTest {
   }
 
   @Test
-  void transactionReadsOnlyWalletAndLedger() {
-    ArchitectureRules.transactionReadsOnlyWalletAndLedger(ROOT).check(CLASSES);
+  void transactionReadsOnlyWalletLedgerAndTransfer() {
+    ArchitectureRules.transactionReadsOnlyWalletLedgerAndTransfer(ROOT).check(CLASSES);
   }
 
   @Test

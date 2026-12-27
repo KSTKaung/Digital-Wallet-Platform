@@ -406,6 +406,8 @@ class OpenApiContractIT {
           Map.entry("getWalletStatus", "GET /api/v1/wallet/status 200"),
           Map.entry("getWalletLimits", "GET /api/v1/wallet/limits 200"),
           Map.entry("freezeWallet", "POST /api/v1/wallet/freeze 200"),
+          Map.entry("getDeposit", "GET /api/v1/wallet/deposits/{id} 200"),
+          Map.entry("getWithdrawal", "GET /api/v1/wallet/withdrawals/{id} 200"),
           Map.entry("createDeposit", "POST /api/v1/wallet/deposits 201"),
           Map.entry("createWithdrawal", "POST /api/v1/wallet/withdrawals 201"),
           Map.entry("lookupWallet", "GET /api/v1/wallets/lookup 200"),

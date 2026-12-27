@@ -42,7 +42,7 @@ class TransactionHistoryIT extends TransferReviewFlowSupport {
   @Autowired PlatformTransactionManager transactionManager;
 
   private static final List<String> FIELDS =
-      List.of("reference", "type", "amount", "currency", "postedAt", "ledgerStatus");
+      List.of("reference", "type", "amount", "currency", "postedAt", "ledgerStatus", "movementId");
 
   /** The amount at scale 2; a value with a third decimal fails here instead of being rounded. */
   record Item(String reference, String type, BigDecimal amount) {
@@ -471,6 +471,59 @@ class TransactionHistoryIT extends TransferReviewFlowSupport {
 
     assertThat(refused.getStatus()).isEqualTo(401);
     assertThat(stable(refused)).isEqualTo(stable(other));
+  }
+
+  /**
+   * Every item carries the id of the record behind it, and that id opens the record's own read for
+   * the caller: a deposit and a withdrawal on {@code /wallet/...}, a transfer on {@code
+   * /transfers/{id}} for both its sender and its receiver (doc 08 §4P P15-Q2, P15-Q3).
+   */
+  @Test
+  void everyItemOpensTheRecordBehindIt() throws Exception {
+    Account alice = funded("1000.00");
+    Account bob = funded("150.00");
+    String withdrawal = reference(withdraw(alice, "120.00"));
+    String out = reference(transfer(alice, bob, "30.00"));
+    String deposit = depositReference(alice);
+
+    Map<String, String> aliceIds = movementIds(alice);
+    Map<String, String> bobIds = movementIds(bob);
+
+    assertThat(aliceIds)
+        .containsOnlyKeys(deposit, withdrawal, out)
+        .containsEntry(deposit, recordId("wallet.deposits", deposit))
+        .containsEntry(withdrawal, recordId("wallet.withdrawals", withdrawal))
+        .containsEntry(out, recordId("transfer.transfers", out));
+    assertThat(bobIds).containsEntry(out, aliceIds.get(out));
+    assertOpens("/api/v1/wallet/deposits/" + aliceIds.get(deposit), alice, deposit);
+    assertOpens("/api/v1/wallet/withdrawals/" + aliceIds.get(withdrawal), alice, withdrawal);
+    assertOpens("/api/v1/transfers/" + aliceIds.get(out), alice, out);
+    assertOpens("/api/v1/transfers/" + bobIds.get(out), bob, out);
+    // Bob's own deposit id is his, not alice's.
+    assertThat(bobIds.get(depositReference(bob)))
+        .isEqualTo(recordId("wallet.deposits", depositReference(bob)));
+  }
+
+  private Map<String, String> movementIds(Account caller) throws Exception {
+    MockHttpServletResponse response = history(caller, "?size=100");
+    assertThat(response.getStatus()).isEqualTo(200);
+    Map<String, String> ids = new java.util.LinkedHashMap<>();
+    for (JsonNode item : body(response).get("items")) {
+      ids.put(item.get("reference").asString(), item.get("movementId").asString());
+    }
+    return ids;
+  }
+
+  private String recordId(String table, String reference) {
+    return jdbc.queryForObject(
+            "SELECT id FROM " + table + " WHERE reference = ?", UUID.class, reference)
+        .toString();
+  }
+
+  private void assertOpens(String path, Account caller, String reference) throws Exception {
+    MockHttpServletResponse opened = getAs(path, caller.token());
+    assertThat(opened.getStatus()).as(path).isEqualTo(200);
+    assertThat(body(opened).get("reference").asString()).isEqualTo(reference);
   }
 
   /** No {@code GET /transactions/{id}} in the MVP: the generic 404 for any id. */

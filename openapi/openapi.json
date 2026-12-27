@@ -707,6 +707,42 @@
         "required" : [ "email", "password" ],
         "type" : "object"
       },
+      "MoneyMovementDetailResponse" : {
+        "properties" : {
+          "amount" : {
+            "type" : "number"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "ledgerStatus" : {
+            "type" : "string"
+          },
+          "note" : {
+            "description" : "The deposit's note; always null for a withdrawal",
+            "type" : [ "string", "null" ]
+          },
+          "reference" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "walletNumber" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "createdAt", "currency", "id", "ledgerStatus", "note", "reference", "status", "walletNumber" ],
+        "type" : "object"
+      },
       "MoneyMovementResponse" : {
         "properties" : {
           "amount" : {
@@ -1021,6 +1057,11 @@
           "ledgerStatus" : {
             "type" : "string"
           },
+          "movementId" : {
+            "description" : "The deposit, withdrawal or transfer behind the item: GET /wallet/deposits/{id}, /wallet/withdrawals/{id} or /transfers/{id} by type; null when the record is not found",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
           "postedAt" : {
             "format" : "date-time",
             "type" : "string"
@@ -1032,7 +1073,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "amount", "currency", "ledgerStatus", "postedAt", "reference", "type" ],
+        "required" : [ "amount", "currency", "ledgerStatus", "movementId", "postedAt", "reference", "type" ],
         "type" : "object"
       },
       "TransferResponse" : {
@@ -5717,6 +5758,106 @@
         "tags" : [ "Wallet" ]
       }
     },
+    "/api/v1/wallet/deposits/{id}" : {
+      "get" : {
+        "description" : "With the deposit's note. Only the caller's own; anything else is the 404.",
+        "operationId" : "getDeposit",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MoneyMovementDetailResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`VALIDATION_ERROR`: a path id that is not a UUID (a well-formed unknown id is the 404). The message names the field, never its value."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`FORBIDDEN`: the caller's role may not use this endpoint"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`NOT_FOUND`: no such resource, or it belongs to someone else: the response is identical\n\n`NOT_FOUND`: no such movement of the caller's: unknown, another customer's, the other type's, or no wallet yet"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`RATE_LIMITED`: too many requests; retry after Retry-After seconds",
+            "headers" : {
+              "Retry-After" : {
+                "description" : "Whole seconds to wait before retrying",
+                "schema" : {
+                  "type" : "integer"
+                }
+              }
+            }
+          },
+          "500" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`SYSTEM_ERROR`: an unexpected error; no internal detail is returned"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Get one of the caller's deposits",
+        "tags" : [ "Wallet" ]
+      }
+    },
     "/api/v1/wallet/freeze" : {
       "post" : {
         "description" : "Freezing a frozen wallet changes nothing. Only staff unfreeze.",
@@ -6085,6 +6226,106 @@
           "bearerAuth" : [ ]
         } ],
         "summary" : "Withdraw simulated money",
+        "tags" : [ "Wallet" ]
+      }
+    },
+    "/api/v1/wallet/withdrawals/{id}" : {
+      "get" : {
+        "description" : "The note is always null. Only the caller's own; anything else is the 404.",
+        "operationId" : "getWithdrawal",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MoneyMovementDetailResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`VALIDATION_ERROR`: a path id that is not a UUID (a well-formed unknown id is the 404). The message names the field, never its value."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`FORBIDDEN`: the caller's role may not use this endpoint"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`NOT_FOUND`: no such resource, or it belongs to someone else: the response is identical\n\n`NOT_FOUND`: no such movement of the caller's: unknown, another customer's, the other type's, or no wallet yet"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`RATE_LIMITED`: too many requests; retry after Retry-After seconds",
+            "headers" : {
+              "Retry-After" : {
+                "description" : "Whole seconds to wait before retrying",
+                "schema" : {
+                  "type" : "integer"
+                }
+              }
+            }
+          },
+          "500" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`SYSTEM_ERROR`: an unexpected error; no internal detail is returned"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Get one of the caller's withdrawals",
         "tags" : [ "Wallet" ]
       }
     },

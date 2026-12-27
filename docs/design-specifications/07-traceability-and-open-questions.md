@@ -53,7 +53,7 @@ How to read the columns:
 | FR-INV-03 Close an investigation | `investigations`, `audit_logs` | #45 | §15.2 | S29 / §6.11.6 | IMPLEMENTED (PR 10) |
 | FR-REV-01/02 Transfer review | `transfers`, `risk_reviews`, wallet and ledger tables | #37–#40 | §6.2 | S21, S22 / §6.11.3 | IMPLEMENTED |
 | FR-REV-03 Expiry and reminder | `transfers`, `notifications` | — | §6.3, §6.4 | — | IMPLEMENTED |
-| FR-HIST-01 History | `ledger.ledger_entries`, `ledger_accounts` | #30 | §8 | S17 (with the detail dialog, UI-B7); S02 activity (UI-B6) | IMPLEMENTED |
+| FR-HIST-01 History | `ledger.ledger_entries`, `ledger_accounts`; record ids by reference from `wallet.deposits`, `wallet.withdrawals`, `transfer.transfers` | #30, #23a, #23b, #27 | §8 | S17 (with the detail dialog, UI-B7; record detail and transfer link, PR 15); S02 activity (UI-B6) | IMPLEMENTED |
 | FR-NOTIF-01/02 Email | `notification.notifications` | — | §12 | — | IMPLEMENTED |
 | FR-NOTIF-03 Outbox retention purge | `notification.notifications` (V13 delete guard) | — | §12.1 | — | IMPLEMENTED (PR 9) |
 | FR-AUD-01 Audit | `audit.audit_logs` | — | 05 §5.7 row 19 | — | IMPLEMENTED |
@@ -173,7 +173,7 @@ These are places where a document disagrees with the code, or with another docum
 | X16 | Staff reasons | 3-row textarea | Line breaks refused (client and server) | The input type invites rejected input |
 | X17 | Late transfer reject | Client requires a valid reason | After the deadline the server expires the transfer whatever the body | The officer types a reason just to trigger the expiry |
 | X18 | Approve 409 on KYC when a legal name is already set | "another officer has already decided" and reload | The application can still be `PENDING_REVIEW` (`KycReviewService.java:130-138`) | Approve may reappear (INFERRED rare) |
-| X19 | Unused endpoints | Never calls #18, #19, #28 | Implemented | Informational; the UI calls 43 of 46 operations |
+| X19 | Unused endpoints | Never calls #18, #19, #28 | Implemented | Informational; the UI calls 45 of 48 operations (PR 15 added two, both called) |
 | X20 | Customer-search email | Trimmed, ≤ 254, refused only where `@Email` certainly refuses (`searchEmail.ts`, UI-B11) | `@Email @Size(254)`, no Cc/Cs, checked after the attempt is counted (`CustomerSearchService.java:303-308`) | Resolved in UI-B11 (06 R28): the browser still lets through, and the server may refuse, only what it leaves to the server: a quoted local part, an IP literal, a non-ASCII domain, a character outside the BMP in the local part |
 | X21 | Customer-search wallet number | 11 digits only | Also the check digit, answered with the identical `404` without a wallet query | By design (MVP-ADR-29; INFERRED) |
 | X22 | Audit-log Apply and Refresh | One read at a time: Apply, Refresh, Try again and the pager wait for the read in flight; a failed Refresh keeps the rows | Each successful read writes an `AUDIT_LOG_READ` row | **Closed** 2026-12-24 by UI-B10 (06 R26, R27): a double click sends one read |
@@ -270,7 +270,7 @@ Each row was checked in the main session against code read or grepped during thi
 | Check | Result |
 | --- | --- |
 | Forms vs DTOs | Consistent for field names and requiredness. New forms: customer search `{email, walletNumber}` ↔ `CustomerSearchRequest`; close `{outcome}` ↔ `CloseInvestigationRequest`; audit-log filters ↔ the nine `@RequestParam`s of `AuditLogController#list`. Rule mismatches are X2–X7, X11, X16, X17, X20, X21 |
-| API calls vs endpoints | 43 of 46 operations are called; the three unused are X19. Every `frontend/src/api` admin call is typed against an `openapi.json` path (`api/admin.ts`, `investigations.ts`, `auditLogs.ts`). `/actuator/health` is outside OpenAPI, as expected |
+| API calls vs endpoints | 45 of 48 operations are called (43 of 46 at the baseline; PR 15 added `getDeposit` and `getWithdrawal`); the three unused are X19. Every `frontend/src/api` admin call is typed against an `openapi.json` path (`api/admin.ts`, `investigations.ts`, `auditLogs.ts`). `/actuator/health` is outside OpenAPI, as expected |
 | Field types vs columns | Money: JSON number, `BigDecimal`, `NUMERIC(19,2)`, at most 2 decimals: consistent. Wallet number: 11-digit string, `[0-9]{11}`, `char(11)`: consistent. Investigation `score` int 0–100 and `amount` scale 2: consistent |
 | Validation | Client rules check format only, by design (D8). Differences are listed under X |
 | Roles | UI guards (`COMPLIANCE_ROLES`, `ADMIN_ROLES`, `AUDIT_LOG_ROLES`, `STAFF_ROLES`) match the `SecurityConfig` path rules 4–6 and `@PreAuthorize`. A token carries exactly one role (X23): consistent |

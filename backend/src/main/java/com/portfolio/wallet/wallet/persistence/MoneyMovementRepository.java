@@ -2,6 +2,9 @@ package com.portfolio.wallet.wallet.persistence;
 
 import java.sql.Types;
 import java.time.LocalDate;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -97,5 +100,59 @@ public class MoneyMovementRepository {
                     rs.getString("ledger_status"),
                     rs.getString("correlation_id")))
         .optional();
+  }
+
+  /**
+   * The customer's own movement with this id, joined to its wallet's number; empty when there is no
+   * such row or it belongs to another customer, so the two cannot be told apart (MVP-ADR-19).
+   */
+  public Optional<MoneyMovementDetailRow> findDetail(Table table, UUID customerId, UUID id) {
+    String note = table == Table.DEPOSITS ? "m.client_reference" : "CAST(NULL AS varchar)";
+    return jdbc.sql(
+            "SELECT m.id, w.wallet_number, m.amount, m.currency, m.status, m.reference,"
+                + " m.ledger_status, "
+                + note
+                + " AS note, m.created_at FROM "
+                + table.name
+                + " m JOIN wallet.wallets w ON w.id = m.wallet_id AND w.customer_id = m.customer_id"
+                + " WHERE m.id = :id AND m.customer_id = :customer")
+        .param("id", id)
+        .param("customer", customerId)
+        .query(
+            (rs, row) ->
+                new MoneyMovementDetailRow(
+                    rs.getObject("id", UUID.class),
+                    rs.getString("wallet_number"),
+                    rs.getBigDecimal("amount"),
+                    rs.getString("currency"),
+                    rs.getString("status"),
+                    rs.getString("reference"),
+                    rs.getString("ledger_status"),
+                    rs.getString("note"),
+                    Timestamps.read(rs, "created_at")))
+        .optional();
+  }
+
+  /**
+   * The ids of the wallet's movements with these references, keyed by reference; a reference with
+   * no row on this wallet is absent. One query on {@code uq_*_reference}.
+   */
+  public Map<String, UUID> findIdsByReference(
+      Table table, UUID walletId, Collection<String> references) {
+    Map<String, UUID> ids = new HashMap<>();
+    if (references.isEmpty()) {
+      return ids;
+    }
+    jdbc.sql(
+            "SELECT id, reference FROM "
+                + table.name
+                + " WHERE wallet_id = :wallet AND reference IN (:references)")
+        .param("wallet", walletId)
+        .param("references", references)
+        .query(
+            rs -> {
+              ids.put(rs.getString("reference"), rs.getObject("id", UUID.class));
+            });
+    return ids;
   }
 }

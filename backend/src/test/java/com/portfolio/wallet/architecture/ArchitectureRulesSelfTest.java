@@ -68,16 +68,21 @@ class ArchitectureRulesSelfTest {
             "RiskCallerReader.users");
   }
 
-  /** The history module may use only common, wallet.application and ledger.application. */
+  /**
+   * The history module may use only common, wallet.application, ledger.application and
+   * transfer.application.
+   */
   @Test
-  void detectsTheTransactionModuleDependingBeyondWalletAndLedger() {
+  void detectsTheTransactionModuleDependingBeyondItsSources() {
     var result =
-        ArchitectureRules.transactionReadsOnlyWalletAndLedger(FIXTURE_ROOT).evaluate(FIXTURES);
+        ArchitectureRules.transactionReadsOnlyWalletLedgerAndTransfer(FIXTURE_ROOT)
+            .evaluate(FIXTURES);
 
     assertThat(result.hasViolation()).isTrue();
     assertThat(result.getFailureReport().toString())
-        .contains("TransactionCallerReader.transfers", "TransactionCallerReader.wallet")
-        // common, wallet.application, ledger.application, its own package and the JDK are allowed.
+        .contains("TransactionCallerReader.decisions", "TransactionCallerReader.wallet")
+        // common, wallet.application, ledger.application, transfer.application, its own package
+        // and the JDK are allowed.
         .doesNotContain("TransactionHistoryReader");
   }
 

@@ -87,3 +87,23 @@ export function withdraw(
     idempotencyKey,
   });
 }
+
+/**
+ * One of the caller's deposits or withdrawals by id (doc 02 §2.3; documentations/08 §4P), with the
+ * deposit's note (`null` for a withdrawal). The id is a history item's `movementId`. Anything not
+ * the caller's, and a caller without a wallet, is the identical `404 NOT_FOUND`.
+ */
+export type MovementDetail = ResponseBodyOf<'/api/v1/wallet/deposits/{id}', 'get'>;
+
+export type MovementKind = 'DEPOSIT' | 'WITHDRAWAL';
+
+export function getMovement(
+  kind: MovementKind,
+  id: string,
+  signal?: AbortSignal,
+): Promise<MovementDetail> {
+  const collection = kind === 'DEPOSIT' ? 'deposits' : 'withdrawals';
+  return apiRequest<MovementDetail>(`/api/v1/wallet/${collection}/${encodeURIComponent(id)}`, {
+    signal,
+  });
+}

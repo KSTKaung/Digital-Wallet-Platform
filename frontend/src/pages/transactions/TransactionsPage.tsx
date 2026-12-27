@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { listTransactions, type Transaction } from '../../api/transactions';
+import { getMovement, type MovementKind } from '../../api/wallet';
 import { BangkokTime } from '../../components/BangkokTime';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
@@ -17,18 +18,21 @@ import { LoadingSkeleton } from '../../components/Skeleton';
 import { LINK_CLASSES } from '../../components/SubmitButton';
 import { SIMULATED_BANK_LABEL } from '../../components/MoneyReview';
 import { LedgerStatusChip } from '../wallet/WalletChips';
-import { SIMULATED_MONEY_NOTE } from '../wallet/walletText';
+import { movementStatusLabel, SIMULATED_MONEY_NOTE } from '../wallet/walletText';
 import { TransactionsLayout } from './TransactionsLayout';
 import { signedAmount, transactionFlow, transactionTypeLabel } from './transactionText';
 
 export const TRANSFER_ITEM_NOTE =
   'The other party and the status of this transfer are on the Transfers tab.';
+export const TRANSFER_RECEIPT_NOTE =
+  'The other party, the description and the status of this transfer are on its own page.';
 
 /**
  * The Activity tab of the Transactions section (`/transactions`; doc 02 §2.4 "MVP history";
  * MVP-ADR-11; documentations/08 B7-Q1): the caller's completed movements from the ledger, newest
  * first. Before KYC approval the server answers an empty page. The page number is in `?page=`.
- * Each row opens a detail dialog with the item's own fields (B7-Q2; no detail endpoint, G3).
+ * Each row opens a detail dialog (B7-Q2): the item's own fields, and through its `movementId` the
+ * deposit's or withdrawal's own record or a link to the transfer's page (§4P, G3).
  * Refreshed by a button and on window focus (D7).
  */
 export function TransactionsPage() {
@@ -212,13 +216,18 @@ function TransactionTable({
 }
 
 /**
- * One history item in a dialog (B7-Q2): only the fields the list already has. A deposit or a
- * withdrawal names the simulated bank by direction (B5-Q7); a transfer points to the Transfers tab
- * for its other party and status, as a history item carries no transfer id (G3).
+ * One history item in a dialog (B7-Q2). A deposit or a withdrawal names the simulated bank by
+ * direction (B5-Q7) and loads its own record by `movementId` (wallet number, status, the deposit's
+ * note; §4P P15-Q7); the item's fields stay on screen while it loads or if it fails. A transfer
+ * links to its own page (`/transfers/:id`), or to the Transfers tab when the item has no
+ * `movementId` (the record was not found, P15-Q5).
  */
 function TransactionDetail({ item, onClose }: { item: Transaction | null; onClose: () => void }) {
   const bank = item?.type === 'DEPOSIT' ? 'From' : item?.type === 'WITHDRAWAL' ? 'To' : null;
   const isTransfer = item?.type === 'TRANSFER_IN' || item?.type === 'TRANSFER_OUT';
+  const movementId = item?.movementId ?? null;
+  const kind: MovementKind | null =
+    item?.type === 'DEPOSIT' || item?.type === 'WITHDRAWAL' ? item.type : null;
   // Focus starts on Close, so an Enter or Space out of habit neither copies nor leaves the page.
   // A plain button: Button does not take a ref.
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -263,17 +272,67 @@ function TransactionDetail({ item, onClose }: { item: Transaction | null; onClos
               <LedgerStatusChip status={item.ledgerStatus} />
             </dd>
           </dl>
-          {isTransfer && (
-            <p className="text-sm text-slate-700">
-              {TRANSFER_ITEM_NOTE}{' '}
-              <Link to="/transfers" className={LINK_CLASSES}>
-                Go to Transfers
-              </Link>
-            </p>
-          )}
+          {kind && movementId && <MovementRecord key={movementId} kind={kind} id={movementId} />}
+          {isTransfer &&
+            (movementId ? (
+              <p className="text-sm text-slate-700">
+                {TRANSFER_RECEIPT_NOTE}{' '}
+                <Link to={`/transfers/${encodeURIComponent(movementId)}`} className={LINK_CLASSES}>
+                  View transfer
+                </Link>
+              </p>
+            ) : (
+              <p className="text-sm text-slate-700">
+                {TRANSFER_ITEM_NOTE}{' '}
+                <Link to="/transfers" className={LINK_CLASSES}>
+                  Go to Transfers
+                </Link>
+              </p>
+            ))}
           <p className="text-sm text-slate-600">{SIMULATED_MONEY_NOTE}</p>
         </div>
       )}
     </Dialog>
+  );
+}
+
+/**
+ * The deposit's or withdrawal's own record (`GET /wallet/deposits/{id}` or
+ * `/wallet/withdrawals/{id}`, §4P): the wallet it moved, its status and, for a deposit, the note
+ * the customer typed. Rendered as text, never as markup.
+ */
+function MovementRecord({ kind, id }: { kind: MovementKind; id: string }) {
+  const fetcher = useCallback((signal: AbortSignal) => getMovement(kind, id, signal), [kind, id]);
+  const { load, retry } = useLoad(fetcher);
+
+  if (load.kind === 'loading') {
+    return <LoadingSkeleton label="Loading the details…" lines={2} />;
+  }
+  if (load.kind === 'error') {
+    return (
+      <LoadErrorNotice error={load.error}>
+        <Button variant="secondary" size="sm" onClick={retry} className="mt-2">
+          Try again
+        </Button>
+      </LoadErrorNotice>
+    );
+  }
+  const record = load.data;
+  return (
+    <dl
+      aria-label="Record details"
+      className="grid grid-cols-1 gap-x-4 gap-y-2 border-t border-slate-200 pt-3 sm:grid-cols-[auto_1fr]"
+    >
+      <dt className="font-medium">Wallet</dt>
+      <dd className="font-mono">{record.walletNumber ?? '—'}</dd>
+      <dt className="font-medium">Status</dt>
+      <dd>{movementStatusLabel(record.status)}</dd>
+      {kind === 'DEPOSIT' && (
+        <>
+          <dt className="font-medium">Note</dt>
+          <dd className="break-words whitespace-pre-wrap">{record.note ?? 'No note'}</dd>
+        </>
+      )}
+    </dl>
   );
 }

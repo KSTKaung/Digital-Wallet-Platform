@@ -28,7 +28,7 @@ Status labels are explained in the [README](README.md#status-labels). Error-code
 | Versioning | URI versioning; a breaking change would go under `/api/v2` | DOCUMENTED doc 02 §1.9 |
 | Content type | Request and response bodies are `application/json`. A body in another media type gets `415 UNSUPPORTED_MEDIA_TYPE` (`Unsupported media type`) | IMPLEMENTED `GlobalExceptionHandler:119-122` |
 | Public non-API paths | `/actuator/health`, `/actuator/health/**`, `/actuator/info`, `/v3/api-docs/**` (only in the `local` profile), `/error` (hidden from OpenAPI). `/internal/**` returns `404` before security | IMPLEMENTED `SecurityConfig:69-71`; `application.yaml:70-79` (actuator exposure), `386-390` (springdoc off by default); `InternalPathBlockingFilter:23-50` |
-| Operations | 46 operations on 43 paths in 13 controllers, all in `openapi/openapi.json`; `/error` (`ApiErrorController`) is hidden | IMPLEMENTED (`openapi.json` operationIds at lines 1374–6069) |
+| Operations | 48 operations on 45 paths in 13 controllers (PR 15 added #23a and #23b), all in `openapi/openapi.json`; `/error` (`ApiErrorController`) is hidden | IMPLEMENTED (`openapi.json` operationIds at lines 1374–6069) |
 | Request body size | At most `app.http.max-request-body` (`1MB`, which Spring reads as 1 MiB). A larger body gets `413 PAYLOAD_TOO_LARGE` (`Request body too large`) on every path, before security, rate limiting and MVC. A declared `Content-Length` over the limit is refused unread; a body of unknown length is read up to the limit plus 1 byte. The refusal is logged with the declared size only and is not audited. Exception: `/internal/**` gets its `404` first, because `InternalPathBlockingFilter` (order +1) runs before `RequestBodyLimitFilter` (order +2) | IMPLEMENTED `RequestBodyLimitFilter:52-124`; `application.yaml:95-99`; MVP-ADR-26. The `/internal/**` precedence is INFERRED from the `@Order` values |
 | Unknown path or method | Unknown path: the generic `404` when signed in, `401` when anonymous. A path that exists only with another method gets `405 METHOD_NOT_ALLOWED` for a caller whose role passes the path rule, and `403` for any other signed-in role, so a wrong role never learns that the path exists | IMPLEMENTED `RoutedAuthorization:21-32, 48-80`; `GlobalExceptionHandler:141-149` |
 
@@ -193,6 +193,8 @@ The error-codes column lists codes specific to the endpoint. The shared codes of
 | 21 | POST | `/api/v1/wallet/freeze` | `WalletController#freeze` (`freezeWallet`) | wallet | CUSTOMER | Repeat-safe | 200 | `WALLET_NOT_FOUND` |
 | 22 | POST | `/api/v1/wallet/deposits` | `WalletController#deposit` (`createDeposit`) | wallet | CUSTOMER | Key | 201 | `VALIDATION_ERROR`, `INVALID_AMOUNT`, `CURRENCY_MISMATCH`, `KYC_REQUIRED`, `IDEMPOTENCY_KEY_REUSED`, `WALLET_FROZEN`, `SINGLE_LIMIT_EXCEEDED`, `DAILY_LIMIT_EXCEEDED` |
 | 23 | POST | `/api/v1/wallet/withdrawals` | `WalletController#withdraw` (`createWithdrawal`) | wallet | CUSTOMER | Key | 201 | as #22, plus `INSUFFICIENT_BALANCE` |
+| 23a | GET | `/api/v1/wallet/deposits/{id}` | `WalletController#depositDetail` (`getDeposit`) | wallet | CUSTOMER (owner) | Safe | 200 | `VALIDATION_ERROR` (path id), `NOT_FOUND` |
+| 23b | GET | `/api/v1/wallet/withdrawals/{id}` | `WalletController#withdrawalDetail` (`getWithdrawal`) | wallet | CUSTOMER (owner) | Safe | 200 | `VALIDATION_ERROR` (path id), `NOT_FOUND` |
 | 24 | GET | `/api/v1/wallets/lookup` | `WalletLookupController#lookup` (`lookupWallet`) | wallet | CUSTOMER | Safe (counted and audited) | 200 | `VALIDATION_ERROR`, `KYC_REQUIRED`, `WALLET_FROZEN`, `NOT_FOUND`, `RATE_LIMITED` (PostgreSQL window) |
 | 25 | POST | `/api/v1/transfers` | `TransferController#create` (`createTransfer`) | transfer | CUSTOMER | Key | 201 | `VALIDATION_ERROR`, `INVALID_AMOUNT`, `CURRENCY_MISMATCH`, `KYC_REQUIRED`, `RATE_LIMITED` (lookup window), `NOT_FOUND`, `SELF_TRANSFER`, `IDEMPOTENCY_KEY_REUSED`, `WALLET_FROZEN`, `SINGLE_LIMIT_EXCEEDED`, `DAILY_LIMIT_EXCEEDED`, `INSUFFICIENT_BALANCE`, `RISK_BLOCKED`, `SYSTEM_ERROR` (risk evaluation) |
 | 26 | GET | `/api/v1/transfers` | `TransferController#list` (`listTransfers`) | transfer | CUSTOMER | Safe | 200 | `VALIDATION_ERROR` |
@@ -710,6 +712,22 @@ Headers: `Authorization` and `Idempotency-Key` (required). Counts toward the mon
 { "id": "3f2c9a4e-0000-4000-8000-000000000021", "walletNumber": "12345678903", "amount": 200.00, "status": "COMPLETED", "reference": "WDR-3F2C9A4E000040008000000000000002", "ledgerStatus": "POSTED" }
 ```
 
+#### 4.3.7a `GET /api/v1/wallet/deposits/{id}` (`getDeposit`) and `GET /api/v1/wallet/withdrawals/{id}` (`getWithdrawal`)
+
+Added by PR 15 (doc 08 §4P; doc 06 MVP-ADR-11 amendment of 2026-12-27). `MoneyMovementQueryService` reads the row by id **and** the caller's customer id (`MoneyMovementRepository#findDetail`), joined to the wallet for its number.
+
+| Item | Value |
+| --- | --- |
+| Auth | Bearer token, `CUSTOMER` only; staff `403` |
+| Path | `id` (UUID): the `201` body's `id` or a history item's `movementId` |
+| Response | `200 MoneyMovementDetailResponse` `{id, walletNumber, amount, currency, status, reference, ledgerStatus, note, createdAt}`; `note` the deposit's `client_reference`, `null` for a withdrawal |
+| Errors | `404 NOT_FOUND`, identical for another customer's id, an unknown id, the other type's id and a caller without a wallet; `400 VALIDATION_ERROR` for a path id that is not a UUID |
+| Other | Read-only, no lock, not audited; a frozen wallet stays readable |
+
+```json
+{ "id": "a7d1c0de-0000-4000-8000-000000000001", "walletNumber": "12345678903", "amount": 150.50, "currency": "THB", "status": "COMPLETED", "reference": "DEP-A7D1C0DE000040008000000000000001", "ledgerStatus": "POSTED", "note": "Rent for December", "createdAt": "2026-12-27T03:00:00Z" }
+```
+
 #### 4.3.8 `GET /api/v1/wallets/lookup?walletNumber=` (`lookupWallet`)
 
 The wallet number travels in the query string only. Its format is checked in the service.
@@ -823,7 +841,7 @@ Unknown fields such as `receiverCustomerId` or `beneficiaryId` are ignored.
 | Auth | Bearer token, `CUSTOMER` only |
 | Query | `page`, `size`, with a maximum of 100 |
 | Response | `200 PageResponse<TransactionResponse>`: the caller's own ledger entries, newest first. Empty before KYC approval. Still readable when the wallet is frozen |
-| Not provided | `GET /transactions/{id}` |
+| Not provided | `GET /transactions/{id}`: an item opens its record by `movementId` (PR 15) |
 
 | Item field | Type | Notes |
 | --- | --- | --- |
@@ -833,9 +851,10 @@ Unknown fields such as `receiverCustomerId` or `beneficiaryId` are ignored.
 | currency | string | |
 | postedAt | date-time | |
 | ledgerStatus | string | `POSTED` |
+| movementId | uuid or null | The deposit, withdrawal or transfer behind the item, by `type`: #23a, #23b or #27. Found by reference (`MoneyMovementQueryService`, `TransferQueryService#visibleIds`); `null` with a WARN `TRANSACTION_RECORD_MISSING` log if not found (PR 15) |
 
 ```json
-{ "items": [ { "reference": "TRF-3F2C9A4E000040008000000000000003", "type": "TRANSFER_OUT", "amount": 1500.00, "currency": "THB", "postedAt": "2026-11-27T04:00:00Z", "ledgerStatus": "POSTED" } ], "page": { "page": 0, "size": 20, "totalElements": 1, "totalPages": 1 } }
+{ "items": [ { "reference": "TRF-3F2C9A4E000040008000000000000003", "type": "TRANSFER_OUT", "amount": 1500.00, "currency": "THB", "postedAt": "2026-11-27T04:00:00Z", "ledgerStatus": "POSTED", "movementId": "3f2c9a4e-0000-4000-8000-000000000031" } ], "page": { "page": 0, "size": 20, "totalElements": 1, "totalPages": 1 } }
 ```
 
 ### 4.6 Admin module (`admin/web/*`)
@@ -1147,7 +1166,7 @@ Never returned: client IP, device, old or new values (`AuditLogResponse:8-11`).
 ### 5.1 Code compared with `openapi/openapi.json`
 
 **Matches.** Status: IMPLEMENTED.
-- All 46 operations agree with the controllers: paths, methods, operationIds, tags (`Admin`, `Auth`, `Customer`/`KYC`, `Transaction`, `Transfer`, `Wallet`) and security.
+- All 48 operations agree with the controllers: paths, methods, operationIds, tags (`Admin`, `Auth`, `Customer`/`KYC`, `Transaction`, `Transfer`, `Wallet`) and security.
 - `Idempotency-Key` is a required uuid header on the 3 money POSTs only.
 - Every response property is `required`; nullable fields use type unions, and nullable objects use `anyOf [$ref, null]` (`CustomerSummaryResponse.wallet`, `InvestigationDetailResponse.transfer`).
 - Error responses come from `@ApiError` plus the shared rules, including `413 PAYLOAD_TOO_LARGE` and `415 UNSUPPORTED_MEDIA_TYPE` on every operation with a body (`OpenApiDocumentation:112-118`).

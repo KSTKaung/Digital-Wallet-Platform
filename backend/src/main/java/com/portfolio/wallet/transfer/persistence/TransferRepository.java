@@ -7,7 +7,10 @@ import java.sql.Types;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -456,6 +459,27 @@ public class TransferRepository {
         .param("caller", caller)
         .query(TransferRepository::map)
         .optional();
+  }
+
+  /**
+   * The ids of the transfers with these references that {@code caller} may see ({@link
+   * #VISIBLE_TO_CALLER}), keyed by reference; one query on {@code uq_transfers_reference}.
+   */
+  public Map<String, UUID> findVisibleIdsByReference(UUID caller, Collection<String> references) {
+    Map<String, UUID> ids = new HashMap<>();
+    if (references.isEmpty()) {
+      return ids;
+    }
+    jdbc.sql(
+            "SELECT id, reference FROM transfer.transfers WHERE reference IN (:references) AND "
+                + VISIBLE_TO_CALLER)
+        .param("references", references)
+        .param("caller", caller)
+        .query(
+            rs -> {
+              ids.put(rs.getString("reference"), rs.getObject("id", UUID.class));
+            });
+    return ids;
   }
 
   /**
