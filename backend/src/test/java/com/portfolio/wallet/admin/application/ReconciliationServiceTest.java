@@ -19,7 +19,10 @@ import com.portfolio.wallet.transfer.application.TransferReconciliationReads;
 import com.portfolio.wallet.wallet.application.WalletReconciliationReads;
 import com.portfolio.wallet.wallet.application.WalletReconciliationReads.WalletBalances;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -55,8 +58,11 @@ class ReconciliationServiceTest {
   private final TransactionTimeouts timeouts = mock(TransactionTimeouts.class);
   private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
 
+  private static final Instant NOW = Instant.parse("2026-12-27T05:00:00Z");
+  private final LastReconciliation last = new LastReconciliation(Clock.fixed(NOW, ZoneOffset.UTC));
+
   private final ReconciliationService service =
-      new ReconciliationService(wallets, transfers, reviews, ledger, timeouts, transactions);
+      new ReconciliationService(wallets, transfers, reviews, ledger, timeouts, transactions, last);
 
   @BeforeEach
   void transactionManager() {
@@ -132,6 +138,15 @@ class ReconciliationServiceTest {
         // Balances are Confidential: never logged.
         .doesNotContain("123.45")
         .doesNotContain("678.90");
+    // The dashboard keeps the counts per check, never an id (MVP-ADR-30).
+    assertThat(last.last())
+        .hasValueSatisfying(
+            run -> {
+              assertThat(run.finishedAt()).isEqualTo(NOW);
+              assertThat(run.completed()).isTrue();
+              assertThat(run.mismatchesByCheck()).containsExactly(java.util.Map.entry("1", 1L));
+              assertThat(run.mismatches()).isEqualTo(1);
+            });
   }
 
   @Test
@@ -151,6 +166,12 @@ class ReconciliationServiceTest {
                 + " failure=org.springframework.dao.QueryTimeoutException, sqlState=none")
         .doesNotContain("canceling statement")
         .doesNotContain("RECONCILIATION_MISMATCH");
+    assertThat(last.last())
+        .hasValueSatisfying(
+            run -> {
+              assertThat(run.completed()).isFalse();
+              assertThat(run.mismatches()).isZero();
+            });
   }
 
   @Test
@@ -168,6 +189,12 @@ class ReconciliationServiceTest {
             "RECONCILIATION_FAILED: reconciliation run did not complete:"
                 + " failure=java.lang.NoClassDefFoundError, sqlState=none")
         .doesNotContain("missing 7f3e");
+    assertThat(last.last())
+        .hasValueSatisfying(
+            run -> {
+              assertThat(run.completed()).isFalse();
+              assertThat(run.mismatches()).isZero();
+            });
   }
 
   /** OutOfMemoryError and StackOverflowError are both VirtualMachineErrors. */
@@ -188,6 +215,7 @@ class ReconciliationServiceTest {
                 + name
                 + ", sqlState=none")
         .doesNotContain("detail 2c9a");
+    assertThat(last.last()).as("a rethrown error leaves no run behind").isEmpty();
   }
 
   /**

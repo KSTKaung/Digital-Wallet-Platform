@@ -92,7 +92,7 @@ The supporting features are a read-only ledger-based history, an hourly reconcil
 | `admin` | Staff KYC and transfer review endpoints, investigations, the audit-log read, the ADMIN customer search with its PostgreSQL rate limit and purge job, admin freeze and unfreeze, the reconciliation job | `admin` (V15: `customer_search_attempts`) | `KycReviewController` (4), `TransferReviewController` (4), `InvestigationController` (3), `AuditLogController` (1), `CustomerSearchController` (2), `CustomerWalletController` (2) | Admin & Operations |
 | `common` | Error model, security config and filters, request-body limit, money, idempotency engine, fingerprints, text rules, DB timeouts (connection defaults plus `SET LOCAL`), scheduling, clock, correlation id | none | `ApiErrorController` (`/error`, hidden from OpenAPI) | — |
 
-Operation count: 49 operations on 46 paths (46 on 43 at the baseline; PR 15 added `getDeposit` and `getWithdrawal`, PR 17 `getMonthlyTransactionTotals`), the same in the controllers and in `openapi/openapi.json` ([03 API inventory](03-api-interface-specification.md#2-api-inventory)).
+Operation count: 50 operations on 47 paths (46 on 43 at the baseline; PR 15 added `getDeposit` and `getWithdrawal`, PR 17 `getMonthlyTransactionTotals`, PR 18 `getAdminDashboard`), the same in the controllers and in `openapi/openapi.json` ([03 API inventory](03-api-interface-specification.md#2-api-inventory)).
 
 ### 3.3 Component diagram and module dependencies
 
@@ -606,7 +606,8 @@ flowchart TD
 | Reconciliation | IMPLEMENTED | alert routing (target) |
 | Email outbox and direct auth mail; 30-day retention | IMPLEMENTED (retention in PR 9) | SMS and push (Backlog) |
 | Audit trail with staff read API and screen | IMPLEMENTED (PR 11) | `AUDITOR` role, export, 7-year retention (target) |
-| Staff dashboard, RBAC management, fraud alerts | not implemented | Backlog / target; admin dashboards are UI-B3…B10 (doc 08:25) |
+| Staff dashboard | IMPLEMENTED | the compliance queue counts (UI-B9) and the ADMIN figures of `GET /admin/dashboard` (PR 18, MVP-ADR-30) |
+| RBAC management, fraud alerts | not implemented | Backlog / target |
 | Customer and staff SPA screens; design system (UI-B1) and app shells (UI-B2) | IMPLEMENTED ([06](06-ui-ux-and-form-design-specification.md)) | UI-B3…B10: every form redesigned, customer and admin dashboards (roadmap accepted 2026-12-14) |
 | OpenAPI contract committed and drift-checked | IMPLEMENTED | Swagger UI after the DOMPurify fix (MVP-ADR-15) |
 | HTTPS, HSTS, Permissions-Policy | not implemented locally | required for any deployment |

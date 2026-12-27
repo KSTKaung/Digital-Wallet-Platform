@@ -107,6 +107,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the admin dashboard figures
+         * @description Counts and exact THB sums from one snapshot: customer accounts and wallets per status, today's completed movements (Asia/Bangkok day), transfers that ended without a posting, risk blocks, work waiting, and this instance's last reconciliation run.
+         */
+        get: operations["getAdminDashboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/investigations": {
         parameters: {
             query?: never;
@@ -868,6 +888,97 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AdminDashboard: {
+            /**
+             * Format: date-time
+             * @description When the figures were read
+             */
+            asOf: string;
+            attention: components["schemas"]["AdminDashboardAttention"];
+            /**
+             * Format: date
+             * @description The Asia/Bangkok day the today figures cover
+             * @example 2026-12-27
+             */
+            businessDay: string;
+            /** @example THB */
+            currency: string;
+            customers: components["schemas"]["AdminDashboardCustomers"];
+            /** @description This instance's last reconciliation run; null before the first run */
+            reconciliation: components["schemas"]["AdminDashboardReconciliation"] | null;
+            today: components["schemas"]["AdminDashboardToday"];
+            wallets: components["schemas"]["AdminDashboardWallets"];
+        };
+        /** @description Completed movements of one type */
+        AdminDashboardActivity: {
+            /** @example 1500 */
+            amount: number;
+            /** Format: int64 */
+            count: number;
+        };
+        AdminDashboardAttention: {
+            /** Format: int64 */
+            failedEmails: number;
+            /** Format: int64 */
+            heldTransfers: number;
+            /** Format: int64 */
+            openInvestigations: number;
+            /** Format: int64 */
+            pendingKyc: number;
+        };
+        /** @description Customer accounts per status */
+        AdminDashboardCustomers: {
+            /** Format: int64 */
+            active: number;
+            /** Format: int64 */
+            frozen: number;
+            /** Format: int64 */
+            pendingVerification: number;
+            /** Format: int64 */
+            suspended: number;
+        };
+        AdminDashboardReconciliation: {
+            completed: boolean;
+            /** Format: date-time */
+            finishedAt: string;
+            /** Format: int64 */
+            mismatches: number;
+            /** @description Mismatches per check (1–5, SUM); empty when none */
+            mismatchesByCheck: {
+                [key: string]: number;
+            };
+        };
+        AdminDashboardToday: {
+            deposits: components["schemas"]["AdminDashboardActivity"];
+            /**
+             * Format: int64
+             * @description Transfers refused by a risk block today
+             */
+            riskBlocks: number;
+            transfers: components["schemas"]["AdminDashboardActivity"];
+            /**
+             * Format: int64
+             * @description Held transfers the sender cancelled today
+             */
+            transfersCancelled: number;
+            /**
+             * Format: int64
+             * @description Held transfers that expired today
+             */
+            transfersExpired: number;
+            /**
+             * Format: int64
+             * @description Transfers rejected by staff today
+             */
+            transfersRejected: number;
+            withdrawals: components["schemas"]["AdminDashboardActivity"];
+        };
+        AdminDashboardWallets: {
+            /** Format: int64 */
+            active: number;
+            /** Format: int64 */
+            frozen: number;
+        };
         ApiErrorResponse: {
             /** @description The request's correlation id (X-Correlation-Id) */
             correlationId: string | null;
@@ -1909,6 +2020,64 @@ export interface operations {
              *     `NOT_FOUND`: no such customer, a staff account or an account not yet verified; identical
              */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `RATE_LIMITED`: too many requests; retry after Retry-After seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    getAdminDashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The figures */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminDashboard"];
+                };
+            };
+            /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

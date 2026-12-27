@@ -427,6 +427,7 @@ class OpenApiContractIT {
           Map.entry(
               "unfreezeCustomerWallet", "POST /api/v1/admin/customers/{customerId}/unfreeze 200"),
           Map.entry("searchCustomer", "POST /api/v1/admin/customers/search 200"),
+          Map.entry("getAdminDashboard", "GET /api/v1/admin/dashboard 200"),
           Map.entry(
               "getCustomerWalletSummary", "GET /api/v1/admin/customers/{customerId}/wallet 200"),
           Map.entry("listTransferReviews", "GET /api/v1/admin/transfer-reviews 200"),

@@ -28,7 +28,7 @@ Status labels are explained in the [README](README.md#status-labels). Error-code
 | Versioning | URI versioning; a breaking change would go under `/api/v2` | DOCUMENTED doc 02 §1.9 |
 | Content type | Request and response bodies are `application/json`. A body in another media type gets `415 UNSUPPORTED_MEDIA_TYPE` (`Unsupported media type`) | IMPLEMENTED `GlobalExceptionHandler:119-122` |
 | Public non-API paths | `/actuator/health`, `/actuator/health/**`, `/actuator/info`, `/v3/api-docs/**` (only in the `local` profile), `/error` (hidden from OpenAPI). `/internal/**` returns `404` before security | IMPLEMENTED `SecurityConfig:69-71`; `application.yaml:70-79` (actuator exposure), `386-390` (springdoc off by default); `InternalPathBlockingFilter:23-50` |
-| Operations | 49 operations on 46 paths in 13 controllers (PR 15 added #23a and #23b, PR 17 #30a), all in `openapi/openapi.json`; `/error` (`ApiErrorController`) is hidden | IMPLEMENTED (`openapi.json` operationIds at lines 1374–6069) |
+| Operations | 50 operations on 47 paths in 14 controllers (PR 15 added #23a and #23b, PR 17 #30a, PR 18 #46a), all in `openapi/openapi.json`; `/error` (`ApiErrorController`) is hidden | IMPLEMENTED (`openapi.json` operationIds at lines 1374–6069) |
 | Request body size | At most `app.http.max-request-body` (`1MB`, which Spring reads as 1 MiB). A larger body gets `413 PAYLOAD_TOO_LARGE` (`Request body too large`) on every path, before security, rate limiting and MVC. A declared `Content-Length` over the limit is refused unread; a body of unknown length is read up to the limit plus 1 byte. The refusal is logged with the declared size only and is not audited. Exception: `/internal/**` gets its `404` first, because `InternalPathBlockingFilter` (order +1) runs before `RequestBodyLimitFilter` (order +2) | IMPLEMENTED `RequestBodyLimitFilter:52-124`; `application.yaml:95-99`; MVP-ADR-26. The `/internal/**` precedence is INFERRED from the `@Order` values |
 | Unknown path or method | Unknown path: the generic `404` when signed in, `401` when anonymous. A path that exists only with another method gets `405 METHOD_NOT_ALLOWED` for a caller whose role passes the path rule, and `403` for any other signed-in role, so a wrong role never learns that the path exists | IMPLEMENTED `RoutedAuthorization:21-32, 48-80`; `GlobalExceptionHandler:141-149` |
 
@@ -219,6 +219,7 @@ The error-codes column lists codes specific to the endpoint. The shared codes of
 | 44 | GET | `/api/v1/admin/investigations/{investigationId}` | `InvestigationController#get` (`getInvestigation`) | admin | COMPLIANCE_OFFICER | Safe | 200 | `NOT_FOUND` |
 | 45 | POST | `/api/v1/admin/investigations/{investigationId}/close` | `InvestigationController#close` (`closeInvestigation`) | admin | COMPLIANCE_OFFICER | No (a repeat is `409`, nothing changes) | 200 | `VALIDATION_ERROR`, `NOT_FOUND`, `INVALID_INVESTIGATION_STATE` |
 | 46 | GET | `/api/v1/admin/audit-logs` | `AuditLogController#list` (`listAuditLogs`) | admin | ADMIN, COMPLIANCE_OFFICER | Safe (audited) | 200 | `VALIDATION_ERROR`, `FORBIDDEN` (a token with both staff roles) |
+| 46a | GET | `/api/v1/admin/dashboard` | `AdminDashboardController#read` (`getAdminDashboard`) | admin | ADMIN | Safe (not audited) | 200 | `FORBIDDEN` (other roles), `UNAUTHORIZED` |
 
 Status: IMPLEMENTED. All 46 operationIds match `openapi/openapi.json`. Operations 18, 19 and 28 are never called by the SPA: `frontend/src/api` names them only in the generated `schema.d.ts` ([06 §8](06-ui-ux-and-form-design-specification.md#8-api-to-ui-mapping)). Operations 41–46 are used by `frontend/src/api/admin.ts:210-241`, `investigations.ts` and `auditLogs.ts`.
 
@@ -1177,12 +1178,33 @@ Never returned: client IP, device, old or new values (`AuditLogResponse:8-11`).
 ```
 (Resource `WALLET` for `WALLET_FREEZE`: `WalletAudit:18-20`.)
 
+#### 4.6.17 `GET /api/v1/admin/dashboard` (`getAdminDashboard`)
+
+| Item | Value |
+| --- | --- |
+| Auth | Bearer token, `ADMIN` only (`SecurityConfig` `ADMIN_PATHS` and `@PreAuthorize`); `COMPLIANCE_OFFICER` and `CUSTOMER` `403`, anonymous the identical `401` |
+| Query | none |
+| Response | `200 AdminDashboard` `{asOf, businessDay, currency, customers, wallets, today, attention, reconciliation}`: counts and exact THB sums at scale 2, no personal data or ids, `no-store`. `customers` per account status (customer role only); `wallets` `ACTIVE`/`FROZEN`; `today` for the current Asia/Bangkok day: `deposits`, `withdrawals`, `transfers` as `{count, amount}` of ledger postings, `transfersRejected`, `transfersExpired`, `transfersCancelled` by `decided_at`, `riskBlocks` as `BLOCKED` transfer rows by `created_at`; `attention` `pendingKyc`, `heldTransfers`, `openInvestigations`, `failedEmails`; `reconciliation` `{finishedAt, completed, mismatches, mismatchesByCheck}` of this instance's last run, `null` before the first |
+| Errors | `401`, `403` only |
+| Source | `AdminDashboardService#read`: one read-only `REPEATABLE READ` transaction, D14 timeouts first, over `AccountDashboardReads`, `KycDashboardReads`, `WalletDashboardReads`, `LedgerDashboardReads` (types outside the MVP fail closed), `TransferDashboardReads` (held, ended, blocked), `RiskDashboardReads` (open investigations), `NotificationDashboardReads` (each `MANDATORY`, own schema), and `LastReconciliation` (in memory, recorded by `ReconciliationService`). No audit row (MVP-ADR-30) |
+
+```json
+{ "asOf": "2026-12-27T05:00:00Z", "businessDay": "2026-12-27", "currency": "THB",
+  "customers": { "pendingVerification": 2, "active": 120, "frozen": 1, "suspended": 0 },
+  "wallets": { "active": 110, "frozen": 3 },
+  "today": { "deposits": { "count": 12, "amount": 15000.50 }, "withdrawals": { "count": 2, "amount": 300.00 },
+             "transfers": { "count": 7, "amount": 2100.01 }, "transfersRejected": 1, "transfersExpired": 0,
+             "transfersCancelled": 2, "riskBlocks": 1 },
+  "attention": { "pendingKyc": 5, "heldTransfers": 3, "openInvestigations": 1, "failedEmails": 0 },
+  "reconciliation": { "finishedAt": "2026-12-27T04:30:00Z", "completed": true, "mismatches": 0, "mismatchesByCheck": {} } }
+```
+
 ## 5. Cross-check against `openapi/openapi.json` and doc 02
 
 ### 5.1 Code compared with `openapi/openapi.json`
 
 **Matches.** Status: IMPLEMENTED.
-- All 49 operations agree with the controllers: paths, methods, operationIds, tags (`Admin`, `Auth`, `Customer`/`KYC`, `Transaction`, `Transfer`, `Wallet`) and security.
+- All 50 operations agree with the controllers: paths, methods, operationIds, tags (`Admin`, `Auth`, `Customer`/`KYC`, `Transaction`, `Transfer`, `Wallet`) and security.
 - `Idempotency-Key` is a required uuid header on the 3 money POSTs only.
 - Every response property is `required`; nullable fields use type unions, and nullable objects use `anyOf [$ref, null]` (`CustomerSummaryResponse.wallet`, `InvestigationDetailResponse.transfer`).
 - Error responses come from `@ApiError` plus the shared rules, including `413 PAYLOAD_TOO_LARGE` and `415 UNSUPPORTED_MEDIA_TYPE` on every operation with a body (`OpenApiDocumentation:112-118`).
