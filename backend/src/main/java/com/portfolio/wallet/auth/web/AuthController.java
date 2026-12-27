@@ -9,8 +9,11 @@ import com.portfolio.wallet.auth.domain.OtpPurpose;
 import com.portfolio.wallet.common.error.ErrorCode;
 import com.portfolio.wallet.common.security.JwtProperties;
 import com.portfolio.wallet.common.web.ApiError;
+import com.portfolio.wallet.common.web.ApiResponseHeader;
 import com.portfolio.wallet.common.web.OpenApiDocumentation;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -45,6 +48,21 @@ public class AuthController {
 
   private static final String REFRESH_COOKIE = "refresh_token";
   private static final String COOKIE_PATH = "/api/v1/auth";
+
+  // The OpenAPI description of the refresh cookie (documentations/06 MVP-ADR-14; doc 08 §4T).
+  static final String SETS_COOKIE =
+      "The refresh token: "
+          + REFRESH_COOKIE
+          + "=<token>; Path="
+          + COOKIE_PATH
+          + "; Max-Age=<the refresh token's lifetime in seconds>; Expires=<the same moment as an"
+          + " HTTP date>; Secure; HttpOnly; SameSite=Strict";
+  static final String CLEARS_COOKIE =
+      "Clears the refresh cookie: "
+          + REFRESH_COOKIE
+          + "=; Path="
+          + COOKIE_PATH
+          + "; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Secure; HttpOnly; SameSite=Strict";
   private static final String STATUS_PENDING = "PENDING_VERIFICATION";
 
   private final RegistrationService registration;
@@ -158,6 +176,7 @@ public class AuthController {
       code = ErrorCode.VALIDATION_ERROR,
       when = "newPassword outside the length policy, or a recent password repeated")
   @ApiError(code = ErrorCode.UNAUTHORIZED, when = "also a wrong current password")
+  @ApiResponseHeader(name = HttpHeaders.SET_COOKIE, description = CLEARS_COOKIE)
   @PostMapping("/change-password")
   ResponseEntity<Void> changePassword(
       @AuthenticationPrincipal Jwt jwt,
@@ -180,6 +199,7 @@ public class AuthController {
   @ApiError(
       code = ErrorCode.UNAUTHORIZED,
       when = "a wrong password, an unknown account or a locked account; identical for all three")
+  @ApiResponseHeader(name = HttpHeaders.SET_COOKIE, description = SETS_COOKIE)
   @PostMapping("/login")
   ResponseEntity<TokenResponse> login(
       @Valid @RequestBody LoginRequest body, HttpServletRequest request) {
@@ -199,7 +219,23 @@ public class AuthController {
       when = "a missing, invalid, expired, revoked or reused refresh token, or an ended session")
   @ApiError(
       code = ErrorCode.FORBIDDEN,
-      when = "no X-Requested-With header, or an Origin that is missing or not allowed")
+      when =
+          "a missing or blank X-Requested-With header, or an Origin that is missing or not"
+              + " allowed")
+  @ApiResponseHeader(name = HttpHeaders.SET_COOKIE, description = SETS_COOKIE)
+  @Parameter(
+      in = ParameterIn.HEADER,
+      name = "X-Requested-With",
+      required = true,
+      description =
+          "Any non-blank value; its presence is the CSRF check (documentations/06 MVP-ADR-14)",
+      schema = @Schema(type = "string", minLength = 1))
+  @Parameter(
+      in = ParameterIn.HEADER,
+      name = "Origin",
+      required = true,
+      description = "An origin on the CORS allow-list (app.cors.allowed-origins); browsers send it",
+      schema = @Schema(type = "string"))
   @PostMapping("/refresh")
   ResponseEntity<TokenResponse> refresh(
       @CookieValue(name = REFRESH_COOKIE, required = false) String refreshToken,
@@ -215,7 +251,23 @@ public class AuthController {
   @ApiResponse(responseCode = "204", description = "Signed out; the refresh cookie is cleared")
   @ApiError(
       code = ErrorCode.FORBIDDEN,
-      when = "no X-Requested-With header, or an Origin that is missing or not allowed")
+      when =
+          "a missing or blank X-Requested-With header, or an Origin that is missing or not"
+              + " allowed")
+  @ApiResponseHeader(name = HttpHeaders.SET_COOKIE, description = CLEARS_COOKIE)
+  @Parameter(
+      in = ParameterIn.HEADER,
+      name = "X-Requested-With",
+      required = true,
+      description =
+          "Any non-blank value; its presence is the CSRF check (documentations/06 MVP-ADR-14)",
+      schema = @Schema(type = "string", minLength = 1))
+  @Parameter(
+      in = ParameterIn.HEADER,
+      name = "Origin",
+      required = true,
+      description = "An origin on the CORS allow-list (app.cors.allowed-origins); browsers send it",
+      schema = @Schema(type = "string"))
   @PostMapping("/logout")
   ResponseEntity<Void> logout(@AuthenticationPrincipal Jwt jwt, HttpServletRequest request) {
     sessions.logout(

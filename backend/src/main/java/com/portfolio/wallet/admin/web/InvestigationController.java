@@ -43,7 +43,7 @@ import org.springframework.web.bind.annotation.RestController;
  *
  * There is no delete: investigations are never deleted.
  */
-@Tag(name = "Admin", description = "Staff: KYC decisions, transfer reviews, wallet freeze")
+@Tag(name = AdminTag.NAME, description = AdminTag.DESCRIPTION)
 @SecurityRequirement(name = OpenApiDocumentation.BEARER)
 @RestController
 @RequestMapping("/api/v1/admin/investigations")

@@ -1,5 +1,6 @@
 package com.portfolio.wallet.wallet.web;
 
+import com.portfolio.wallet.common.web.KnownValues;
 import com.portfolio.wallet.wallet.application.MoneyMovementDetailView;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
@@ -17,9 +18,9 @@ record MoneyMovementDetailResponse(
     String walletNumber,
     BigDecimal amount,
     String currency,
-    String status,
+    @KnownValues({"COMPLETED"}) String status,
     String reference,
-    String ledgerStatus,
+    @KnownValues({"POSTED"}) String ledgerStatus,
     @Schema(nullable = true, description = "The deposit's note; always null for a withdrawal")
         String note,
     Instant createdAt) {

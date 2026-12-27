@@ -1,5 +1,6 @@
 package com.portfolio.wallet.user.web;
 
+import com.portfolio.wallet.common.web.KnownValues;
 import com.portfolio.wallet.user.application.KycStatusView;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.UUID;
@@ -9,7 +10,9 @@ import java.util.UUID;
  * applicationId} null without one.
  */
 record KycStatusResponse(
-    @Schema(description = "NONE without an application") String status,
+    @Schema(description = "NONE without an application")
+        @KnownValues({"NONE", "DRAFT", "PENDING_REVIEW", "APPROVED", "REJECTED"})
+        String status,
     @Schema(nullable = true, description = "Null without an application") UUID applicationId,
     @Schema(nullable = true, description = "Null without an application") String verificationLevel,
     boolean walletCreated) {

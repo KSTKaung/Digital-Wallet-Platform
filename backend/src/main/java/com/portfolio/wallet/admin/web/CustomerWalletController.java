@@ -25,7 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
  * member is the JWT subject. An unknown customer and one without a wallet give the identical {@code
  * 404}.
  */
-@Tag(name = "Admin", description = "Staff: KYC decisions, transfer reviews, wallet freeze")
+@Tag(name = AdminTag.NAME, description = AdminTag.DESCRIPTION)
 @SecurityRequirement(name = OpenApiDocumentation.BEARER)
 @RestController
 @RequestMapping("/api/v1/admin/customers/{customerId}")

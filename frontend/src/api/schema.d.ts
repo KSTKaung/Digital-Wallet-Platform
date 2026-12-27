@@ -38,7 +38,7 @@ export interface paths {
         put?: never;
         /**
          * Find one customer by exact email or wallet number
-         * @description Exactly one of email and walletNumber. Every request that reaches the service counts toward the limit of 10 per minute per ADMIN (a sliding window), a 400 included; a 429 is not counted. Each counted search is audited as CUSTOMER_SEARCH, never with the search term.
+         * @description Exactly one of email and walletNumber. Every request that reaches the service counts toward the per-ADMIN sliding-window limit (app.admin.customer-search), a 400 included; a 429 is not counted. Each counted search is audited as CUSTOMER_SEARCH, never with the search term.
          */
         post: operations["searchCustomer"];
         delete?: never;
@@ -1025,7 +1025,11 @@ export interface components {
         };
         CreateTransferRequest: {
             amount: number;
-            currency: string;
+            /**
+             * @description THB only; another value is CURRENCY_MISMATCH
+             * @enum {string}
+             */
+            currency: "THB";
             description?: string;
             receiverWalletNumber: string;
         };
@@ -1053,11 +1057,11 @@ export interface components {
             walletNumber?: string | null;
         };
         CustomerSummaryResponse: {
-            /** @description ACTIVE, FROZEN or SUSPENDED */
+            /** @description Known values: `ACTIVE`, `FROZEN`, `SUSPENDED`. A client shows a value it does not know as received. */
             accountStatus: string;
             /** Format: uuid */
             customerId: string;
-            /** @description NONE (no application), DRAFT, PENDING_REVIEW, APPROVED or REJECTED */
+            /** @description Known values: `NONE`, `DRAFT`, `PENDING_REVIEW`, `APPROVED`, `REJECTED`. A client shows a value it does not know as received. */
             kycStatus: string;
             /** @description The first character, ***, @ and the domain, e.g. s***@example.com */
             maskedEmail: string;
@@ -1067,6 +1071,7 @@ export interface components {
             wallet: components["schemas"]["CustomerWalletSummary"] | null;
         };
         CustomerWalletStatusResponse: {
+            /** @description Known values: `ACTIVE`, `FROZEN`, `CLOSED`. A client shows a value it does not know as received. */
             status: string;
         };
         CustomerWalletSummary: {
@@ -1074,20 +1079,28 @@ export interface components {
             createdAt: string;
             /** @description ******* and the last 4 digits */
             maskedWalletNumber: string;
-            /** @description ACTIVE, FROZEN or CLOSED */
+            /** @description Known values: `ACTIVE`, `FROZEN`, `CLOSED`. A client shows a value it does not know as received. */
             status: string;
             /** @description BASIC or VERIFIED */
             tier: string;
         };
         DepositRequest: {
             amount: number;
-            currency: string;
+            /**
+             * @description THB only; another value is CURRENCY_MISMATCH
+             * @enum {string}
+             */
+            currency: "THB";
             /** @description Not supported: any value other than null is a 400 VALIDATION_ERROR */
             fundingSource?: unknown;
+            /** @description At most 100 UTF-16 code units: a character outside the Basic Multilingual Plane, such as an emoji, counts as 2. */
             reference?: string;
         };
         ForgotPasswordRequest: {
-            /** Format: email */
+            /**
+             * Format: email
+             * @description Must not be blank: whitespace only is refused. At most 254 UTF-16 code units: a character outside the Basic Multilingual Plane, such as an emoji, counts as 2.
+             */
             email: string;
         };
         History: {
@@ -1128,7 +1141,7 @@ export interface components {
             openedAt: string;
             /** @description The closing officer's text, staff-only; null while OPEN */
             outcome: string | null;
-            /** @description OPEN or CLOSED */
+            /** @description Known values: `OPEN`, `CLOSED`. A client shows a value it does not know as received. */
             status: string;
         };
         InvestigationAssessment: {
@@ -1185,21 +1198,33 @@ export interface components {
              * @description The risk score of the assessment, 0-100
              */
             score: number;
-            /** @description OPEN or CLOSED */
+            /** @description Known values: `OPEN`, `CLOSED`. A client shows a value it does not know as received. */
             status: string;
         };
         InvestigationTransfer: {
             reference: string;
+            /** @description Known values: `COMPLETED`, `PENDING_REVIEW`, `REJECTED`, `CANCELLED`, `EXPIRED`, `BLOCKED`. A client shows a value it does not know as received. */
             status: string;
             /** Format: uuid */
             transferId: string;
         };
         KycApplicationRequest: {
+            /** @description Must not be blank: whitespace only is refused. At most 50 UTF-16 code units: a character outside the Basic Multilingual Plane, such as an emoji, counts as 2. */
             documentReference: string;
-            documentType: string;
+            /**
+             * @description Must not be blank: whitespace only is refused.
+             * @enum {string}
+             */
+            documentType: "ID_CARD" | "PASSPORT";
+            /** @description A legal name part: at least one letter, and no control or format character except a zero-width joiner or non-joiner between two letters or combining marks. Must not be blank: whitespace only is refused. At most 100 UTF-16 code units: a character outside the Basic Multilingual Plane, such as an emoji, counts as 2. */
             firstName: string;
+            /** @description A legal name part: at least one letter, and no control or format character except a zero-width joiner or non-joiner between two letters or combining marks. Must not be blank: whitespace only is refused. At most 100 UTF-16 code units: a character outside the Basic Multilingual Plane, such as an emoji, counts as 2. */
             lastName: string;
-            verificationLevel: string;
+            /**
+             * @description Must not be blank: whitespace only is refused.
+             * @enum {string}
+             */
+            verificationLevel: "BASIC" | "FULL";
         };
         KycApplicationResponse: {
             /** Format: date-time */
@@ -1217,6 +1242,7 @@ export interface components {
             lastName: string;
             /** @description The reviewer's reason; null unless REJECTED */
             rejectionReason: string | null;
+            /** @description Known values: `DRAFT`, `PENDING_REVIEW`, `APPROVED`, `REJECTED`. A client shows a value it does not know as received. */
             status: string;
             /**
              * Format: date-time
@@ -1253,6 +1279,7 @@ export interface components {
              * @description The deciding officer; null until decided
              */
             reviewerId: string | null;
+            /** @description Known values: `PENDING_REVIEW`, `APPROVED`, `REJECTED`. A client shows a value it does not know as received. */
             status: string;
             /** Format: date-time */
             submittedAt: string;
@@ -1275,6 +1302,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             maskedName: string;
+            /** @description Known values: `PENDING_REVIEW`, `APPROVED`, `REJECTED`. A client shows a value it does not know as received. */
             status: string;
             /** Format: date-time */
             submittedAt: string;
@@ -1286,13 +1314,14 @@ export interface components {
              * @description Null without an application
              */
             applicationId: string | null;
-            /** @description NONE without an application */
+            /** @description NONE without an application. Known values: `NONE`, `DRAFT`, `PENDING_REVIEW`, `APPROVED`, `REJECTED`. A client shows a value it does not know as received. */
             status: string;
             /** @description Null without an application */
             verificationLevel: string | null;
             walletCreated: boolean;
         };
         LoginRequest: {
+            /** @description Must not be blank: whitespace only is refused. At most 254 UTF-16 code units: a character outside the Basic Multilingual Plane, such as an emoji, counts as 2. */
             email: string;
             password: string;
         };
@@ -1303,10 +1332,12 @@ export interface components {
             currency: string;
             /** Format: uuid */
             id: string;
+            /** @description Known values: `POSTED`. A client shows a value it does not know as received. */
             ledgerStatus: string;
             /** @description The deposit's note; always null for a withdrawal */
             note: string | null;
             reference: string;
+            /** @description Known values: `COMPLETED`. A client shows a value it does not know as received. */
             status: string;
             walletNumber: string;
         };
@@ -1314,8 +1345,10 @@ export interface components {
             amount: number;
             /** Format: uuid */
             id: string;
+            /** @description Known values: `POSTED`. A client shows a value it does not know as received. */
             ledgerStatus: string;
             reference: string;
+            /** @description Known values: `COMPLETED`. A client shows a value it does not know as received. */
             status: string;
             walletNumber: string;
         };
@@ -1377,16 +1410,22 @@ export interface components {
             maskedWalletNumber: string;
         };
         RegisterRequest: {
-            /** Format: email */
+            /**
+             * Format: email
+             * @description Must not be blank: whitespace only is refused. At most 254 UTF-16 code units: a character outside the Basic Multilingual Plane, such as an emoji, counts as 2.
+             */
             email: string;
             password: string;
+            /** @description Must not be blank: whitespace only is refused. */
             phoneNumber: string;
         };
         RegisterResponse: {
             email: string;
+            /** @description Known values: `PENDING_VERIFICATION`. A client shows a value it does not know as received. */
             status: string;
         };
         RejectKycRequest: {
+            /** @description Must not be blank: whitespace only is refused. At most 500 UTF-16 code units: a character outside the Basic Multilingual Plane, such as an emoji, counts as 2. */
             reason: string;
         };
         RejectTransferRequest: {
@@ -1394,11 +1433,17 @@ export interface components {
             reason: string;
         };
         ResendOtpRequest: {
+            /** @description Must not be blank: whitespace only is refused. At most 254 UTF-16 code units: a character outside the Basic Multilingual Plane, such as an emoji, counts as 2. */
             identifier: string;
-            purpose: string;
+            /**
+             * @description Must not be blank: whitespace only is refused.
+             * @enum {string}
+             */
+            purpose: "REGISTRATION" | "PASSWORD_RESET" | "LOGIN";
         };
         ResetPasswordRequest: {
             newPassword: string;
+            /** @description Must not be blank: whitespace only is refused. At most 128 UTF-16 code units: a character outside the Basic Multilingual Plane, such as an emoji, counts as 2. */
             resetToken: string;
         };
         ResetTokenResponse: {
@@ -1426,6 +1471,7 @@ export interface components {
         TransactionResponse: {
             amount: number;
             currency: string;
+            /** @description Known values: `POSTED`. A client shows a value it does not know as received. */
             ledgerStatus: string;
             /**
              * Format: uuid
@@ -1446,7 +1492,7 @@ export interface components {
             direction: string;
             /** Format: uuid */
             id: string;
-            /** @description POSTED for COMPLETED, otherwise null */
+            /** @description POSTED for COMPLETED, otherwise null. Known values: `POSTED`. A client shows a value it does not know as received. */
             ledgerStatus: string | null;
             reference: string;
             /** @description REVIEW_DECLINED or WALLET_UNAVAILABLE for REJECTED, otherwise null */
@@ -1456,6 +1502,7 @@ export interface components {
              * @description The review deadline while PENDING_REVIEW, else null
              */
             reviewExpiresAt: string | null;
+            /** @description Known values: `COMPLETED`, `PENDING_REVIEW`, `REJECTED`, `CANCELLED`, `EXPIRED`, `BLOCKED`. A client shows a value it does not know as received. */
             status: string;
         };
         TransferReviewDetailResponse: {
@@ -1471,7 +1518,7 @@ export interface components {
             /** Format: date-time */
             heldAt: string;
             history: components["schemas"]["History"][];
-            /** @description POSTED for COMPLETED, otherwise null */
+            /** @description POSTED for COMPLETED, otherwise null. Known values: `POSTED`. A client shows a value it does not know as received. */
             ledgerStatus: string | null;
             recipient: components["schemas"]["Party"];
             reference: string;
@@ -1481,6 +1528,7 @@ export interface components {
             reviewExpiresAt: string;
             risk: components["schemas"]["Risk"];
             sender: components["schemas"]["Party"];
+            /** @description Known values: `PENDING_REVIEW`, `COMPLETED`, `REJECTED`, `CANCELLED`, `EXPIRED`. A client shows a value it does not know as received. */
             status: string;
             /** Format: uuid */
             transferId: string;
@@ -1502,20 +1550,28 @@ export interface components {
             transferId: string;
         };
         TransferStatusResponse: {
-            /** @description POSTED for COMPLETED, otherwise null */
+            /** @description POSTED for COMPLETED, otherwise null. Known values: `POSTED`. A client shows a value it does not know as received. */
             ledgerStatus: string | null;
+            /** @description Known values: `COMPLETED`, `PENDING_REVIEW`, `REJECTED`, `CANCELLED`, `EXPIRED`, `BLOCKED`. A client shows a value it does not know as received. */
             status: string;
         };
         UpdateProfileRequest: {
+            /** @description Must not be blank: whitespace only is refused. */
             countryCode: string;
             /** Format: date */
             dateOfBirth: string;
         };
         VerifyOtpRequest: {
+            /** @description Must not be blank: whitespace only is refused. At most 254 UTF-16 code units: a character outside the Basic Multilingual Plane, such as an emoji, counts as 2. */
             identifier: string;
+            /** @description Must not be blank: whitespace only is refused. At most 64 UTF-16 code units: a character outside the Basic Multilingual Plane, such as an emoji, counts as 2. */
             otp: string;
             password?: string;
-            purpose: string;
+            /**
+             * @description Must not be blank: whitespace only is refused.
+             * @enum {string}
+             */
+            purpose: "REGISTRATION" | "PASSWORD_RESET" | "LOGIN";
         };
         WalletBalanceResponse: {
             availableBalance: number;
@@ -1553,25 +1609,38 @@ export interface components {
             createdAt: string;
             currency: string;
             reservedBalance: number;
+            /** @description Known values: `ACTIVE`, `FROZEN`, `CLOSED`. A client shows a value it does not know as received. */
             status: string;
             tier: string;
             walletNumber: string;
         };
         WalletStatusReasonRequest: {
+            /** @description Must not be blank: whitespace only is refused. At most 500 UTF-16 code units: a character outside the Basic Multilingual Plane, such as an emoji, counts as 2. */
             reason: string;
         };
         WalletStatusResponse: {
+            /** @description Known values: `ACTIVE`, `FROZEN`, `CLOSED`. A client shows a value it does not know as received. */
             status: string;
         };
         WithdrawalRequest: {
             amount: number;
-            currency: string;
+            /**
+             * @description THB only; another value is CURRENCY_MISMATCH
+             * @enum {string}
+             */
+            currency: "THB";
         };
     };
     responses: never;
-    parameters: never;
+    parameters: {
+        /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+        "X-Correlation-Id": string;
+    };
     requestBodies: never;
-    headers: never;
+    headers: {
+        /** @description The request's correlation id: the caller's own when it is 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-', otherwise a new UUID. Error bodies carry the same value as correlationId. */
+        "X-Correlation-Id": string;
+    };
     pathItems: never;
 }
 export type $defs = Record<string, never>;
@@ -1593,7 +1662,10 @@ export interface operations {
                 page?: number;
                 size?: number;
             };
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -1602,19 +1674,17 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["PageResponseAuditLogResponse"];
                 };
             };
-            /**
-             * @description `VALIDATION_ERROR`: a missing or invalid query parameter. The message names the field, never its value.
-             *
-             *     `VALIDATION_ERROR`: from missing; a timestamp without an offset; from after to; a range over 31 days; an action outside the caller's category; a malformed resource; a resourceId or actorId that is not a UUID; a result other than SUCCESS, FAILURE or DENIED; page or size out of range
-             */
+            /** @description `VALIDATION_ERROR`: a missing or invalid query parameter; from missing; a timestamp without an offset; from after to; a range over 31 days; an action outside the caller's category; a malformed resource; a resourceId or actorId that is not a UUID; a result other than SUCCESS, FAILURE or DENIED; page or size out of range. The message names the field, never its value. */
             400: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -1624,6 +1694,7 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -1633,6 +1704,17 @@ export interface operations {
             /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
+            413: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -1644,6 +1726,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -1653,6 +1736,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -1664,7 +1748,10 @@ export interface operations {
     searchCustomer: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -1677,19 +1764,17 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["CustomerSummaryResponse"];
                 };
             };
-            /**
-             * @description `VALIDATION_ERROR`: a malformed body or a body field that fails validation. The message names the field, never its value.
-             *
-             *     `VALIDATION_ERROR`: both or neither of email and walletNumber, a malformed email, or a wallet number that is not 11 digits; counted toward the limit
-             */
+            /** @description `VALIDATION_ERROR`: a malformed body or a body field that fails validation; both or neither of email and walletNumber, a malformed email, or a wallet number that is not 11 digits; counted toward the limit. The message names the field, never its value. */
             400: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -1699,6 +1784,7 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -1708,6 +1794,7 @@ export interface operations {
             /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -1717,15 +1804,17 @@ export interface operations {
             /** @description `NOT_FOUND`: no customer with this email or wallet number, a wrong check digit, a staff account or an account not yet verified; identical in every case */
             404: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description `PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication */
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
             413: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -1735,21 +1824,19 @@ export interface operations {
             /** @description `UNSUPPORTED_MEDIA_TYPE`: the body is not application/json */
             415: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /**
-             * @description `RATE_LIMITED`: over the per-ADMIN search window
-             *
-             *     `RATE_LIMITED`: too many requests; retry after Retry-After seconds
-             */
+            /** @description `RATE_LIMITED`: over the per-ADMIN search window */
             429: {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -1759,6 +1846,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -1770,7 +1858,10 @@ export interface operations {
     freezeCustomerWallet: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path: {
                 customerId: string;
             };
@@ -1785,6 +1876,7 @@ export interface operations {
             /** @description The wallet's status; repeating it changes nothing */
             200: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -1794,6 +1886,7 @@ export interface operations {
             /** @description `VALIDATION_ERROR`: a path id that is not a UUID (a well-formed unknown id is the 404); a malformed body or a body field that fails validation. The message names the field, never its value. */
             400: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -1803,6 +1896,7 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -1812,6 +1906,7 @@ export interface operations {
             /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -1821,15 +1916,17 @@ export interface operations {
             /** @description `NOT_FOUND`: no such resource, or it belongs to someone else: the response is identical */
             404: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description `PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication */
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
             413: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -1839,6 +1936,7 @@ export interface operations {
             /** @description `UNSUPPORTED_MEDIA_TYPE`: the body is not application/json */
             415: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -1850,6 +1948,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -1859,6 +1958,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -1870,7 +1970,10 @@ export interface operations {
     unfreezeCustomerWallet: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path: {
                 customerId: string;
             };
@@ -1885,6 +1988,7 @@ export interface operations {
             /** @description The wallet's status; repeating it changes nothing */
             200: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -1894,6 +1998,7 @@ export interface operations {
             /** @description `VALIDATION_ERROR`: a path id that is not a UUID (a well-formed unknown id is the 404); a malformed body or a body field that fails validation. The message names the field, never its value. */
             400: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -1903,6 +2008,7 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -1912,6 +2018,7 @@ export interface operations {
             /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -1921,15 +2028,17 @@ export interface operations {
             /** @description `NOT_FOUND`: no such resource, or it belongs to someone else: the response is identical */
             404: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description `PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication */
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
             413: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -1939,6 +2048,7 @@ export interface operations {
             /** @description `UNSUPPORTED_MEDIA_TYPE`: the body is not application/json */
             415: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -1950,6 +2060,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -1959,6 +2070,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -1970,7 +2082,10 @@ export interface operations {
     getCustomerWalletSummary: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path: {
                 customerId: string;
             };
@@ -1981,6 +2096,7 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -1990,6 +2106,7 @@ export interface operations {
             /** @description `VALIDATION_ERROR`: a path id that is not a UUID (a well-formed unknown id is the 404). The message names the field, never its value. */
             400: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -1999,6 +2116,7 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2008,19 +2126,27 @@ export interface operations {
             /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /**
-             * @description `NOT_FOUND`: no such resource, or it belongs to someone else: the response is identical
-             *
-             *     `NOT_FOUND`: no such customer, a staff account or an account not yet verified; identical
-             */
+            /** @description `NOT_FOUND`: no such resource, or it belongs to someone else: the response is identical; no such customer, a staff account or an account not yet verified; identical */
             404: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
+            413: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2032,6 +2158,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2041,6 +2168,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2052,7 +2180,10 @@ export interface operations {
     getAdminDashboard: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -2061,6 +2192,7 @@ export interface operations {
             /** @description The figures */
             200: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2070,6 +2202,7 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2079,6 +2212,17 @@ export interface operations {
             /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
+            413: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2090,6 +2234,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2099,6 +2244,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2114,7 +2260,10 @@ export interface operations {
                 page?: number;
                 size?: number;
             };
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -2123,19 +2272,17 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["PageResponseInvestigationSummaryResponse"];
                 };
             };
-            /**
-             * @description `VALIDATION_ERROR`: a missing or invalid query parameter. The message names the field, never its value.
-             *
-             *     `VALIDATION_ERROR`: status other than OPEN or CLOSED
-             */
+            /** @description `VALIDATION_ERROR`: a missing or invalid query parameter; status other than OPEN or CLOSED. The message names the field, never its value. */
             400: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2145,6 +2292,7 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2154,6 +2302,17 @@ export interface operations {
             /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
+            413: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2165,6 +2324,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2174,6 +2334,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2185,7 +2346,10 @@ export interface operations {
     getInvestigation: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path: {
                 investigationId: string;
             };
@@ -2196,6 +2360,7 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2205,6 +2370,7 @@ export interface operations {
             /** @description `VALIDATION_ERROR`: a path id that is not a UUID (a well-formed unknown id is the 404). The message names the field, never its value. */
             400: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2214,6 +2380,7 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2223,6 +2390,7 @@ export interface operations {
             /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2232,6 +2400,17 @@ export interface operations {
             /** @description `NOT_FOUND`: no such resource, or it belongs to someone else: the response is identical */
             404: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
+            413: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2243,6 +2422,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2252,6 +2432,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2263,7 +2444,10 @@ export interface operations {
     closeInvestigation: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path: {
                 investigationId: string;
             };
@@ -2278,19 +2462,17 @@ export interface operations {
             /** @description The detail as committed. */
             200: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["InvestigationDetailResponse"];
                 };
             };
-            /**
-             * @description `VALIDATION_ERROR`: a path id that is not a UUID (a well-formed unknown id is the 404); a malformed body or a body field that fails validation. The message names the field, never its value.
-             *
-             *     `VALIDATION_ERROR`: a missing, blank or invalid outcome, or one over 500 characters
-             */
+            /** @description `VALIDATION_ERROR`: a path id that is not a UUID (a well-formed unknown id is the 404); a malformed body or a body field that fails validation; a missing, blank or invalid outcome, or one over 500 characters. The message names the field, never its value. */
             400: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2300,6 +2482,7 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2309,6 +2492,7 @@ export interface operations {
             /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2318,6 +2502,7 @@ export interface operations {
             /** @description `NOT_FOUND`: no such resource, or it belongs to someone else: the response is identical */
             404: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2327,15 +2512,17 @@ export interface operations {
             /** @description `INVALID_INVESTIGATION_STATE`: no longer OPEN */
             409: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description `PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication */
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
             413: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2345,6 +2532,7 @@ export interface operations {
             /** @description `UNSUPPORTED_MEDIA_TYPE`: the body is not application/json */
             415: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2356,6 +2544,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2365,6 +2554,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2376,11 +2566,14 @@ export interface operations {
     listKycApplicationsForReview: {
         parameters: {
             query?: {
-                status?: string;
+                status?: "PENDING_REVIEW" | "APPROVED" | "REJECTED";
                 page?: number;
                 size?: number;
             };
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -2389,19 +2582,17 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["PageResponseKycReviewSummaryResponse"];
                 };
             };
-            /**
-             * @description `VALIDATION_ERROR`: a missing or invalid query parameter. The message names the field, never its value.
-             *
-             *     `VALIDATION_ERROR`: status other than PENDING_REVIEW, APPROVED or REJECTED
-             */
+            /** @description `VALIDATION_ERROR`: a missing or invalid query parameter; status other than PENDING_REVIEW, APPROVED or REJECTED. The message names the field, never its value. */
             400: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2411,6 +2602,7 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2420,6 +2612,17 @@ export interface operations {
             /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
+            413: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2431,6 +2634,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2440,6 +2644,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2451,7 +2656,10 @@ export interface operations {
     getKycApplicationForReview: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path: {
                 id: string;
             };
@@ -2462,6 +2670,7 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2471,6 +2680,7 @@ export interface operations {
             /** @description `VALIDATION_ERROR`: a path id that is not a UUID (a well-formed unknown id is the 404). The message names the field, never its value. */
             400: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2480,6 +2690,7 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2489,6 +2700,7 @@ export interface operations {
             /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2498,6 +2710,17 @@ export interface operations {
             /** @description `NOT_FOUND`: no such resource, or it belongs to someone else: the response is identical */
             404: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
+            413: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2509,6 +2732,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2518,6 +2742,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2529,7 +2754,10 @@ export interface operations {
     approveKycApplication: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path: {
                 id: string;
             };
@@ -2540,6 +2768,7 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2549,6 +2778,7 @@ export interface operations {
             /** @description `VALIDATION_ERROR`: a path id that is not a UUID (a well-formed unknown id is the 404). The message names the field, never its value. */
             400: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2558,19 +2788,17 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /**
-             * @description `FORBIDDEN`: the caller's role may not use this endpoint
-             *
-             *     `FORBIDDEN`: the reviewer's own application
-             */
+            /** @description `FORBIDDEN`: the caller's role may not use this endpoint; the reviewer's own application */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2580,6 +2808,7 @@ export interface operations {
             /** @description `NOT_FOUND`: no such resource, or it belongs to someone else: the response is identical */
             404: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2589,6 +2818,17 @@ export interface operations {
             /** @description `INVALID_KYC_STATE`: no longer PENDING_REVIEW, or the customer already has a legal name or a wallet */
             409: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
+            413: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2600,6 +2840,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2609,6 +2850,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2620,7 +2862,10 @@ export interface operations {
     rejectKycApplication: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path: {
                 id: string;
             };
@@ -2635,19 +2880,17 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["KycReviewDetailResponse"];
                 };
             };
-            /**
-             * @description `VALIDATION_ERROR`: a path id that is not a UUID (a well-formed unknown id is the 404); a malformed body or a body field that fails validation. The message names the field, never its value.
-             *
-             *     `VALIDATION_ERROR`: a reason that contains the application's document reference
-             */
+            /** @description `VALIDATION_ERROR`: a path id that is not a UUID (a well-formed unknown id is the 404); a malformed body or a body field that fails validation; a reason that contains the application's document reference. The message names the field, never its value. */
             400: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2657,19 +2900,17 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /**
-             * @description `FORBIDDEN`: the caller's role may not use this endpoint
-             *
-             *     `FORBIDDEN`: the reviewer's own application
-             */
+            /** @description `FORBIDDEN`: the caller's role may not use this endpoint; the reviewer's own application */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2679,6 +2920,7 @@ export interface operations {
             /** @description `NOT_FOUND`: no such resource, or it belongs to someone else: the response is identical */
             404: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2688,15 +2930,17 @@ export interface operations {
             /** @description `INVALID_KYC_STATE`: no longer PENDING_REVIEW */
             409: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description `PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication */
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
             413: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2706,6 +2950,7 @@ export interface operations {
             /** @description `UNSUPPORTED_MEDIA_TYPE`: the body is not application/json */
             415: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2717,6 +2962,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2726,6 +2972,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2740,7 +2987,10 @@ export interface operations {
                 page?: number;
                 size?: number;
             };
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -2749,6 +2999,7 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2758,6 +3009,7 @@ export interface operations {
             /** @description `VALIDATION_ERROR`: a missing or invalid query parameter. The message names the field, never its value. */
             400: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2767,6 +3019,7 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2776,6 +3029,17 @@ export interface operations {
             /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
+            413: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2787,6 +3051,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2796,6 +3061,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2807,7 +3073,10 @@ export interface operations {
     getTransferReview: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path: {
                 transferId: string;
             };
@@ -2818,6 +3087,7 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2827,6 +3097,7 @@ export interface operations {
             /** @description `VALIDATION_ERROR`: a path id that is not a UUID (a well-formed unknown id is the 404). The message names the field, never its value. */
             400: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2836,6 +3107,7 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2845,6 +3117,7 @@ export interface operations {
             /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2854,6 +3127,17 @@ export interface operations {
             /** @description `NOT_FOUND`: no such resource, or it belongs to someone else: the response is identical */
             404: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
+            413: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2865,6 +3149,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2874,6 +3159,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2885,7 +3171,10 @@ export interface operations {
     approveTransferReview: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path: {
                 transferId: string;
             };
@@ -2896,6 +3185,7 @@ export interface operations {
             /** @description The detail as committed. An approval that finds a frozen or closed wallet rejects the transfer (status REJECTED, rejectionReasonCategory WALLET_UNAVAILABLE). */
             200: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2905,6 +3195,7 @@ export interface operations {
             /** @description `VALIDATION_ERROR`: a path id that is not a UUID (a well-formed unknown id is the 404). The message names the field, never its value. */
             400: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2914,19 +3205,17 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /**
-             * @description `FORBIDDEN`: the caller's role may not use this endpoint
-             *
-             *     `FORBIDDEN`: the reviewer is the sender or the recipient
-             */
+            /** @description `FORBIDDEN`: the caller's role may not use this endpoint; the reviewer is the sender or the recipient */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2936,6 +3225,7 @@ export interface operations {
             /** @description `NOT_FOUND`: no such resource, or it belongs to someone else: the response is identical */
             404: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2945,6 +3235,17 @@ export interface operations {
             /** @description `INVALID_TRANSFER_STATE`: no longer PENDING_REVIEW, or at or after the deadline: the transfer then expires and the hold is released */
             409: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
+            413: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2956,6 +3257,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2965,6 +3267,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2976,7 +3279,10 @@ export interface operations {
     rejectTransferReview: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path: {
                 transferId: string;
             };
@@ -2992,19 +3298,17 @@ export interface operations {
             /** @description The detail as committed. An approval that finds a frozen or closed wallet rejects the transfer (status REJECTED, rejectionReasonCategory WALLET_UNAVAILABLE). */
             200: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["TransferReviewDetailResponse"];
                 };
             };
-            /**
-             * @description `VALIDATION_ERROR`: a path id that is not a UUID (a well-formed unknown id is the 404); a malformed body or a body field that fails validation. The message names the field, never its value.
-             *
-             *     `VALIDATION_ERROR`: before the deadline only: a missing, blank or invalid reason, or no body (after it, any reject is the 409)
-             */
+            /** @description `VALIDATION_ERROR`: a path id that is not a UUID (a well-formed unknown id is the 404); a malformed body or a body field that fails validation; before the deadline only: a missing, blank or invalid reason, or no body (after it, any reject is the 409). The message names the field, never its value. */
             400: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3014,19 +3318,17 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /**
-             * @description `FORBIDDEN`: the caller's role may not use this endpoint
-             *
-             *     `FORBIDDEN`: the reviewer is the sender or the recipient
-             */
+            /** @description `FORBIDDEN`: the caller's role may not use this endpoint; the reviewer is the sender or the recipient */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3036,6 +3338,7 @@ export interface operations {
             /** @description `NOT_FOUND`: no such resource, or it belongs to someone else: the response is identical */
             404: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3045,15 +3348,17 @@ export interface operations {
             /** @description `INVALID_TRANSFER_STATE`: no longer PENDING_REVIEW, or at or after the deadline: the transfer then expires and the hold is released, whatever the body */
             409: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description `PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication */
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
             413: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3063,6 +3368,7 @@ export interface operations {
             /** @description `UNSUPPORTED_MEDIA_TYPE`: the body is not application/json */
             415: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3074,6 +3380,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3083,6 +3390,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3094,7 +3402,10 @@ export interface operations {
     changePassword: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -3107,39 +3418,37 @@ export interface operations {
             /** @description Changed; every session ends, this one too, and the refresh cookie is cleared */
             200: {
                 headers: {
+                    /** @description Clears the refresh cookie: refresh_token=; Path=/api/v1/auth; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Secure; HttpOnly; SameSite=Strict */
+                    "Set-Cookie"?: string;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /**
-             * @description `VALIDATION_ERROR`: a malformed body or a body field that fails validation. The message names the field, never its value.
-             *
-             *     `VALIDATION_ERROR`: newPassword outside the length policy, or a recent password repeated
-             */
+            /** @description `VALIDATION_ERROR`: a malformed body or a body field that fails validation; newPassword outside the length policy, or a recent password repeated. The message names the field, never its value. */
             400: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /**
-             * @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path
-             *
-             *     `UNAUTHORIZED`: also a wrong current password
-             */
+            /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path; also a wrong current password */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description `PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication */
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
             413: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3149,6 +3458,7 @@ export interface operations {
             /** @description `UNSUPPORTED_MEDIA_TYPE`: the body is not application/json */
             415: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3160,6 +3470,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3169,6 +3480,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3180,7 +3492,10 @@ export interface operations {
     requestPasswordReset: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -3193,6 +3508,7 @@ export interface operations {
             /** @description Always; a code is emailed only to an account that can reset its password */
             202: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -3200,15 +3516,17 @@ export interface operations {
             /** @description `VALIDATION_ERROR`: a malformed body or a body field that fails validation. The message names the field, never its value. */
             400: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description `PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication */
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
             413: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3218,6 +3536,7 @@ export interface operations {
             /** @description `UNSUPPORTED_MEDIA_TYPE`: the body is not application/json */
             415: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3229,6 +3548,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3238,6 +3558,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3249,7 +3570,10 @@ export interface operations {
     loginUser: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -3262,6 +3586,9 @@ export interface operations {
             /** @description The access token; the refresh token is set in an HttpOnly cookie */
             200: {
                 headers: {
+                    /** @description The refresh token: refresh_token=<token>; Path=/api/v1/auth; Max-Age=<the refresh token's lifetime in seconds>; Expires=<the same moment as an HTTP date>; Secure; HttpOnly; SameSite=Strict */
+                    "Set-Cookie"?: string;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3271,6 +3598,7 @@ export interface operations {
             /** @description `VALIDATION_ERROR`: a malformed body or a body field that fails validation. The message names the field, never its value. */
             400: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3280,15 +3608,17 @@ export interface operations {
             /** @description `UNAUTHORIZED`: a wrong password, an unknown account or a locked account; identical for all three */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description `PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication */
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
             413: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3298,6 +3628,7 @@ export interface operations {
             /** @description `UNSUPPORTED_MEDIA_TYPE`: the body is not application/json */
             415: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3309,6 +3640,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3318,6 +3650,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3329,7 +3662,14 @@ export interface operations {
     logoutUser: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description Any non-blank value; its presence is the CSRF check (documentations/06 MVP-ADR-14) */
+                "X-Requested-With": string;
+                /** @description An origin on the CORS allow-list (app.cors.allowed-origins); browsers send it */
+                Origin: string;
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -3338,6 +3678,9 @@ export interface operations {
             /** @description Signed out; the refresh cookie is cleared */
             204: {
                 headers: {
+                    /** @description Clears the refresh cookie: refresh_token=; Path=/api/v1/auth; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Secure; HttpOnly; SameSite=Strict */
+                    "Set-Cookie"?: string;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -3345,15 +3688,27 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description `FORBIDDEN`: no X-Requested-With header, or an Origin that is missing or not allowed */
+            /** @description `FORBIDDEN`: a missing or blank X-Requested-With header, or an Origin that is missing or not allowed */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
+            413: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3365,6 +3720,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3374,6 +3730,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3385,7 +3742,14 @@ export interface operations {
     refreshAccessToken: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description Any non-blank value; its presence is the CSRF check (documentations/06 MVP-ADR-14) */
+                "X-Requested-With": string;
+                /** @description An origin on the CORS allow-list (app.cors.allowed-origins); browsers send it */
+                Origin: string;
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path?: never;
             cookie?: {
                 refresh_token?: string;
@@ -3396,6 +3760,9 @@ export interface operations {
             /** @description A new access token; the refresh cookie is rotated */
             200: {
                 headers: {
+                    /** @description The refresh token: refresh_token=<token>; Path=/api/v1/auth; Max-Age=<the refresh token's lifetime in seconds>; Expires=<the same moment as an HTTP date>; Secure; HttpOnly; SameSite=Strict */
+                    "Set-Cookie"?: string;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3405,15 +3772,27 @@ export interface operations {
             /** @description `UNAUTHORIZED`: a missing, invalid, expired, revoked or reused refresh token, or an ended session */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description `FORBIDDEN`: no X-Requested-With header, or an Origin that is missing or not allowed */
+            /** @description `FORBIDDEN`: a missing or blank X-Requested-With header, or an Origin that is missing or not allowed */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
+            413: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3425,6 +3804,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3434,6 +3814,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3445,7 +3826,10 @@ export interface operations {
     registerAccount: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -3458,6 +3842,7 @@ export interface operations {
             /** @description Identical for a new and an existing account; a verification code is emailed to a new or still unverified one */
             201: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3467,15 +3852,17 @@ export interface operations {
             /** @description `VALIDATION_ERROR`: a malformed body or a body field that fails validation. The message names the field, never its value. */
             400: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description `PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication */
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
             413: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3485,6 +3872,7 @@ export interface operations {
             /** @description `UNSUPPORTED_MEDIA_TYPE`: the body is not application/json */
             415: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3496,6 +3884,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3505,6 +3894,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3516,7 +3906,10 @@ export interface operations {
     resendOtp: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -3529,6 +3922,7 @@ export interface operations {
             /** @description Always, also for an unknown identifier or when a limit sends nothing; PASSWORD_RESET behaves like forgot-password */
             202: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -3536,15 +3930,17 @@ export interface operations {
             /** @description `VALIDATION_ERROR`: a malformed body or a body field that fails validation. The message names the field, never its value. */
             400: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description `PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication */
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
             413: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3554,6 +3950,7 @@ export interface operations {
             /** @description `UNSUPPORTED_MEDIA_TYPE`: the body is not application/json */
             415: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3565,6 +3962,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3574,6 +3972,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3585,7 +3984,10 @@ export interface operations {
     resetPassword: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -3598,28 +4000,29 @@ export interface operations {
             /** @description The password is reset; every session ends */
             200: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content?: never;
             };
             /**
-             * @description `VALIDATION_ERROR`: a malformed body or a body field that fails validation. The message names the field, never its value.
+             * @description `VALIDATION_ERROR`: a malformed body or a body field that fails validation; newPassword outside the length policy, or a recent password repeated. The message names the field, never its value.
              *
              *     `INVALID_RESET_TOKEN`: an unknown, expired or already used reset token, or one whose account can no longer reset; the message is "Invalid or expired reset token"
-             *
-             *     `VALIDATION_ERROR`: newPassword outside the length policy, or a recent password repeated
              */
             400: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description `PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication */
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
             413: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3629,6 +4032,7 @@ export interface operations {
             /** @description `UNSUPPORTED_MEDIA_TYPE`: the body is not application/json */
             415: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3640,6 +4044,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3649,6 +4054,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3660,7 +4066,10 @@ export interface operations {
     verifyOtp: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -3673,6 +4082,7 @@ export interface operations {
             /** @description PASSWORD_RESET: the body holds the reset token. REGISTRATION: an empty body; the account is active. */
             200: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3686,15 +4096,17 @@ export interface operations {
              */
             400: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description `PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication */
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
             413: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3704,6 +4116,7 @@ export interface operations {
             /** @description `UNSUPPORTED_MEDIA_TYPE`: the body is not application/json */
             415: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3715,6 +4128,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3724,6 +4138,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3735,7 +4150,10 @@ export interface operations {
     getCustomerProfile: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -3744,6 +4162,7 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3753,6 +4172,7 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3762,6 +4182,17 @@ export interface operations {
             /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
+            413: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3773,6 +4204,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3782,6 +4214,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3793,7 +4226,10 @@ export interface operations {
     updateCustomerProfile: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -3806,19 +4242,17 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["CustomerProfileResponse"];
                 };
             };
-            /**
-             * @description `VALIDATION_ERROR`: a malformed body or a body field that fails validation. The message names the field, never its value.
-             *
-             *     `VALIDATION_ERROR`: a date of birth in the future, or a country code that is not ISO 3166-1 alpha-2
-             */
+            /** @description `VALIDATION_ERROR`: a malformed body or a body field that fails validation; a date of birth in the future, or a country code that is not ISO 3166-1 alpha-2. The message names the field, never its value. */
             400: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3828,6 +4262,7 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3837,6 +4272,7 @@ export interface operations {
             /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3846,15 +4282,17 @@ export interface operations {
             /** @description `INVALID_KYC_STATE`: locked from KYC submit onward (pending or approved application, or a legal name set) */
             409: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description `PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication */
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
             413: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3864,6 +4302,7 @@ export interface operations {
             /** @description `UNSUPPORTED_MEDIA_TYPE`: the body is not application/json */
             415: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3875,6 +4314,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3884,6 +4324,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3895,7 +4336,10 @@ export interface operations {
     createKycApplication: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -3910,6 +4354,7 @@ export interface operations {
                 headers: {
                     /** @description The path of the new application */
                     Location?: string;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3919,6 +4364,7 @@ export interface operations {
             /** @description `VALIDATION_ERROR`: a malformed body or a body field that fails validation. The message names the field, never its value. */
             400: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3928,6 +4374,7 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3937,6 +4384,7 @@ export interface operations {
             /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3946,15 +4394,17 @@ export interface operations {
             /** @description `KYC_ALREADY_ACTIVE`: the caller already has a draft, pending or approved application */
             409: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description `PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication */
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
             413: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3964,6 +4414,7 @@ export interface operations {
             /** @description `UNSUPPORTED_MEDIA_TYPE`: the body is not application/json */
             415: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3975,6 +4426,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3984,6 +4436,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3995,7 +4448,10 @@ export interface operations {
     getKycApplication: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path: {
                 id: string;
             };
@@ -4006,6 +4462,7 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4015,6 +4472,7 @@ export interface operations {
             /** @description `VALIDATION_ERROR`: a path id that is not a UUID (a well-formed unknown id is the 404). The message names the field, never its value. */
             400: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4024,6 +4482,7 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4033,6 +4492,7 @@ export interface operations {
             /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4042,6 +4502,17 @@ export interface operations {
             /** @description `NOT_FOUND`: no such resource, or it belongs to someone else: the response is identical */
             404: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
+            413: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4053,6 +4524,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4062,6 +4534,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4073,7 +4546,10 @@ export interface operations {
     updateKycApplication: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path: {
                 id: string;
             };
@@ -4088,6 +4564,7 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4097,6 +4574,7 @@ export interface operations {
             /** @description `VALIDATION_ERROR`: a path id that is not a UUID (a well-formed unknown id is the 404); a malformed body or a body field that fails validation. The message names the field, never its value. */
             400: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4106,6 +4584,7 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4115,6 +4594,7 @@ export interface operations {
             /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4124,6 +4604,7 @@ export interface operations {
             /** @description `NOT_FOUND`: no such resource, or it belongs to someone else: the response is identical */
             404: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4133,15 +4614,17 @@ export interface operations {
             /** @description `INVALID_KYC_STATE`: the application is no longer a DRAFT */
             409: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description `PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication */
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
             413: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4151,6 +4634,7 @@ export interface operations {
             /** @description `UNSUPPORTED_MEDIA_TYPE`: the body is not application/json */
             415: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4162,6 +4646,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4171,6 +4656,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4182,7 +4668,10 @@ export interface operations {
     submitKycApplication: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path: {
                 id: string;
             };
@@ -4193,19 +4682,17 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["KycApplicationResponse"];
                 };
             };
-            /**
-             * @description `VALIDATION_ERROR`: a path id that is not a UUID (a well-formed unknown id is the 404). The message names the field, never its value.
-             *
-             *     `VALIDATION_ERROR`: the profile has no date of birth or no country code yet
-             */
+            /** @description `VALIDATION_ERROR`: a path id that is not a UUID (a well-formed unknown id is the 404); the profile has no date of birth or no country code yet. The message names the field, never its value. */
             400: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4215,6 +4702,7 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4224,6 +4712,7 @@ export interface operations {
             /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4233,6 +4722,7 @@ export interface operations {
             /** @description `NOT_FOUND`: no such resource, or it belongs to someone else: the response is identical */
             404: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4242,6 +4732,17 @@ export interface operations {
             /** @description `INVALID_KYC_STATE`: the application is not a DRAFT */
             409: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
+            413: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4253,6 +4754,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4262,6 +4764,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4273,7 +4776,10 @@ export interface operations {
     getKycStatus: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -4282,6 +4788,7 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4291,6 +4798,7 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4300,6 +4808,17 @@ export interface operations {
             /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
+            413: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4311,6 +4830,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4320,6 +4840,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4340,7 +4861,10 @@ export interface operations {
                 /** @description Last business day kept (Asia/Bangkok), inclusive, YYYY-MM-DD */
                 to?: string;
             };
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -4349,6 +4873,7 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4358,6 +4883,7 @@ export interface operations {
             /** @description `VALIDATION_ERROR`: a missing or invalid query parameter. The message names the field, never its value. */
             400: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4367,6 +4893,7 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4376,6 +4903,17 @@ export interface operations {
             /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
+            413: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4387,6 +4925,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4396,6 +4935,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4409,7 +4949,10 @@ export interface operations {
             query?: {
                 months?: number;
             };
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -4418,6 +4961,7 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4427,6 +4971,7 @@ export interface operations {
             /** @description `VALIDATION_ERROR`: a missing or invalid query parameter. The message names the field, never its value. */
             400: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4436,6 +4981,7 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4445,6 +4991,17 @@ export interface operations {
             /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
+            413: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4456,6 +5013,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4465,6 +5023,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4479,7 +5038,10 @@ export interface operations {
                 page?: number;
                 size?: number;
             };
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -4488,6 +5050,7 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4497,6 +5060,7 @@ export interface operations {
             /** @description `VALIDATION_ERROR`: a missing or invalid query parameter. The message names the field, never its value. */
             400: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4506,6 +5070,7 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4515,6 +5080,17 @@ export interface operations {
             /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
+            413: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4526,6 +5102,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4535,6 +5112,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4549,6 +5127,8 @@ export interface operations {
             header: {
                 /** @description Required. A client-generated UUID v4 (version and RFC variant are checked). The same key with the same body replays the original status and body; the same key with a different body is 409 IDEMPOTENCY_KEY_REUSED (documentations/02 §1.3, §1.4). */
                 "Idempotency-Key": string;
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
             };
             path?: never;
             cookie?: never;
@@ -4562,6 +5142,7 @@ export interface operations {
             /** @description COMPLETED (posted, ledgerStatus POSTED) or PENDING_REVIEW (the amount is held until reviewExpiresAt). A replay with the same Idempotency-Key and request returns the creation-time answer. */
             201: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4577,6 +5158,7 @@ export interface operations {
              */
             400: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4586,6 +5168,7 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4601,6 +5184,7 @@ export interface operations {
              */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4610,6 +5194,7 @@ export interface operations {
             /** @description `NOT_FOUND`: a missing, frozen or closed recipient wallet, a wrong check digit, or the caller's own wallet when it is not ACTIVE; identical in every case */
             404: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4631,15 +5216,17 @@ export interface operations {
              */
             409: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description `PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication */
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
             413: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4649,34 +5236,29 @@ export interface operations {
             /** @description `UNSUPPORTED_MEDIA_TYPE`: the body is not application/json */
             415: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /**
-             * @description `RATE_LIMITED`: the caller is over a wallet-lookup window, whatever the recipient
-             *
-             *     `RATE_LIMITED`: too many requests; retry after Retry-After seconds
-             */
+            /** @description `RATE_LIMITED`: the caller is over a wallet-lookup window, whatever the recipient */
             429: {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /**
-             * @description `SYSTEM_ERROR`: the risk evaluation failed; nothing moved
-             *
-             *     `SYSTEM_ERROR`: an unexpected error; no internal detail is returned
-             */
+            /** @description `SYSTEM_ERROR`: the risk evaluation failed; nothing moved; an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4688,7 +5270,10 @@ export interface operations {
     getTransfer: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path: {
                 id: string;
             };
@@ -4699,6 +5284,7 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4708,6 +5294,7 @@ export interface operations {
             /** @description `VALIDATION_ERROR`: a path id that is not a UUID (a well-formed unknown id is the 404). The message names the field, never its value. */
             400: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4717,6 +5304,7 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4726,6 +5314,7 @@ export interface operations {
             /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4735,6 +5324,17 @@ export interface operations {
             /** @description `NOT_FOUND`: no such resource, or it belongs to someone else: the response is identical */
             404: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
+            413: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4746,6 +5346,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4755,6 +5356,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4766,7 +5368,10 @@ export interface operations {
     cancelTransfer: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path: {
                 id: string;
             };
@@ -4777,6 +5382,7 @@ export interface operations {
             /** @description The cancelled transfer; the hold is released */
             200: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4786,6 +5392,7 @@ export interface operations {
             /** @description `VALIDATION_ERROR`: a path id that is not a UUID (a well-formed unknown id is the 404). The message names the field, never its value. */
             400: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4795,6 +5402,7 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4804,6 +5412,7 @@ export interface operations {
             /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4813,6 +5422,7 @@ export interface operations {
             /** @description `NOT_FOUND`: no such resource, or it belongs to someone else: the response is identical */
             404: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4822,6 +5432,17 @@ export interface operations {
             /** @description `INVALID_TRANSFER_STATE`: not PENDING_REVIEW, or at or after reviewExpiresAt: the transfer then expires, the hold is released and nothing else changes */
             409: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
+            413: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4833,6 +5454,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4842,6 +5464,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4853,7 +5476,10 @@ export interface operations {
     getTransferStatus: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path: {
                 id: string;
             };
@@ -4864,6 +5490,7 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4873,6 +5500,7 @@ export interface operations {
             /** @description `VALIDATION_ERROR`: a path id that is not a UUID (a well-formed unknown id is the 404). The message names the field, never its value. */
             400: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4882,6 +5510,7 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4891,6 +5520,7 @@ export interface operations {
             /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4900,6 +5530,17 @@ export interface operations {
             /** @description `NOT_FOUND`: no such resource, or it belongs to someone else: the response is identical */
             404: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
+            413: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4911,6 +5552,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4920,6 +5562,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4931,7 +5574,10 @@ export interface operations {
     getWallet: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -4940,6 +5586,7 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4949,6 +5596,7 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4958,6 +5606,7 @@ export interface operations {
             /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4967,6 +5616,17 @@ export interface operations {
             /** @description `WALLET_NOT_FOUND`: no wallet yet: KYC is not approved */
             404: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
+            413: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4978,6 +5638,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4987,6 +5648,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -4998,7 +5660,10 @@ export interface operations {
     getWalletBalance: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -5007,6 +5672,7 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5016,6 +5682,7 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5025,6 +5692,7 @@ export interface operations {
             /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5034,6 +5702,17 @@ export interface operations {
             /** @description `WALLET_NOT_FOUND`: no wallet yet: KYC is not approved */
             404: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
+            413: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5045,6 +5724,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5054,6 +5734,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5068,6 +5749,8 @@ export interface operations {
             header: {
                 /** @description Required. A client-generated UUID v4 (version and RFC variant are checked). The same key with the same body replays the original status and body; the same key with a different body is 409 IDEMPOTENCY_KEY_REUSED (documentations/02 §1.3, §1.4). */
                 "Idempotency-Key": string;
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
             };
             path?: never;
             cookie?: never;
@@ -5081,6 +5764,7 @@ export interface operations {
             /** @description COMPLETED and posted (ledgerStatus POSTED), returned after the commit; a replay with the same Idempotency-Key and body returns the original status and body */
             201: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5096,6 +5780,7 @@ export interface operations {
              */
             400: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5105,6 +5790,7 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5118,6 +5804,7 @@ export interface operations {
              */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5135,15 +5822,17 @@ export interface operations {
              */
             409: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description `PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication */
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
             413: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5153,6 +5842,7 @@ export interface operations {
             /** @description `UNSUPPORTED_MEDIA_TYPE`: the body is not application/json */
             415: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5164,6 +5854,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5173,6 +5864,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5184,7 +5876,10 @@ export interface operations {
     getDeposit: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path: {
                 id: string;
             };
@@ -5195,6 +5890,7 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5204,6 +5900,7 @@ export interface operations {
             /** @description `VALIDATION_ERROR`: a path id that is not a UUID (a well-formed unknown id is the 404). The message names the field, never its value. */
             400: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5213,6 +5910,7 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5222,19 +5920,27 @@ export interface operations {
             /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /**
-             * @description `NOT_FOUND`: no such resource, or it belongs to someone else: the response is identical
-             *
-             *     `NOT_FOUND`: no such movement of the caller's: unknown, another customer's, the other type's, or no wallet yet
-             */
+            /** @description `NOT_FOUND`: no such resource, or it belongs to someone else: the response is identical; no such movement of the caller's: unknown, another customer's, the other type's, or no wallet yet */
             404: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
+            413: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5246,6 +5952,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5255,6 +5962,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5266,7 +5974,10 @@ export interface operations {
     freezeWallet: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -5275,6 +5986,7 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5284,6 +5996,7 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5293,6 +6006,7 @@ export interface operations {
             /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5302,6 +6016,17 @@ export interface operations {
             /** @description `WALLET_NOT_FOUND`: no wallet yet: KYC is not approved */
             404: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
+            413: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5313,6 +6038,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5322,6 +6048,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5333,7 +6060,10 @@ export interface operations {
     getWalletLimits: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -5342,6 +6072,7 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5351,6 +6082,7 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5360,6 +6092,7 @@ export interface operations {
             /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5369,6 +6102,17 @@ export interface operations {
             /** @description `WALLET_NOT_FOUND`: no wallet yet: KYC is not approved */
             404: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
+            413: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5380,6 +6124,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5389,6 +6134,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5400,7 +6146,10 @@ export interface operations {
     getWalletStatus: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -5409,6 +6158,7 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5418,6 +6168,7 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5427,6 +6178,7 @@ export interface operations {
             /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5436,6 +6188,17 @@ export interface operations {
             /** @description `WALLET_NOT_FOUND`: no wallet yet: KYC is not approved */
             404: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
+            413: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5447,6 +6210,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5456,6 +6220,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5470,6 +6235,8 @@ export interface operations {
             header: {
                 /** @description Required. A client-generated UUID v4 (version and RFC variant are checked). The same key with the same body replays the original status and body; the same key with a different body is 409 IDEMPOTENCY_KEY_REUSED (documentations/02 §1.3, §1.4). */
                 "Idempotency-Key": string;
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
             };
             path?: never;
             cookie?: never;
@@ -5483,6 +6250,7 @@ export interface operations {
             /** @description COMPLETED and posted (ledgerStatus POSTED), returned after the commit; a replay with the same Idempotency-Key and body returns the original status and body */
             201: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5498,6 +6266,7 @@ export interface operations {
              */
             400: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5507,6 +6276,7 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5520,6 +6290,7 @@ export interface operations {
              */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5539,15 +6310,17 @@ export interface operations {
              */
             409: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description `PAYLOAD_TOO_LARGE`: the body is larger than app.http.max-request-body (1 MiB); refused before authentication */
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
             413: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5557,6 +6330,7 @@ export interface operations {
             /** @description `UNSUPPORTED_MEDIA_TYPE`: the body is not application/json */
             415: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5568,6 +6342,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5577,6 +6352,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5588,7 +6364,10 @@ export interface operations {
     getWithdrawal: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path: {
                 id: string;
             };
@@ -5599,6 +6378,7 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5608,6 +6388,7 @@ export interface operations {
             /** @description `VALIDATION_ERROR`: a path id that is not a UUID (a well-formed unknown id is the 404). The message names the field, never its value. */
             400: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5617,6 +6398,7 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5626,19 +6408,27 @@ export interface operations {
             /** @description `FORBIDDEN`: the caller's role may not use this endpoint */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /**
-             * @description `NOT_FOUND`: no such resource, or it belongs to someone else: the response is identical
-             *
-             *     `NOT_FOUND`: no such movement of the caller's: unknown, another customer's, the other type's, or no wallet yet
-             */
+            /** @description `NOT_FOUND`: no such resource, or it belongs to someone else: the response is identical; no such movement of the caller's: unknown, another customer's, the other type's, or no wallet yet */
             404: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
+            413: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5650,6 +6440,7 @@ export interface operations {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5659,6 +6450,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5670,9 +6462,13 @@ export interface operations {
     lookupWallet: {
         parameters: {
             query: {
+                /** @description The exact 11-digit wallet number; another format is a 400, neither counted nor audited */
                 walletNumber: string;
             };
-            header?: never;
+            header?: {
+                /** @description Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept and echoed; any other value is replaced by a new UUID, never refused. */
+                "X-Correlation-Id"?: components["parameters"]["X-Correlation-Id"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -5681,6 +6477,7 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5690,6 +6487,7 @@ export interface operations {
             /** @description `VALIDATION_ERROR`: a missing or invalid query parameter. The message names the field, never its value. */
             400: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5699,6 +6497,7 @@ export interface operations {
             /** @description `UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path */
             401: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5712,6 +6511,7 @@ export interface operations {
              */
             403: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5721,6 +6521,7 @@ export interface operations {
             /** @description `NOT_FOUND`: no ACTIVE wallet with this number, a wrong check digit, or the caller's own wallet; identical in every case */
             404: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5730,21 +6531,29 @@ export interface operations {
             /** @description `WALLET_FROZEN`: the caller's wallet is frozen */
             409: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /**
-             * @description `RATE_LIMITED`: over the per-user or per-IP lookup window
-             *
-             *     `RATE_LIMITED`: too many requests; retry after Retry-After seconds
-             */
+            /** @description `PAYLOAD_TOO_LARGE`: the request body is larger than app.http.max-request-body; refused before authentication */
+            413: {
+                headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description `RATE_LIMITED`: over the per-user or per-IP lookup window */
             429: {
                 headers: {
                     /** @description Whole seconds to wait before retrying */
                     "Retry-After"?: number;
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5754,6 +6563,7 @@ export interface operations {
             /** @description `SYSTEM_ERROR`: an unexpected error; no internal detail is returned */
             500: {
                 headers: {
+                    "X-Correlation-Id": components["headers"]["X-Correlation-Id"];
                     [name: string]: unknown;
                 };
                 content: {

@@ -1,9 +1,12 @@
 package com.portfolio.wallet.common.web;
 
+import com.portfolio.wallet.common.correlation.CorrelationId;
 import com.portfolio.wallet.common.error.ErrorCode;
 import io.swagger.v3.core.converter.ModelConverters;
+import io.swagger.v3.oas.annotations.OpenAPIDefinition;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
+import io.swagger.v3.oas.annotations.servers.Server;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Operation;
@@ -24,6 +27,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -55,7 +59,9 @@ import org.springframework.web.method.HandlerMethod;
  *       the endpoint's own codes from {@link ApiError}, plus those every operation of a kind shares
  *       (see {@link #customize(Operation, HandlerMethod)});
  *   <li>{@code Idempotency-Key} as a required UUID header (doc 02 §1.3). The controllers read it as
- *       optional only to answer a missing key with their own {@code VALIDATION_ERROR} message.
+ *       optional only to answer a missing key with their own {@code VALIDATION_ERROR} message;
+ *   <li>{@code X-Correlation-Id} as an optional request header and on every response, and the
+ *       success-response headers named by {@link ApiResponseHeader} (doc 08 §4T, P19-Q5).
  * </ul>
  *
  * And for the whole document:
@@ -63,7 +69,8 @@ import org.springframework.web.method.HandlerMethod;
  * <ul>
  *   <li>the bearer JWT security scheme {@value #BEARER}, which the controllers of signed-in
  *       endpoints name with {@link SecurityRequirement};
- *   <li>the error body as a component;
+ *   <li>the same-origin server {@code /} (P19-Q4);
+ *   <li>the error body and the {@code X-Correlation-Id} header and parameter as components;
  *   <li>{@code required} on every property of a response schema, because Jackson writes every
  *       record component, a null one too; a property the server can send as {@code null} is marked
  *       {@code @Schema(nullable = true)} on its record component and becomes {@code type: [...,
@@ -71,6 +78,7 @@ import org.springframework.web.method.HandlerMethod;
  * </ul>
  */
 @Component
+@OpenAPIDefinition(servers = @Server(url = "/", description = "The same origin as the web app"))
 public class OpenApiDocumentation implements OpenApiCustomizer, OperationCustomizer {
 
   /** The name of the bearer JWT security scheme. */
@@ -81,17 +89,17 @@ public class OpenApiDocumentation implements OpenApiCustomizer, OperationCustomi
   private static final String JSON = org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
   private static final String ERROR_SCHEMA = ApiErrorResponse.class.getSimpleName();
   private static final String ERROR_SCHEMA_REF = "#/components/schemas/" + ERROR_SCHEMA;
+  private static final String CORRELATION_ID = CorrelationId.HEADER;
+  private static final String CORRELATION_HEADER_REF = "#/components/headers/" + CORRELATION_ID;
+  private static final String CORRELATION_PARAMETER_REF =
+      "#/components/parameters/" + CORRELATION_ID;
 
   @Override
   public Operation customize(Operation operation, HandlerMethod handler) {
     Inputs inputs = Inputs.of(handler);
     Map<Integer, List<String>> errors = new TreeMap<>();
     if (!inputs.validationCauses().isEmpty()) {
-      add(
-          errors,
-          ErrorCode.VALIDATION_ERROR,
-          String.join("; ", inputs.validationCauses())
-              + ". The message names the field, never its value.");
+      add(errors, ErrorCode.VALIDATION_ERROR, String.join("; ", inputs.validationCauses()));
     }
     if (isAnnotated(handler, SecurityRequirement.class)
         || isAnnotated(handler, SecurityRequirements.class)) {
@@ -111,24 +119,45 @@ public class OpenApiDocumentation implements OpenApiCustomizer, OperationCustomi
     }
     if (inputs.body()) {
       add(errors, ErrorCode.UNSUPPORTED_MEDIA_TYPE, "the body is not application/json");
-      add(
-          errors,
-          ErrorCode.PAYLOAD_TOO_LARGE,
-          "the body is larger than app.http.max-request-body (1 MiB); refused before authentication");
     }
+    // RequestBodyLimitFilter reads every request, with a body or not (D-28); the value is
+    // configuration, so the contract names the property (D-27).
+    add(
+        errors,
+        ErrorCode.PAYLOAD_TOO_LARGE,
+        "the request body is larger than app.http.max-request-body; refused before"
+            + " authentication");
+    Set<ErrorCode> declared = EnumSet.noneOf(ErrorCode.class);
     for (ApiError error :
         AnnotatedElementUtils.findMergedRepeatableAnnotations(
             handler.getMethod(), ApiError.class, ApiErrors.class)) {
       add(errors, error.code(), error.when());
+      declared.add(error.code());
     }
-    add(errors, ErrorCode.RATE_LIMITED, "too many requests; retry after Retry-After seconds");
+    appendTo(errors, ErrorCode.VALIDATION_ERROR, ". The message names the field, never its value.");
+    // An endpoint that describes its own limit keeps only its own line.
+    if (!declared.contains(ErrorCode.RATE_LIMITED)) {
+      add(errors, ErrorCode.RATE_LIMITED, "too many requests; retry after Retry-After seconds");
+    }
     add(errors, ErrorCode.SYSTEM_ERROR, "an unexpected error; no internal detail is returned");
 
     ApiResponses responses =
         operation.getResponses() == null ? new ApiResponses() : operation.getResponses();
     errors.forEach(
         (status, lines) -> responses.addApiResponse(String.valueOf(status), errorResponse(lines)));
+    ApiResponseHeader successHeader =
+        AnnotatedElementUtils.findMergedAnnotation(handler.getMethod(), ApiResponseHeader.class);
+    responses.forEach(
+        (status, response) -> {
+          if (successHeader != null && status.startsWith("2")) {
+            response.addHeaderObject(
+                successHeader.name(),
+                new Header().description(successHeader.description()).schema(stringSchema()));
+          }
+          response.addHeaderObject(CORRELATION_ID, new Header().$ref(CORRELATION_HEADER_REF));
+        });
     operation.setResponses(responses);
+    operation.addParametersItem(new Parameter().$ref(CORRELATION_PARAMETER_REF));
 
     if (operation.getParameters() != null) {
       operation.getParameters().stream()
@@ -149,7 +178,8 @@ public class OpenApiDocumentation implements OpenApiCustomizer, OperationCustomi
             .description(
                 "Portfolio MVP of a digital wallet. No real money is processed: deposits and"
                     + " withdrawals are simulated. Every error answers with the error body"
-                    + " ApiErrorResponse; errorCode names the condition."));
+                    + " ApiErrorResponse; errorCode names the condition. A pattern is an ECMA-262"
+                    + " regular expression read with the u flag."));
     // An array keeps its order in the committed document, and springdoc lists the tags in the
     // order it scanned the controllers, which can differ between machines.
     if (openApi.getTags() != null) {
@@ -165,6 +195,24 @@ public class OpenApiDocumentation implements OpenApiCustomizer, OperationCustomi
             .scheme("bearer")
             .bearerFormat("JWT")
             .description("The access token from login or refresh"));
+    components.addHeaders(
+        CORRELATION_ID,
+        new Header()
+            .description(
+                "The request's correlation id: the caller's own when it is 1-64 characters of"
+                    + " A-Z, a-z, 0-9, '.', '_' or '-', otherwise a new UUID. Error bodies carry"
+                    + " the same value as correlationId.")
+            .schema(stringSchema()));
+    components.addParameters(
+        CORRELATION_ID,
+        new Parameter()
+            .in("header")
+            .name(CORRELATION_ID)
+            .required(false)
+            .description(
+                "Optional. A value of 1-64 characters of A-Z, a-z, 0-9, '.', '_' or '-' is kept"
+                    + " and echoed; any other value is replaced by a new UUID, never refused.")
+            .schema(stringSchema()));
     if (components.getSchemas() == null || !components.getSchemas().containsKey(ERROR_SCHEMA)) {
       ModelConverters.getInstance(true)
           .readAll(ApiErrorResponse.class)
@@ -176,6 +224,7 @@ public class OpenApiDocumentation implements OpenApiCustomizer, OperationCustomi
               });
     }
     Map<String, Schema> schemas = components.getSchemas();
+    schemas.values().forEach(ContractSchemas::apply);
     schemas.values().forEach(OpenApiDocumentation::markNullableProperties);
     Set<String> responseSchemas = reachable(schemas, roots(openApi, false));
     responseSchemas.removeAll(reachable(schemas, roots(openApi, true)));
@@ -187,10 +236,26 @@ public class OpenApiDocumentation implements OpenApiCustomizer, OperationCustomi
     }
   }
 
+  private static void appendTo(Map<Integer, List<String>> errors, ErrorCode code, String text) {
+    List<String> lines = errors.getOrDefault(code.status().value(), List.of());
+    for (int i = 0; i < lines.size(); i++) {
+      if (lines.get(i).startsWith("`" + code.name() + "`: ")) {
+        lines.set(i, lines.get(i) + text);
+      }
+    }
+  }
+
+  /** One line per code: a code that has a line already gets the new condition appended. */
   private static void add(Map<Integer, List<String>> errors, ErrorCode code, String when) {
-    errors
-        .computeIfAbsent(code.status().value(), status -> new ArrayList<>())
-        .add("`" + code.name() + "`: " + when);
+    List<String> lines = errors.computeIfAbsent(code.status().value(), status -> new ArrayList<>());
+    String prefix = "`" + code.name() + "`: ";
+    for (int i = 0; i < lines.size(); i++) {
+      if (lines.get(i).startsWith(prefix)) {
+        lines.set(i, lines.get(i) + "; " + when);
+        return;
+      }
+    }
+    lines.add(prefix + when);
   }
 
   // Schema.type(String) returns the raw type.
@@ -211,6 +276,12 @@ public class OpenApiDocumentation implements OpenApiCustomizer, OperationCustomi
               .schema(new Schema<>().type("integer").types(Set.of("integer"))));
     }
     return response;
+  }
+
+  // Schema.types(Set) is raw in the swagger model.
+  @SuppressWarnings("unchecked")
+  private static Schema<String> stringSchema() {
+    return new Schema<String>().type("string").types(Set.of("string"));
   }
 
   @SuppressWarnings("unchecked")

@@ -35,8 +35,8 @@ import tools.jackson.databind.node.ObjectNode;
  * WalletApplicationIT} still proves it is off by default.
  *
  * <p>The comparison is on canonical JSON: object keys sorted at every level, array order kept, and
- * {@code servers} removed, because springdoc derives the server URL from the request. The file is
- * written in the same canonical form, so a regeneration gives a reviewable diff.
+ * the same-origin {@code servers} entry declared by {@code OpenApiDocumentation} (P19-Q4). The file
+ * is written in the same canonical form, so a regeneration gives a reviewable diff.
  *
  * <p><b>Regenerate</b> after an intended contract change, from {@code backend/}:
  *
@@ -477,7 +477,6 @@ class OpenApiContractIT {
 
   private ObjectNode canonical(JsonNode document) {
     ObjectNode copy = (ObjectNode) sorted(document);
-    copy.remove("servers");
     return copy;
   }
 

@@ -36,7 +36,7 @@ import org.springframework.web.bind.annotation.RestController;
  *
  * <p>{@code GET} only: the audit log is append-only, so there is no write method on this path.
  */
-@Tag(name = "Admin", description = "Staff: KYC decisions, transfer reviews, wallet freeze")
+@Tag(name = AdminTag.NAME, description = AdminTag.DESCRIPTION)
 @SecurityRequirement(name = OpenApiDocumentation.BEARER)
 @RestController
 @RequestMapping("/api/v1/admin/audit-logs")

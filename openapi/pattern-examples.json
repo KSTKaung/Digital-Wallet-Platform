@@ -1,0 +1,277 @@
+{
+  "$comment": "Values each published request pattern must accept or refuse exactly as the server's @Pattern rules do (documentations/08 §4T, P19-Q2). Read by OpenApiAccuracyIT (Java) and openapiPatterns.test.ts (ECMA-262, u flag).",
+  "fields": {
+    "ChangePasswordRequest.currentPassword": {
+      "accept": [
+        "",
+        "pässwörd 😀",
+        "tab\tand bell\u0007"
+      ],
+      "refuse": [
+        "lone \ud800 surrogate"
+      ]
+    },
+    "ChangePasswordRequest.newPassword": {
+      "accept": [
+        "",
+        "pässwörd 😀",
+        "tab\tand bell\u0007"
+      ],
+      "refuse": [
+        "lone \ud800 surrogate"
+      ]
+    },
+    "CreateTransferRequest.description": {
+      "accept": [
+        "",
+        "Lunch 🍜",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀",
+        "line separator"
+      ],
+      "refuse": [
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "zero​width",
+        "new\nline"
+      ]
+    },
+    "CreateTransferRequest.receiverWalletNumber": {
+      "accept": [
+        "12345678901"
+      ],
+      "refuse": [
+        "1234567890",
+        "123456789012",
+        "x12345678901",
+        "12345678901x",
+        "١٢٣٤٥٦٧٨٩٠١"
+      ]
+    },
+    "DepositRequest.reference": {
+      "accept": [
+        "ok",
+        "5",
+        "ชื่อ",
+        "Wrong document, please resend.",
+        "line separator"
+      ],
+      "refuse": [
+        "",
+        "   ",
+        "!!!",
+        "bell\u0007 a",
+        "zero​width a"
+      ]
+    },
+    "ForgotPasswordRequest.email": {
+      "accept": [
+        "someone@example.test",
+        "zero​width"
+      ],
+      "refuse": [
+        "bell\u0007",
+        "new\nline",
+        "lone \ud800"
+      ]
+    },
+    "KycApplicationRequest.documentReference": {
+      "accept": [
+        "",
+        "DOC-123",
+        "ชื่อ 名前"
+      ],
+      "refuse": [
+        "zero​width",
+        "new\nline",
+        "lone \ud800"
+      ]
+    },
+    "KycApplicationRequest.documentType": {
+      "accept": [
+        "ID_CARD",
+        "PASSPORT"
+      ],
+      "refuse": [
+        "ID_CARDX",
+        "XPASSPORT",
+        "id_card",
+        "ID_CARD|PASSPORT"
+      ]
+    },
+    "KycApplicationRequest.verificationLevel": {
+      "accept": [
+        "BASIC",
+        "FULL"
+      ],
+      "refuse": [
+        "BASICFULL",
+        "basic",
+        ""
+      ]
+    },
+    "LoginRequest.email": {
+      "accept": [
+        "someone@example.test",
+        "zero​width"
+      ],
+      "refuse": [
+        "bell\u0007",
+        "new\nline",
+        "lone \ud800"
+      ]
+    },
+    "LoginRequest.password": {
+      "accept": [
+        "",
+        "pässwörd 😀",
+        "tab\tand bell\u0007"
+      ],
+      "refuse": [
+        "lone \ud800 surrogate"
+      ]
+    },
+    "RegisterRequest.email": {
+      "accept": [
+        "someone@example.test",
+        "zero​width"
+      ],
+      "refuse": [
+        "bell\u0007",
+        "new\nline",
+        "lone \ud800"
+      ]
+    },
+    "RegisterRequest.password": {
+      "accept": [
+        "",
+        "pässwörd 😀",
+        "tab\tand bell\u0007"
+      ],
+      "refuse": [
+        "lone \ud800 surrogate"
+      ]
+    },
+    "RegisterRequest.phoneNumber": {
+      "accept": [
+        "+66812345678",
+        "+12345678"
+      ],
+      "refuse": [
+        "66812345678",
+        "+1234567",
+        "+1234567890123456",
+        "x+66812345678",
+        "+66812345678x"
+      ]
+    },
+    "RejectKycRequest.reason": {
+      "accept": [
+        "ok",
+        "5",
+        "ชื่อ",
+        "Wrong document, please resend.",
+        "line separator"
+      ],
+      "refuse": [
+        "",
+        "   ",
+        "!!!",
+        "bell\u0007 a",
+        "zero​width a"
+      ]
+    },
+    "ResendOtpRequest.identifier": {
+      "accept": [
+        "someone@example.test",
+        "zero​width"
+      ],
+      "refuse": [
+        "bell\u0007",
+        "new\nline",
+        "lone \ud800"
+      ]
+    },
+    "ResendOtpRequest.purpose": {
+      "accept": [
+        "REGISTRATION",
+        "PASSWORD_RESET",
+        "LOGIN"
+      ],
+      "refuse": [
+        "LOGINX",
+        "XLOGIN",
+        "login"
+      ]
+    },
+    "ResetPasswordRequest.newPassword": {
+      "accept": [
+        "",
+        "pässwörd 😀",
+        "tab\tand bell\u0007"
+      ],
+      "refuse": [
+        "lone \ud800 surrogate"
+      ]
+    },
+    "UpdateProfileRequest.countryCode": {
+      "accept": [
+        "TH"
+      ],
+      "refuse": [
+        "T",
+        "THA",
+        "th",
+        "T1"
+      ]
+    },
+    "VerifyOtpRequest.identifier": {
+      "accept": [
+        "someone@example.test",
+        "zero​width"
+      ],
+      "refuse": [
+        "bell\u0007",
+        "new\nline",
+        "lone \ud800"
+      ]
+    },
+    "VerifyOtpRequest.password": {
+      "accept": [
+        "",
+        "pässwörd 😀",
+        "tab\tand bell\u0007"
+      ],
+      "refuse": [
+        "lone \ud800 surrogate"
+      ]
+    },
+    "VerifyOtpRequest.purpose": {
+      "accept": [
+        "REGISTRATION",
+        "PASSWORD_RESET",
+        "LOGIN"
+      ],
+      "refuse": [
+        "LOGINX",
+        "XLOGIN",
+        "login"
+      ]
+    },
+    "WalletStatusReasonRequest.reason": {
+      "accept": [
+        "ok",
+        "5",
+        "ชื่อ",
+        "Wrong document, please resend.",
+        "line separator"
+      ],
+      "refuse": [
+        "",
+        "   ",
+        "!!!",
+        "bell\u0007 a",
+        "zero​width a"
+      ]
+    }
+  }
+}

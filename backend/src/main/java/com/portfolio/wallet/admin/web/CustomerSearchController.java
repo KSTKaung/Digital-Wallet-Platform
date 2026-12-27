@@ -29,7 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
  * body has no Bean Validation: the service validates after counting the request (B-Q5). Freeze and
  * unfreeze stay in {@link CustomerWalletController}, unchanged (B-Q6).
  */
-@Tag(name = "Admin", description = "Staff: KYC decisions, transfer reviews, wallet freeze")
+@Tag(name = AdminTag.NAME, description = AdminTag.DESCRIPTION)
 @SecurityRequirement(name = OpenApiDocumentation.BEARER)
 @RestController
 @RequestMapping("/api/v1/admin/customers")
@@ -47,7 +47,7 @@ public class CustomerSearchController {
       summary = "Find one customer by exact email or wallet number",
       description =
           "Exactly one of email and walletNumber. Every request that reaches the service counts"
-              + " toward the limit of 10 per minute per ADMIN (a sliding window), a 400 included;"
+              + " toward the per-ADMIN sliding-window limit (app.admin.customer-search), a 400 included;"
               + " a 429 is not counted. Each counted search is audited as CUSTOMER_SEARCH, never"
               + " with the search term.")
   @ApiError(

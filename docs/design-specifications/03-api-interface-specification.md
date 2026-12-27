@@ -1207,11 +1207,11 @@ Never returned: client IP, device, old or new values (`AuditLogResponse:8-11`).
 - All 50 operations agree with the controllers: paths, methods, operationIds, tags (`Admin`, `Auth`, `Customer`/`KYC`, `Transaction`, `Transfer`, `Wallet`) and security.
 - `Idempotency-Key` is a required uuid header on the 3 money POSTs only.
 - Every response property is `required`; nullable fields use type unions, and nullable objects use `anyOf [$ref, null]` (`CustomerSummaryResponse.wallet`, `InvestigationDetailResponse.transfer`).
-- Error responses come from `@ApiError` plus the shared rules, including `413 PAYLOAD_TOO_LARGE` and `415 UNSUPPORTED_MEDIA_TYPE` on every operation with a body (`OpenApiDocumentation:112-118`).
+- Error responses come from `@ApiError` plus the shared rules, including `415 UNSUPPORTED_MEDIA_TYPE` on every operation with a body and, since PR 19, `413 PAYLOAD_TOO_LARGE` on every operation (`OpenApiDocumentation:112-118`).
 - Paging parameters carry their default, minimum and maximum.
 - New in 0.2: the investigations `status` and audit-log `result` parameters have `enum`; `from`/`to` are `date-time`; `resourceId`/`actorId` are `uuid`. `CloseInvestigationRequest` has `required: [outcome]` and `maxLength 500`. `CustomerSearchRequest` has nullable `email` (`maxLength 254`) and `walletNumber` (`pattern ^[0-9]{11}$`), with no `required` list.
 
-**Gaps in the OpenAPI document** (observations of the committed file):
+**Gaps in the OpenAPI document** (observations of the committed file at 0.2). **Items 1–5 and 7–10 are closed by PR 19** (doc 08 §4T; spec 07 D-19, D-22, D-27, D-28, D-33), except `format: email` in item 10, left out because the server trims surrounding whitespace that a format check would refuse; items 6 and 11 stay accepted:
 1. Fields with two `@Pattern` annotations still show **no pattern**: `DepositRequest.reference` (`openapi.json:248-252`), `CreateTransferRequest.description` (115-117, so the 140-character limit is invisible), `RejectKycRequest.reason` (900-906), `WalletStatusReasonRequest.reason` (1322-1328). INFERRED cause: springdoc does not render repeated patterns.
 2. `@LegalNamePart` on the name fields is not represented.
 3. `@NotBlank` together with `@Size(max)` renders as `minLength: 0` (for example 250, 1326).
@@ -1240,8 +1240,8 @@ Never returned: client IP, device, old or new values (`AuditLogResponse:8-11`).
 ## Recommendations
 
 All items are PROPOSED.
-- Add `@Schema` annotations or a springdoc customiser, so that combined patterns, `@LegalNamePart`, response enums, the KYC review `status` enum, `format: email` on `CustomerSearchRequest.email` and `minLength: 1` reach `openapi.json`. Run the `api-documentation` skill afterwards.
-- Declare `X-Correlation-Id`, `Set-Cookie`, `Location` and the cookie-endpoint headers in the contract.
+- **Done (PR 19):** Add `@Schema` annotations or a springdoc customiser, so that combined patterns, `@LegalNamePart`, response enums, the KYC review `status` enum, `format: email` on `CustomerSearchRequest.email` and `minLength: 1` reach `openapi.json`. Run the `api-documentation` skill afterwards.
+- **Done (PR 19):** Declare `X-Correlation-Id`, `Set-Cookie`, `Location` and the cookie-endpoint headers in the contract.
 - Name the configuration keys (`app.http.max-request-body`, `app.admin.customer-search.*`) in OpenAPI descriptions instead of literal values, or render them from the bound properties.
 - Doc 02 §1.7: state the `/internal/**` precedence over `413` in §1.7, or change the filter order if MVP-ADR-26 means every path literally.
 - Remove the duplicated `RATE_LIMITED` lines (the `@ApiError` text and the shared rule both add one).
