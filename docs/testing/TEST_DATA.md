@@ -182,6 +182,7 @@ If CUST-A's wallet is **older than 24 hours but younger than 7 days**, the age w
 | 6 | TC-REV-005 | H-B4: transfer to C | 40,000.01 | 9,998.98 (reserved 80,000.02) |
 | 7 | TC-REV-006 | COMPLIANCE rejects H-B4 | — | 49,998.99 (reserved 40,000.01) |
 | 8 | TC-REV-007 | ADMIN freezes C, COMPLIANCE approves H-B3, which is rejected instead | — | 89,999.00 (reserved 0.00) |
+| 9 | TC-STF-002 | Deposit (the Dashboard refresh check) | 100.00 | 90,099.00 |
 
 H-B1 to H-B4 must be sent within 10 minutes. H-B1 scores 35 (wallet age 20 + new recipient 15), so it completes. H-B2 scores 20 (A is no longer new), so it also completes. H-B3 and H-B4 each score 20 + 15 + 30 + 15 = 80 and are held. The decisions on H-B3 and H-B4 can be made at any time within the 24-hour review window.
 

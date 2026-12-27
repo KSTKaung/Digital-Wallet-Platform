@@ -3,9 +3,9 @@
 | Item | Value |
 | --- | --- |
 | Document | Manual test plan |
-| Version | 1.0 (Draft) |
-| Baseline | `main` at `f48ed40` (PR 15 merged 2026-12-27), Flyway V1–V15, 48 API operations on 45 paths |
-| Date | 2026-12-27 |
+| Version | 1.1 (Draft) |
+| Baseline | `main` at `3d1d1cb` (PR 19 merged 2026-12-28), Flyway V1–V15, 50 API operations on 47 paths. Version 1.0 (2026-12-27) was written at `f48ed40` (PR 15); 1.1 adds the cases for PRs 16–19 |
+| Date | 2026-12-28 |
 | Related | [MANUAL_TEST_CASES.md](MANUAL_TEST_CASES.md) · [TEST_DATA.md](TEST_DATA.md) · [BUG_REPORT_TEMPLATE.md](BUG_REPORT_TEMPLATE.md) · [TEST_EXECUTION_SUMMARY.md](TEST_EXECUTION_SUMMARY.md) |
 | Sources | the code (`frontend/src`, `backend/src/main`, migrations, `application.yaml`), `documentations/02`, `05`, `06`, `docs/design-specifications/06-ui-ux-and-form-design-specification.md` |
 
@@ -41,11 +41,12 @@ The application is a portfolio demo. **No real money is processed**: deposits an
 | 18 | Validation and error handling | all forms, API | TC-VAL |
 | 19 | Role-based access control | all routes, API | TC-RBAC |
 | 20 | UI/UX, responsive layout, keyboard | all | TC-UX |
-| 21 | Transaction history and movement detail (PR 15) | Transactions (`/transactions`) | TC-TXN |
-| 22 | Staff dashboard | Dashboard (`/admin`) | TC-STF |
+| 21 | Transaction history and movement detail (PR 15); filters by type and day, monthly totals (PR 17) | Transactions (`/transactions`), Overview (`/`) | TC-TXN |
+| 22 | Staff dashboard, with the ADMIN figures (PR 18) | Dashboard (`/admin`) | TC-STF |
 | 23 | Data consistency (ledger, balances, outbox) | database, backend log | TC-DATA |
+| 24 | API contract document: servers, cookie attributes, the CSRF header, the 413 answer (PR 19) | OpenAPI document, API | TC-ENV, TC-SES, TC-VAL |
 
-Areas 21–23 are not in the original brief; they were found in the code and are included.
+Areas 21–23 are not in the original brief; they were found in the code and are included. Area 24 and the PR 17 and PR 18 parts of areas 21 and 22 were added in version 1.1.
 
 ### 2.2 Out of scope
 
@@ -141,16 +142,16 @@ The cases run in this order. A later phase depends on the state an earlier one l
 
 | Phase | Area | Cases | Needs | Leaves behind |
 | --- | --- | --- | --- | --- |
-| 0 | Environment and smoke | TC-ENV-001 … 002 | §4 done | healthy stack, staff accounts |
-| 1 | Registration, verification, sign-in, sessions | TC-AUTH-001 … 012, TC-SES-001 … 010, TC-SES-012, TC-SES-013 (last) | phase 0 | CUST-A, B, C, D verified (D locked); CUST-E unverified |
+| 0 | Environment and smoke | TC-ENV-001 … 003 | §4 done | healthy stack, staff accounts |
+| 1 | Registration, verification, sign-in, sessions | TC-AUTH-001 … 012, TC-SES-001 … 010, TC-SES-012, TC-SES-013, then TC-SES-014 at least 60 s later | phase 0 | CUST-A, B, C, D verified (D locked); CUST-E unverified |
 | 2 | Password reset and change | TC-PWD-001 … 004, TC-PWD-006 … 009 | CUST-B, CUST-D | CUST-D unlocked; CUST-B on `BenQa-Pass-0003` |
 | 3 | Profile and KYC | TC-PRF-001 … 005, TC-KYC-001 … 015 | phase 1 | A (Basic), B (Verified) and C (Basic) wallets; D rejected, then Pending review |
 | 4 | Wallet, deposit, withdrawal | TC-WAL-001 … 005, TC-DEP-001 … 010, TC-WDR-001 … 006 | phase 3 | A 150,000.00; C 500.00 |
 | 5 | Transfers and risk | TC-TRF-001 … 009, TC-TRF-012, then TC-RSK-001 … 006 | phase 4, **one 10-minute window for T1–T5** | T3 held, T4 cancelled, T5 refused, one open investigation |
-| 6 | Reviews, follow-up transfers, investigations, dashboard | TC-REV-001 … 004, TC-TRF-010, TC-TRF-011, TC-REV-005 … 008, TC-INV-001 … 005, TC-STF-001, TC-STF-002 | phase 5 | T3 completed; H-B3 rejected (wallet unavailable); H-B4 rejected (declined); investigation closed |
+| 6 | Reviews, follow-up transfers, investigations, dashboard | TC-REV-001 … 004, TC-TRF-010, TC-TRF-011, TC-REV-005 … 008, TC-INV-001 … 005, TC-STF-001 … 004 | phase 5 | T3 completed; H-B3 rejected (wallet unavailable); H-B4 rejected (declined); investigation closed |
 | 7 | Admin search, freeze, unfreeze | TC-ADM-001 … 007, TC-FRZ-001 … 008 | phase 6 (TC-FRZ-001 runs inside TC-REV-007) | C active again |
-| 8 | Transaction history and audit logs | TC-TXN-001 … 007, TC-AUD-001 … 008 | phases 4–7 | — |
-| 9 | Access control, validation, idempotency, data consistency | TC-RBAC-001 … 009, TC-VAL-001 … 010, TC-IDM-001 … 007, TC-DATA-001 … 009 | phases 4–8 | — |
+| 8 | Transaction history and audit logs | TC-TXN-001 … 009, TC-AUD-001 … 008 | phases 4–7 | — |
+| 9 | Access control, validation, idempotency, data consistency | TC-RBAC-001 … 009, TC-VAL-001 … 011, TC-IDM-001 … 007, TC-DATA-001 … 009 | phases 4–8 | — |
 | 10 | UI/UX and the time-dependent checks | TC-UX-001 … 010, TC-WAL-006, then TC-AUTH-013, TC-SES-011, TC-PWD-005, TC-REV-009, TC-REV-010 | any | — |
 
 Cross-phase dependencies to watch:
@@ -160,6 +161,7 @@ Cross-phase dependencies to watch:
 - TC-TRF-010 must start at least 10 minutes after T5.
 - TC-ADM-003 needs CUST-E unverified, and TC-ADM-004 needs CUST-D without a wallet.
 - TC-AUD-003 uses the `ACCESS_DENIED` rows from TC-RBAC-004.
+- TC-STF-002 and TC-STF-003 must run before phase 7, on the same Bangkok day as phases 4–6: their expected figures count that day's movements and CUST-C's frozen wallet.
 - The long-running checks need a transfer left held for 24 hours. TC-REV-009 explains how to prepare one at the end of a day so that it expires overnight.
 
 ## 6. Entry and exit criteria
@@ -208,6 +210,7 @@ These came out of reading the code and docs. They are recorded for the owner to 
 | PI-07 | A customer can freeze their own wallet, but only staff can unfreeze it; the confirmation says so ("You cannot unfreeze it yourself; only our staff can …"). The customer gets no email for their own freeze, because the email is sent only when staff act. There is no written confirmation of a self-freeze. This is by design, but worth confirming with the owner. | `WalletStatusService.java` (`actorType == STAFF`); `WalletDashboard.tsx` `FREEZE_WARNING` | TC-FRZ-007 |
 | PI-08 | **Resolved 2026-12-27 (PR 17, doc 08 §4R):** the Overview reads exact server totals (`GET /transactions/monthly-totals`), so no figure is "at least" or "Not covered". Originally: the Overview's "This month" and Activity chart read at most the latest 100 history items; older months show "Not covered". With a long run of test data the figures can be partial. This is by design (B6-Q3/Q4). | spec 06 S02 | TC-WAL-006 |
 | PI-09 | A staff decision that crosses roles cannot be tested with the bootstrap accounts. This covers a reviewer who is a party to the transfer, and a compliance officer deciding their own KYC. Staff accounts are never customers, so the `403` paths are covered by the automated tests only. | spec 06 §6.11.2–§6.11.3 | — (not executable manually) |
+| PI-10 | On the ADMIN Dashboard, "Rejected by staff" counts every transfer that ended `REJECTED` that day, including one a compliance officer **approved** that was rejected instead because a wallet was frozen or closed (category `WALLET_UNAVAILABLE`, as H-B3 in TC-REV-007). The label can overstate staff rejections. Found while writing the PR 18 cases; for the owner to decide whether the label or the count should change. | `TransferDashboardRepository.endedWithoutPosting`; `frontend/src/pages/admin/dashboardText.ts` (`NOT_COMPLETED_LABELS`) | TC-STF-003 |
 
 ## 10. Deliverables
 

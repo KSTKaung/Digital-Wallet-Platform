@@ -3,8 +3,8 @@
 | Item | Value |
 | --- | --- |
 | Document | Manual test cases |
-| Version | 1.0 (Draft) |
-| Baseline | `main` at `f48ed40` (PR 15 merged 2026-12-27) |
+| Version | 1.1 (Draft) |
+| Baseline | `main` at `3d1d1cb` (PR 19 merged 2026-12-28); version 1.0 was written at `f48ed40` (PR 15) |
 | Related | [MANUAL_TEST_PLAN.md](MANUAL_TEST_PLAN.md) · [TEST_DATA.md](TEST_DATA.md) · [BUG_REPORT_TEMPLATE.md](BUG_REPORT_TEMPLATE.md) · [TEST_EXECUTION_SUMMARY.md](TEST_EXECUTION_SUMMARY.md) |
 
 ## How to use this document
@@ -61,6 +61,32 @@
 | 3 | Run `curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8080/v3/api-docs` | `200` (the `local` profile is active) |
 
 **Final expected result:** the supporting services needed by the other cases are reachable.
+
+| Actual result | Status | Notes / Bug ID |
+| --- | --- | --- |
+|  | Not Tested |  |
+
+### TC-ENV-003 · The OpenAPI document describes the deployed contract (PR 19)
+
+| Module | Priority | Test type | Execution | Required role |
+| --- | --- | --- | --- | --- |
+| Environment · API contract | P2 | Smoke · Configuration | API | Anonymous |
+
+**Preconditions:** TC-ENV-002 passed (the `local` profile is active).
+**Test data:** save the document once: `curl -s http://127.0.0.1:8080/v3/api-docs > api-docs.json`.
+
+| # | Step | Expected result |
+| --- | --- | --- |
+| 1 | `grep -o '"servers":\[[^]]*\]' api-docs.json` | One server with `"url":"/"` and the description "The same origin as the web app": calls go to the address the document was read from, never to a fixed host |
+| 2 | `grep -c '"x-contract-' api-docs.json` | `0`: no internal marker is left in the document |
+| 3 | `grep -o '"enum":\["THB"\]' api-docs.json \| wc -l` | `3`: the deposit, withdrawal and transfer requests allow only THB |
+| 4 | `grep -o 'refresh_token=<token>; Path=/api/v1/auth; Max-Age=[^"]*' api-docs.json` | 2 lines (sign-in and refresh), each with `Expires`, `Secure`, `HttpOnly` and `SameSite=Strict`; TC-SES-014 compares them with the real header |
+| 5 | `grep -o '"413"' api-docs.json \| wc -l`, then `grep -o '"operationId"' api-docs.json \| wc -l` | Both `50`: every operation documents the `413` answer (checked against the server in TC-VAL-011) |
+| 6 | `grep -o '"X-Correlation-Id"' api-docs.json \| wc -l` | More than 50: the header is documented on every response |
+| 7 | Optional: compare `api-docs.json` with the committed `openapi/openapi.json` in a JSON diff tool | No difference apart from key order and formatting (CI checks the same) |
+| 8 | Delete `api-docs.json` | — |
+
+**Final expected result:** the served document is the committed contract: one same-origin server, no internal markers, and the cookie, currency, 413 and correlation-header facts that later cases check against the server.
 
 | Actual result | Status | Notes / Bug ID |
 | --- | --- | --- |
@@ -636,6 +662,33 @@
 | Actual result | Status | Notes / Bug ID |
 | --- | --- | --- |
 |  | Not Tested |  |
+
+### TC-SES-014 · API: the refresh cookie's attributes and the CSRF check on refresh and sign-out (PR 16, PR 19)
+
+| Module | Priority | Test type | Execution | Required role |
+| --- | --- | --- | --- | --- |
+| Sessions | P0 | Negative · Security | API | CUSTOMER |
+
+**Preconditions:** at least 60 seconds after TC-SES-013 (the auth rate limit, 10 calls per minute per IP, counts every step below). The default `APP_CORS_ALLOWED_ORIGINS` (not set in `.env`).
+**Test data:** CUST-A. Keep the cookie value in a shell variable only; never paste it into a bug report.
+
+| # | Step | Expected result |
+| --- | --- | --- |
+| 1 | `curl -s -i -X POST "$API/auth/login" -H 'Content-Type: application/json' -d '{"email":"alice.qa@example.test","password":"AliceQa-Pass-001"}'` | `200` with `accessToken`; one header `Set-Cookie: refresh_token=…; Path=/api/v1/auth; Max-Age=604800; Expires=<7 days ahead>; Secure; HttpOnly; SameSite=Strict`, the same attributes as TC-ENV-003 step 4. Set `RT` to the value between `refresh_token=` and the first `;`, and `TOKEN_A` to the access token |
+| 2 | `curl -s -i -X POST "$API/auth/refresh" -H "Cookie: refresh_token=$RT" -H 'Origin: http://localhost:5173'` (no `X-Requested-With`) | `403`, `"errorCode":"FORBIDDEN"`, `"message":"Access denied"`; no `Set-Cookie` |
+| 3 | The same with `-H 'X-Requested-With;'` (curl sends the header with an empty value) | The same `403` |
+| 4 | The same with `-H 'X-Requested-With: XMLHttpRequest' -H 'Origin: http://127.0.0.1:5173'` | The same `403`: `127.0.0.1:5173` is not on the default allow-list (PI-01) |
+| 5 | The same with `-H 'X-Requested-With: XMLHttpRequest'` and no `Origin` header | The same `403` |
+| 6 | `curl -s -i -X POST "$API/auth/refresh" -H "Cookie: refresh_token=$RT" -H 'X-Requested-With: XMLHttpRequest' -H 'Origin: http://localhost:5173'` | `200` with a new `accessToken` and a new `Set-Cookie` with the same attributes (Max-Age at most 604800). Set `RT` and `TOKEN_A` to the new values |
+| 7 | `curl -s -i -X POST "$API/auth/logout" -H "Authorization: Bearer $TOKEN_A" -H 'X-Requested-With: XMLHttpRequest' -H 'Origin: http://localhost:5173'` | `204`; `Set-Cookie: refresh_token=; Path=/api/v1/auth; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Secure; HttpOnly; SameSite=Strict` |
+| 8 | Repeat step 6 with the `RT` from step 6 | `401 UNAUTHORIZED`: the session has ended |
+| 9 | As ADMIN, open the **Audit log** with Action "Request refused by the CSRF check (CSRF_REFUSED)" | Rows with resource `HTTP_REQUEST` for steps 2–5 (repeats within a minute may be merged into one row) |
+
+**Final expected result:** refresh and sign-out work only with a non-blank `X-Requested-With` header and an allowed `Origin`, and the cookie carries exactly the documented attributes.
+
+| Actual result | Status | Notes / Bug ID |
+| --- | --- | --- |
+|  | Not Tested | PI-01 |
 
 ## Phase 2: Password reset and change
 
@@ -2443,16 +2496,64 @@ Do TC-TRF-001 … 009 and TC-TRF-012 first. They create no risk assessment. Then
 | --- | --- | --- | --- | --- |
 | Staff dashboard | P2 | Business rule · Data consistency | Browser | ADMIN |
 
-**Preconditions:** ADMIN signed in; a customer with a wallet signed in in another window.
-**Test data:** a deposit of 100.00.
+**Preconditions:** ADMIN signed in; CUST-B signed in in another window. (Use CUST-B: CUST-A has used its daily deposit limit, and CUST-C's wallet is frozen at this point by TC-REV-007.)
+**Test data:** CUST-B deposits 100.00 ([TEST_DATA.md §3.2](TEST_DATA.md#32-cust-b-tier-verified) step 9).
 
 | # | Step | Expected result |
 | --- | --- | --- |
 | 1 | Open **Dashboard** | The five figure cards and the two task cards; Today's completed movements is headed with today's Bangkok date; Transfers not completed today lists rejected, expired, cancelled and risk blocks separately (no "failed" total); Reconciliation shows the last run or "No reconciliation run has finished since the service started" |
-| 2 | As the customer, deposit 100.00; as ADMIN, click **Refresh** | Deposits count up by 1 and amount up by 100.00; "Updated" shows the new time |
+| 2 | As CUST-B, deposit `100.00`; as ADMIN, click **Refresh** | Deposits count up by 1 and amount up by 100.00; "Updated" shows the new time |
 | 3 | Open the Dashboard twice more, then the **Audit log** with Action "Audit log read (AUDIT_LOG_READ)" | No row was created by the Dashboard visits (only by the Audit log reads themselves); no customer name, email or wallet number appears on the Dashboard |
 
 **Final expected result:** the Dashboard shows the server's counts and totals and creates no audit rows (MVP-ADR-30).
+
+| Actual result | Status | Notes / Bug ID |
+| --- | --- | --- |
+|  | Not Tested |  |
+
+### TC-STF-003 · The ADMIN Dashboard figures match the run so far (PR 18; PI-10)
+
+| Module | Priority | Test type | Execution | Required role |
+| --- | --- | --- | --- | --- |
+| Staff dashboard | P1 | Data consistency · Business rule | Browser, DB | ADMIN |
+
+**Preconditions:** right after TC-STF-002, on the same Bangkok day as phases 4–6 and before phase 7 (CUST-C is still frozen by TC-REV-007). A fresh database volume ([MANUAL_TEST_PLAN.md §4.5](MANUAL_TEST_PLAN.md#45-data-preparation)); with older data every figure is larger.
+**Test data:** the money plan in [TEST_DATA.md §3](TEST_DATA.md#3-money-plan-for-the-reusable-scenario), including CUST-B's 100.00 deposit from TC-STF-002.
+
+| # | Step | Expected result |
+| --- | --- | --- |
+| 1 | Open **Dashboard** and read **Today's completed movements** | Deposits 6, 250,600.00 THB (CUST-A 100,000.00 + 100.00 + 99,900.00; CUST-C 500.00; CUST-B 50,000.00 + 100.00). Withdrawals 2, 50,000.00 THB. Transfers 7, 100,002.00 THB (T1, T2, T3, the 50,000.00 and 9,997.99 transfers, H-B1, H-B2). Refused movements are not counted |
+| 2 | Read **Transfers not completed today** | Rejected by staff 2 (H-B4, declined; H-B3, approved while CUST-C was frozen and so rejected: see PI-10); Expired without a decision 0; Cancelled by the sender 1 (T4); Refused by a risk block 1 (T5) |
+| 3 | Read **Waiting now** | KYC applications to review 1 (CUST-D); Held transfers to review 0; Open investigations 0; Emails that could not be sent 0 |
+| 4 | Read **Customers** | Active wallets 2 (A and B); Frozen wallets 1 (C); Frozen accounts 0; Suspended accounts 0 |
+| 5 | DB: `SELECT status, count(*) FROM auth.users WHERE role = 'CUSTOMER' GROUP BY status;` | `ACTIVE` equals the big "active customer accounts" figure and `PENDING_VERIFICATION` equals "Waiting for email verification". From the run: 4 active (A–D) and 3 waiting (CUST-E, `boundary.qa@example.test` from TC-AUTH-006, `api.new.qa@example.test` from TC-AUTH-012), unless 24 hours have passed since they registered |
+| 6 | DB: `SELECT status, count(*) FROM wallet.wallets GROUP BY status;` | `ACTIVE` 2 and `FROZEN` 1, the same as step 4 |
+| 7 | DB: `SELECT t.transaction_type, count(DISTINCT t.id), sum(e.amount) FROM ledger.financial_transactions t JOIN ledger.ledger_entries e ON e.transaction_id = t.id AND e.entry_type = 'DEBIT' WHERE t.created_at >= (date_trunc('day', now() AT TIME ZONE 'Asia/Bangkok') AT TIME ZONE 'Asia/Bangkok') GROUP BY 1;` | The same counts and amounts as step 1 |
+
+**Final expected result:** every figure equals the run's movements and the database; nothing is estimated.
+
+| Actual result | Status | Notes / Bug ID |
+| --- | --- | --- |
+|  | Not Tested | PI-10 |
+
+### TC-STF-004 · API: only ADMIN reads the dashboard figures (PR 18)
+
+| Module | Priority | Test type | Execution | Required role |
+| --- | --- | --- | --- | --- |
+| Staff dashboard · Access | P0 | Negative · Security | API | ADMIN, COMPLIANCE_OFFICER, CUSTOMER |
+
+**Preconditions:** fresh `TOKEN_ADMIN`, `TOKEN_CO` and `TOKEN_A` ([TEST_DATA.md §5](TEST_DATA.md#5-api-test-helpers)).
+**Test data:** none.
+
+| # | Step | Expected result |
+| --- | --- | --- |
+| 1 | `curl -s -i $API/admin/dashboard -H "Authorization: Bearer $TOKEN_ADMIN"` | `200`; the top-level fields `asOf`, `businessDay` (today in Bangkok, `YYYY-MM-DD`), `currency` `"THB"`, `customers`, `wallets`, `today`, `attention` and `reconciliation` (`null` until the first run has finished). No email, name or wallet number anywhere in the body |
+| 2 | `curl -s -i $API/admin/dashboard -H "Authorization: Bearer $TOKEN_CO"` | `403`, `"errorCode":"FORBIDDEN"` |
+| 3 | `curl -s -i $API/admin/dashboard -H "Authorization: Bearer $TOKEN_A"` | `403 FORBIDDEN` |
+| 4 | `curl -s -i $API/admin/dashboard` | `401` with the same body as every other path (TC-RBAC-005) |
+| 5 | Wait 1 minute; as ADMIN, open the **Audit log** with Action "Access denied (ACCESS_DENIED)" | Rows for steps 2 and 3 (at most one per user per minute). No row for step 1: reading the figures is not audited (MVP-ADR-30) |
+
+**Final expected result:** the figures are served to ADMIN only; a compliance officer and a customer get the standard `403`.
 
 | Actual result | Status | Notes / Bug ID |
 | --- | --- | --- |
@@ -2982,6 +3083,60 @@ TC-FRZ-001 and TC-FRZ-005 run **inside TC-REV-007**. The other cases in this pha
 | 2 | Go back to page 1 | The first page again |
 
 **Final expected result:** paging is stable and announced.
+
+| Actual result | Status | Notes / Bug ID |
+| --- | --- | --- |
+|  | Not Tested |  |
+
+### TC-TXN-008 · Activity filters: no match, a hand-edited address, and the first page (PR 17)
+
+| Module | Priority | Test type | Execution | Required role |
+| --- | --- | --- | --- | --- |
+| Transaction history | P2 | Negative · UI/UX | Browser | CUSTOMER |
+
+**Preconditions:** TC-TXN-001.
+**Test data:** CUST-A; a day before CUST-A registered, for example `2026-01-01`.
+
+| # | Step | Expected result |
+| --- | --- | --- |
+| 1 | On Activity, read the filter area | The hint "All filters are optional. Days are Bangkok calendar days, From and To included."; Type offers All types, Money in, Money out, Deposits, Withdrawals, Transfers received, Transfers sent; **Clear filters** is not shown while no filter is set |
+| 2 | Type **Money in**, **Apply** | Only deposits and transfers received; the URL has `?type=in` |
+| 3 | From and To both `2026-01-01`, **Apply** | "No transactions match these filters." with a **Clear filters** button |
+| 4 | Click that **Clear filters** | The full list again; the URL has no filter |
+| 5 | Open `/transactions?type=bogus&from=2026-13-01` | The full, unfiltered list without an error: an unknown or malformed value in the address is ignored |
+| 6 | Open `/transactions?from=2026-12-31&to=2026-01-01` | The full list: a From after To in the address is ignored |
+| 7 | If the list has a page 2 (TC-TXN-007), go to page 2, then apply Type **Deposits** | The heading reads "Transactions, page 1": a new filter starts on the first page |
+
+**Final expected result:** a filter with no match says so and offers a way back; an address the server would refuse never leaves the page on an error.
+
+| Actual result | Status | Notes / Bug ID |
+| --- | --- | --- |
+|  | Not Tested |  |
+
+### TC-TXN-009 · API: history filters and monthly totals (PR 17)
+
+| Module | Priority | Test type | Execution | Required role |
+| --- | --- | --- | --- | --- |
+| Transaction history | P1 | Business rule · Negative · Data consistency | API | CUSTOMER |
+
+**Preconditions:** phases 4–7 done; all on the same Bangkok month as the movements. Fresh `TOKEN_A`, `TOKEN_D` (CUST-D, no wallet; current password from [TEST_DATA.md §2.2](TEST_DATA.md#22-customer-accounts-created-during-the-tests)) and `TOKEN_ADMIN`.
+**Test data:** `H=$API/transactions`.
+
+| # | Step | Expected result |
+| --- | --- | --- |
+| 1 | `curl -s "$H?type=DEPOSIT&type=WITHDRAWAL" -H "Authorization: Bearer $TOKEN_A"` | `200`; `page.totalElements` 5 (3 deposits, 2 withdrawals) |
+| 2 | `curl -s "$H?type=TRANSFER_IN" -H "Authorization: Bearer $TOKEN_A"` | `page.totalElements` 2 (H-B1, H-B2) |
+| 3 | `curl -s "$H?from=<day>&to=<day>" -H "Authorization: Bearer $TOKEN_A"`, with `<day>` the Bangkok day of phases 4–6 | Every item of TC-TXN-001 step 3 |
+| 4 | `curl -s "$H?type=&from=&to=" -H "Authorization: Bearer $TOKEN_A"` | The same as no filter: empty values are no filter |
+| 5 | `curl -s -i "$H?type=deposit"`, `"$H?type=REFUND"`, `"$H?from=2026-13-01"`, `"$H?to=27-12-2026"`, each with `TOKEN_A` | `400 VALIDATION_ERROR`; the `message` starts with `type:`, `from:` or `to:` and never repeats the value sent |
+| 6 | `curl -s -i "$H?from=2026-12-28&to=2026-12-27" -H "Authorization: Bearer $TOKEN_A"` | `400`, `"message":"from: must not be after to"` |
+| 7 | `curl -s "$H/monthly-totals" -H "Authorization: Bearer $TOKEN_A"` | `200`, `currency` `"THB"` and 6 `months`, oldest first, ending with the current Bangkok month (`YYYY-MM`), none missing. The current month: `moneyIn` `200002.00` (deposits 200,000.00 + H-B1 and H-B2), `moneyOut` `150000.00` (withdrawals 50,000.00 + transfers sent 100,000.00), the same as the Overview (TC-UX-010); every earlier month `0.00` |
+| 8 | `curl -s "$H/monthly-totals?months=12"`, then `?months=1`, with `TOKEN_A` | 12 months, then only the current one |
+| 9 | `?months=0`, `?months=13` and `?months=x` | `400`, `"message":"months: must be between 1 and 12"` (for `x`, a `months:` message) |
+| 10 | `curl -s "$H/monthly-totals" -H "Authorization: Bearer $TOKEN_D"` | `200` with 6 months, all `0.00`: no wallet, no error |
+| 11 | `curl -s -i "$H/monthly-totals" -H "Authorization: Bearer $TOKEN_ADMIN"` | `403 FORBIDDEN`: staff have no history |
+
+**Final expected result:** the filters keep exactly the chosen types and Bangkok days; the monthly totals are exact sums, with every month present.
 
 | Actual result | Status | Notes / Bug ID |
 | --- | --- | --- |
@@ -3560,6 +3715,28 @@ TC-FRZ-001 and TC-FRZ-005 run **inside TC-REV-007**. The other cases in this pha
 | --- | --- | --- |
 |  | Not Tested |  |
 
+### TC-VAL-011 · A body over 1 MB is refused before sign-in is checked, on any path (PR 19)
+
+| Module | Priority | Test type | Execution | Required role |
+| --- | --- | --- | --- | --- |
+| Error handling | P2 | Boundary · Negative | API | Anonymous |
+
+**Preconditions:** none. No more than 8 auth calls in the last minute (the auth rate limit).
+**Test data:** `big.json` as in TC-VAL-006.
+
+| # | Step | Expected result |
+| --- | --- | --- |
+| 1 | `curl -s -i -X POST $API/auth/login -H 'Content-Type: application/json' --data-binary @big.json` (through the web app) | `413`, `"errorCode":"PAYLOAD_TOO_LARGE"`, `"message":"Request body too large"`: nginx answers with the same error body |
+| 2 | `curl -s -i -X POST http://127.0.0.1:8080/api/v1/auth/login -H 'Content-Type: application/json' --data-binary @big.json` (direct) | `413 PAYLOAD_TOO_LARGE` with an `X-Correlation-Id` header equal to the body's `correlationId` |
+| 3 | `curl -s -i -X POST http://127.0.0.1:8080/api/v1/wallet/deposits -H 'Content-Type: application/json' --data-binary @big.json` (direct, **no token**) | `413`, not `401`: the size is checked first |
+| 4 | Delete `big.json` | — |
+
+**Final expected result:** every path answers an oversized body with `413 PAYLOAD_TOO_LARGE`, as the OpenAPI document says (TC-ENV-003 step 5).
+
+| Actual result | Status | Notes / Bug ID |
+| --- | --- | --- |
+|  | Not Tested |  |
+
 ### TC-IDM-001 · A deposit replay with the same key and body returns the first answer
 
 | Module | Priority | Test type | Execution | Required role |
@@ -3842,8 +4019,9 @@ TC-FRZ-001 and TC-FRZ-005 run **inside TC-REV-007**. The other cases in this pha
 | --- | --- | --- |
 | 1 | `docker compose logs backend \| grep "Reconciliation run"` | At least one line with `mismatches=0` |
 | 2 | `docker compose logs backend \| grep -E "RECONCILIATION_(MISMATCH\|FAILED)"` | No output |
+| 3 | As ADMIN, open **Dashboard** and read **Reconciliation** (PR 18) | "Last run finished {time}" matching the newest log line of step 1, "Completed: no mismatches", and "This is the last run since the service started. The details of each mismatch are in the service log." |
 
-**Final expected result:** the automated balance checks agree with the manual ones.
+**Final expected result:** the automated balance checks agree with the manual ones, and the Dashboard reports the same run.
 
 | Actual result | Status | Notes / Bug ID |
 | --- | --- | --- |
@@ -4137,7 +4315,7 @@ Run the time-dependent cases of this phase, too: TC-AUTH-013, TC-SES-011, TC-PWD
 | # | Feature (brief item) | Browser cases | API / DB / Log cases |
 | --- | --- | --- | --- |
 | 1 | Registration and email verification | TC-AUTH-001 … 011, TC-AUTH-013 | TC-AUTH-012, TC-VAL-010 |
-| 2 | Login, logout and sessions | TC-SES-001 … 013, TC-AUTH-011 | TC-RBAC-005 |
+| 2 | Login, logout and sessions | TC-SES-001 … 013, TC-AUTH-011 | TC-SES-014, TC-RBAC-005 |
 | 3 | Forgot password, reset and password history | TC-PWD-001 … 006, TC-PWD-009 | — |
 | 4 | Change password | TC-PWD-007, TC-PWD-008 | — |
 | 5 | Customer profile | TC-PRF-001 … 004 | TC-PRF-005 |
@@ -4151,26 +4329,27 @@ Run the time-dependent cases of this phase, too: TC-AUTH-013, TC-SES-011, TC-PWD
 | 13 | Compliance investigations | TC-INV-001 … 004 | TC-INV-005 |
 | 14 | Admin wallet management and customer search | TC-ADM-001 … 007 | TC-DATA-008 |
 | 15 | Freeze and unfreeze | TC-FRZ-001 … 003, TC-FRZ-005 … 008, TC-REV-007 | TC-FRZ-002 (API steps), TC-FRZ-004 |
-| 16 | Audit logs and role-based visibility | TC-AUD-001 … 004, TC-AUD-006 … 008, TC-SES-007, TC-STF-002 | TC-AUD-005, TC-DATA-008 |
+| 16 | Audit logs and role-based visibility | TC-AUD-001 … 004, TC-AUD-006 … 008, TC-SES-007, TC-STF-002 | TC-AUD-005, TC-DATA-008, TC-STF-004 |
 | 17 | Idempotency and duplicate prevention | TC-DEP-008, TC-IDM-006, TC-REV-004, TC-AUD-007, TC-KYC-011 | TC-IDM-001 … 005, TC-IDM-007, TC-FRZ-004, TC-INV-005, TC-KYC-007 |
-| 18 | Validation and error handling | TC-AUTH-006, TC-AUTH-008, TC-PRF-002, TC-KYC-002, TC-KYC-012, TC-DEP-002, TC-DEP-006, TC-TRF-001, TC-TRF-007, TC-ADM-005, TC-FRZ-006, TC-INV-003, TC-AUD-006, TC-UX-004, TC-UX-007 | TC-VAL-001 … 010 |
-| 19 | Role-based access control | TC-RBAC-001 … 003, TC-RBAC-008, TC-AUD-008 | TC-RBAC-004 … 007, TC-RBAC-009 |
+| 18 | Validation and error handling | TC-AUTH-006, TC-AUTH-008, TC-PRF-002, TC-KYC-002, TC-KYC-012, TC-DEP-002, TC-DEP-006, TC-TRF-001, TC-TRF-007, TC-ADM-005, TC-FRZ-006, TC-INV-003, TC-AUD-006, TC-UX-004, TC-UX-007, TC-TXN-008 | TC-VAL-001 … 011, TC-TXN-009 |
+| 19 | Role-based access control | TC-RBAC-001 … 003, TC-RBAC-008, TC-AUD-008 | TC-RBAC-004 … 007, TC-RBAC-009, TC-STF-004, TC-SES-014 |
 | 20 | UI/UX, responsive design and keyboard interactions | TC-UX-001 … 010, TC-SES-012, TC-DEP-007, TC-DEP-009, TC-FRZ-008 | — |
-| 21 | Transaction history and movement detail (PR 15) | TC-TXN-001 … 007 | TC-RBAC-007 |
-| 22 | Staff dashboard | TC-STF-001, TC-STF-002, TC-SES-002, TC-SES-003 | — |
-| 23 | Data consistency (ledger, balances, outbox, logs) | TC-DEP-008 | TC-DATA-001 … 009 |
-| — | Environment | TC-ENV-001 | TC-ENV-002 |
+| 21 | Transaction history, movement detail (PR 15), filters and monthly totals (PR 17) | TC-TXN-001 … 008, TC-UX-010 | TC-TXN-009, TC-RBAC-007 |
+| 22 | Staff dashboard, with the ADMIN figures (PR 18) | TC-STF-001 … 003, TC-SES-002, TC-SES-003 | TC-STF-003 (DB steps), TC-STF-004 |
+| 23 | Data consistency (ledger, balances, outbox, logs) | TC-DEP-008, TC-STF-003 | TC-DATA-001 … 009 |
+| 24 | API contract document (PR 19) | — | TC-ENV-003, TC-SES-014, TC-VAL-011 |
+| — | Environment | TC-ENV-001 | TC-ENV-002, TC-ENV-003 |
 
 ### Cases by priority and execution type
 
-Counted from the case headers above (189 cases). A case with both browser and API or DB steps is counted under the first execution type in its header. Recount after editing a case.
+Counted from the case headers above (196 cases). A case with both browser and API or DB steps is counted under the first execution type in its header. Recount after editing a case.
 
 | Priority | Browser | API | DB | Log | Total |
 | --- | --- | --- | --- | --- | --- |
-| P0 | 52 | 8 | 4 | 1 | 65 |
-| P1 | 50 | 15 | 3 | 1 | 69 |
-| P2 | 50 | 5 | 0 | 0 | 55 |
-| Total | 152 | 28 | 7 | 2 | 189 |
+| P0 | 52 | 10 | 4 | 1 | 67 |
+| P1 | 51 | 16 | 3 | 1 | 71 |
+| P2 | 51 | 7 | 0 | 0 | 58 |
+| Total | 154 | 33 | 7 | 2 | 196 |
 
 ### Not covered by manual cases
 
