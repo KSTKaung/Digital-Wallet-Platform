@@ -46,12 +46,12 @@ You need Docker Desktop (Compose v2) and Git Bash or another POSIX shell. JDK 21
 
 | Service | Address |
 | --- | --- |
-| Web app | http://127.0.0.1:5173 |
+| Web app | http://localhost:5173 |
 | Mailpit (sign-up codes and other emails) | http://127.0.0.1:8025 |
 | Backend API | http://127.0.0.1:8080/api/v1 |
 | OpenAPI document (local profile only) | http://127.0.0.1:8080/v3/api-docs, and committed at [`openapi/openapi.json`](openapi/openapi.json) |
 
-Use `127.0.0.1` if `localhost` reaches another server on your machine.
+Open the web app as `localhost`. Its refresh and sign-out requests are accepted only from the browser origins in `APP_CORS_ALLOWED_ORIGINS` (default `http://localhost:5173`, [doc 06 MVP-ADR-14](documentations/06.%20PortfolioMvpDecisions.md)), so at `http://127.0.0.1:5173` a reload signs you out. If `localhost` reaches another server on your machine, set `APP_CORS_ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173` in `.env` (see [`.env.example`](.env.example)), apply it with `docker compose up -d --wait backend` followed by `docker compose restart frontend` (nginx resolves the backend address only when it starts), and open `http://127.0.0.1:5173`. Mailpit and the backend API work under either name.
 
 Stop the stack with `scripts/dev-down.sh`. Your data is kept; `--purge` also deletes the database, after a confirmation.
 
@@ -64,7 +64,7 @@ Stop the stack with `scripts/dev-down.sh`. Your data is kept; `--purge` also del
 4. **Move money:** back as the customer, deposit and withdraw. Each confirmation sends one request with one `Idempotency-Key`.
 5. **Transfer:** register a second customer the same way. Send it money by its 11-digit wallet number; the confirm step shows the recipient's masked name.
 6. **See a held transfer:** send more than 40,000 THB to a new recipient within a few minutes of other transfers. The transfer shows "Held for review". As compliance, open Transfer reviews to see the score, the rules and both parties, then approve or reject it.
-7. **Freeze a wallet:** sign in as the admin account, open Wallet freeze, and freeze a wallet by customer id with a reason. Customer ids appear on the compliance KYC detail page. The customer sees the wallet as frozen until you unfreeze it.
+7. **Freeze a wallet:** sign in as the admin account and open Wallet management. Find the customer by exact email or by wallet number, enter a reason, choose **Freeze wallet** and confirm. The customer gets an email and sees the wallet as frozen, and money movements are refused, until you choose **Unfreeze wallet** the same way.
 
 ## Tests and checks
 | What | Command |

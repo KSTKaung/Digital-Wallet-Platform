@@ -504,7 +504,7 @@
 | 3 | Sign in again and click **Sign out** | **Expected from the code:** the alert "Sign-out could not be confirmed, so you may still be signed in on this browser." Record exactly what happens |
 | 4 | As ADMIN at `http://localhost:5173`, open the Audit log and choose the Action "Request refused by the CSRF check (CSRF_REFUSED)" | Rows with the action `CSRF_REFUSED`, resource `HTTP_REQUEST`, for steps 2–3 (if the behaviour matches the code) |
 
-**Final expected result:** document the behaviour. If it matches the expectation, PI-01 is confirmed: the README address `127.0.0.1:5173` is not usable for a full session. Raise a documentation or configuration bug for the owner to decide.
+**Final expected result:** document the behaviour. With the default configuration, steps 2–3 behave as expected: `127.0.0.1:5173` is not usable for a full session, which the README now says (PI-01, resolved in PR 16). Optional check: with `APP_CORS_ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173` in `.env` and the backend recreated, the reload keeps the session and **Sign out** is confirmed; record the browser used.
 
 | Actual result | Status | Notes / Bug ID |
 | --- | --- | --- |

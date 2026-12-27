@@ -292,7 +292,7 @@ The engine logs nothing (`IdempotencyEngine.java:80`). Flow: [04 §1](04-algorit
 
 ### 5.6.1 Trust boundaries
 
-Browser → nginx (`127.0.0.1:5173`) → backend (`127.0.0.1:8080`) → PostgreSQL and Mailpit. There is no HTTPS locally, and it is required for any deployment (MVP-ADR-05; doc 06 §4). There are no internal network APIs (MVP-ADR-04). Boundary detail: [01 §6](01-overview-and-scope.md#6-system-and-trust-boundaries).
+Browser → nginx (`http://localhost:5173`, the only browser origin allowed by default; bound to `127.0.0.1`) → backend (`127.0.0.1:8080`) → PostgreSQL and Mailpit. There is no HTTPS locally, and it is required for any deployment (MVP-ADR-05; doc 06 §4). There are no internal network APIs (MVP-ADR-04). Boundary detail: [01 §6](01-overview-and-scope.md#6-system-and-trust-boundaries).
 
 ### 5.6.2 Request filter chain
 
