@@ -3,6 +3,7 @@ package com.portfolio.wallet.transfer.web;
 import com.portfolio.wallet.common.error.ErrorCode;
 import com.portfolio.wallet.common.security.ClientAddresses;
 import com.portfolio.wallet.common.web.ApiError;
+import com.portfolio.wallet.common.web.KnownValues;
 import com.portfolio.wallet.common.web.OpenApiDocumentation;
 import com.portfolio.wallet.common.web.PageResponse;
 import com.portfolio.wallet.transfer.application.TransferCancellationService;
@@ -191,8 +192,10 @@ public class TransferController {
 
   /** {@code {status, ledgerStatus}}. */
   record TransferStatusResponse(
-      String status,
+      @KnownValues({"COMPLETED", "PENDING_REVIEW", "REJECTED", "CANCELLED", "EXPIRED", "BLOCKED"})
+          String status,
       @Schema(nullable = true, description = "POSTED for COMPLETED, otherwise null")
+          @KnownValues({"POSTED"})
           String ledgerStatus) {}
 
   private static UUID subject(Jwt jwt) {

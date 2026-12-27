@@ -1,5 +1,6 @@
 package com.portfolio.wallet.wallet.web;
 
+import com.portfolio.wallet.common.web.KnownValues;
 import com.portfolio.wallet.wallet.application.WalletView;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -10,7 +11,7 @@ import java.time.Instant;
  */
 record WalletResponse(
     String walletNumber,
-    String status,
+    @KnownValues({"ACTIVE", "FROZEN", "CLOSED"}) String status,
     String tier,
     BigDecimal availableBalance,
     BigDecimal reservedBalance,

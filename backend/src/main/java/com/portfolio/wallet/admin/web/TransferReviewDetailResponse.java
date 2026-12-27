@@ -1,6 +1,7 @@
 package com.portfolio.wallet.admin.web;
 
 import com.portfolio.wallet.admin.application.TransferReviewDetail;
+import com.portfolio.wallet.common.web.KnownValues;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -15,7 +16,7 @@ import java.util.UUID;
 record TransferReviewDetailResponse(
     UUID transferId,
     String reference,
-    String status,
+    @KnownValues({"PENDING_REVIEW", "COMPLETED", "REJECTED", "CANCELLED", "EXPIRED"}) String status,
     BigDecimal amount,
     String currency,
     Instant createdAt,
@@ -27,6 +28,7 @@ record TransferReviewDetailResponse(
             description = "REVIEW_DECLINED or WALLET_UNAVAILABLE for REJECTED, otherwise null")
         String rejectionReasonCategory,
     @Schema(nullable = true, description = "POSTED for COMPLETED, otherwise null")
+        @KnownValues({"POSTED"})
         String ledgerStatus,
     Risk risk,
     Party sender,

@@ -1,5 +1,6 @@
 package com.portfolio.wallet.user.web;
 
+import com.portfolio.wallet.common.web.KnownValues;
 import com.portfolio.wallet.user.application.KycApplicationView;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
@@ -11,7 +12,7 @@ import java.util.UUID;
  */
 record KycApplicationResponse(
     UUID id,
-    String status,
+    @KnownValues({"DRAFT", "PENDING_REVIEW", "APPROVED", "REJECTED"}) String status,
     String verificationLevel,
     String documentType,
     String documentReference,

@@ -1,6 +1,7 @@
 package com.portfolio.wallet.admin.web;
 
 import com.portfolio.wallet.admin.application.CustomerSearchSummary;
+import com.portfolio.wallet.common.web.KnownValues;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.UUID;
@@ -21,15 +22,14 @@ record CustomerSummaryResponse(
                 "The first name and the initial of the last name, e.g. Somchai J.; null before"
                     + " KYC approval")
         String maskedLegalName,
-    @Schema(description = "ACTIVE, FROZEN or SUSPENDED") String accountStatus,
-    @Schema(description = "NONE (no application), DRAFT, PENDING_REVIEW, APPROVED or REJECTED")
-        String kycStatus,
+    @KnownValues({"ACTIVE", "FROZEN", "SUSPENDED"}) String accountStatus,
+    @KnownValues({"NONE", "DRAFT", "PENDING_REVIEW", "APPROVED", "REJECTED"}) String kycStatus,
     @Schema(nullable = true, description = "The customer's wallet; null when there is none")
         CustomerWalletSummary wallet) {
 
   record CustomerWalletSummary(
       @Schema(description = "******* and the last 4 digits") String maskedWalletNumber,
-      @Schema(description = "ACTIVE, FROZEN or CLOSED") String status,
+      @KnownValues({"ACTIVE", "FROZEN", "CLOSED"}) String status,
       @Schema(description = "BASIC or VERIFIED") String tier,
       Instant createdAt) {}
 

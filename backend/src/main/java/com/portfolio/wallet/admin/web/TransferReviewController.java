@@ -51,7 +51,7 @@ import org.springframework.web.bind.annotation.RestController;
  * 415 UNSUPPORTED_MEDIA_TYPE}, by the global JSON handling, also after the deadline. Such a request
  * expires nothing; the transfer stays held until a valid action or the expiry job decides it.
  */
-@Tag(name = "Admin", description = "Staff: KYC decisions, transfer reviews, wallet freeze")
+@Tag(name = AdminTag.NAME, description = AdminTag.DESCRIPTION)
 @SecurityRequirement(name = OpenApiDocumentation.BEARER)
 @RestController
 @RequestMapping("/api/v1/admin/transfer-reviews")

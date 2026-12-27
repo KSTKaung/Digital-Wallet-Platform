@@ -1,5 +1,6 @@
 package com.portfolio.wallet.transaction.web;
 
+import com.portfolio.wallet.common.web.KnownValues;
 import com.portfolio.wallet.transaction.application.TransactionView;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
@@ -18,7 +19,7 @@ record TransactionResponse(
     BigDecimal amount,
     String currency,
     Instant postedAt,
-    String ledgerStatus,
+    @KnownValues({"POSTED"}) String ledgerStatus,
     @Schema(
             nullable = true,
             description =

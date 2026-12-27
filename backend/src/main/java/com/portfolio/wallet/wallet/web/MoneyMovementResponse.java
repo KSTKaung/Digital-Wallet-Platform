@@ -1,5 +1,6 @@
 package com.portfolio.wallet.wallet.web;
 
+import com.portfolio.wallet.common.web.KnownValues;
 import com.portfolio.wallet.wallet.application.MoneyMovementView;
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -13,9 +14,9 @@ record MoneyMovementResponse(
     UUID id,
     String walletNumber,
     BigDecimal amount,
-    String status,
+    @KnownValues({"COMPLETED"}) String status,
     String reference,
-    String ledgerStatus) {
+    @KnownValues({"POSTED"}) String ledgerStatus) {
 
   static MoneyMovementResponse from(MoneyMovementView view) {
     return new MoneyMovementResponse(

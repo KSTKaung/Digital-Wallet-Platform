@@ -6,6 +6,8 @@ import com.portfolio.wallet.common.web.OpenApiDocumentation;
 import com.portfolio.wallet.wallet.application.WalletLookupService;
 import com.portfolio.wallet.wallet.application.WalletLookupView;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -52,7 +54,13 @@ public class WalletLookupController {
   @GetMapping("/lookup")
   WalletLookupResponse lookup(
       @AuthenticationPrincipal Jwt jwt,
-      @RequestParam("walletNumber") String walletNumber,
+      @Parameter(
+              description =
+                  "The exact 11-digit wallet number; another format is a 400, neither counted nor"
+                      + " audited",
+              schema = @Schema(type = "string", pattern = "^[0-9]{11}$"))
+          @RequestParam("walletNumber")
+          String walletNumber,
       HttpServletRequest request) {
     WalletLookupView view =
         lookups.lookup(UUID.fromString(jwt.getSubject()), walletNumber, request.getRemoteAddr());

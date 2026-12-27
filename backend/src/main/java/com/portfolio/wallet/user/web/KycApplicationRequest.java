@@ -1,5 +1,6 @@
 package com.portfolio.wallet.user.web;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -20,8 +21,22 @@ record KycApplicationRequest(
             regexp = RequestText.NO_CONTROL_CHARACTERS,
             message = RequestText.NO_CONTROL_CHARACTERS_MESSAGE)
         String documentReference,
-    @NotBlank @Size(max = 100) @LegalNamePart String firstName,
-    @NotBlank @Size(max = 100) @LegalNamePart String lastName) {
+    @NotBlank
+        @Size(max = 100)
+        @LegalNamePart
+        @Schema(
+            description =
+                "A legal name part: at least one letter, and no control or format character except"
+                    + " a zero-width joiner or non-joiner between two letters or combining marks")
+        String firstName,
+    @NotBlank
+        @Size(max = 100)
+        @LegalNamePart
+        @Schema(
+            description =
+                "A legal name part: at least one letter, and no control or format character except"
+                    + " a zero-width joiner or non-joiner between two letters or combining marks")
+        String lastName) {
 
   @Override
   public String toString() {

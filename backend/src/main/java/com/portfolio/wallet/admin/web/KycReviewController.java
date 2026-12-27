@@ -7,6 +7,8 @@ import com.portfolio.wallet.common.web.PageResponse;
 import com.portfolio.wallet.user.application.KycReviewPage;
 import com.portfolio.wallet.user.application.KycReviewService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -30,7 +32,7 @@ import org.springframework.web.bind.annotation.RestController;
  * MVP-ADR-12). {@code SecurityConfig} admits only {@code COMPLIANCE_OFFICER} to this path before
  * any body is read; the annotation is the second layer. The reviewer is the JWT subject.
  */
-@Tag(name = "Admin", description = "Staff: KYC decisions, transfer reviews, wallet freeze")
+@Tag(name = AdminTag.NAME, description = AdminTag.DESCRIPTION)
 @SecurityRequirement(name = OpenApiDocumentation.BEARER)
 @RestController
 @RequestMapping("/api/v1/admin/kyc/applications")
@@ -61,7 +63,13 @@ public class KycReviewController {
       when = "status other than PENDING_REVIEW, APPROVED or REJECTED")
   @GetMapping
   PageResponse<KycReviewSummaryResponse> list(
-      @RequestParam(defaultValue = "PENDING_REVIEW") String status,
+      @Parameter(
+              schema =
+                  @Schema(
+                      allowableValues = {"PENDING_REVIEW", "APPROVED", "REJECTED"},
+                      defaultValue = "PENDING_REVIEW"))
+          @RequestParam(defaultValue = "PENDING_REVIEW")
+          String status,
       @RequestParam(defaultValue = "0") @Min(0) int page,
       @RequestParam(defaultValue = "20") @Min(1) @Max(MAX_PAGE_SIZE) int size) {
     KycReviewPage result = reviews.list(status, page, size);

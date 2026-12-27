@@ -24,7 +24,11 @@ import java.math.BigDecimal;
  */
 record DepositRequest(
     @NotNull BigDecimal amount,
-    @NotNull String currency,
+    @NotNull
+        @Schema(
+            allowableValues = "THB",
+            description = "THB only; another value is CURRENCY_MISMATCH")
+        String currency,
     @Size(max = 100)
         @Pattern(
             regexp = RequestText.NO_CONTROL_CHARACTERS,

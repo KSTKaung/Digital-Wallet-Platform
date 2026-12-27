@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
  * SecurityConfig} admits only {@code ADMIN}; the annotation is the second layer. Read-only and
  * never cached (Spring Security's {@code Cache-Control: no-store}).
  */
-@Tag(name = "Admin", description = "Staff: KYC decisions, transfer reviews, wallet freeze")
+@Tag(name = AdminTag.NAME, description = AdminTag.DESCRIPTION)
 @SecurityRequirement(name = OpenApiDocumentation.BEARER)
 @RestController
 @PreAuthorize("hasRole('ADMIN')")

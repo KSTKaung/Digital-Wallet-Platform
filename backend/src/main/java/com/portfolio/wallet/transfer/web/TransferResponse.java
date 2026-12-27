@@ -1,5 +1,6 @@
 package com.portfolio.wallet.transfer.web;
 
+import com.portfolio.wallet.common.web.KnownValues;
 import com.portfolio.wallet.transfer.application.TransferView;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
@@ -22,7 +23,8 @@ import java.util.UUID;
 record TransferResponse(
     UUID id,
     String reference,
-    String status,
+    @KnownValues({"COMPLETED", "PENDING_REVIEW", "REJECTED", "CANCELLED", "EXPIRED", "BLOCKED"})
+        String status,
     String direction,
     BigDecimal amount,
     String currency,
@@ -35,6 +37,7 @@ record TransferResponse(
         Instant reviewExpiresAt,
     Instant createdAt,
     @Schema(nullable = true, description = "POSTED for COMPLETED, otherwise null")
+        @KnownValues({"POSTED"})
         String ledgerStatus) {
 
   /** The other party, masked (MVP-ADR-20; Q8). */

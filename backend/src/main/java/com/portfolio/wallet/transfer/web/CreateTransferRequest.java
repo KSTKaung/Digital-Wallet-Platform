@@ -1,5 +1,6 @@
 package com.portfolio.wallet.transfer.web;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import java.math.BigDecimal;
@@ -19,7 +20,11 @@ record CreateTransferRequest(
         @Pattern(regexp = RequestText.WALLET_NUMBER, message = RequestText.WALLET_NUMBER_MESSAGE)
         String receiverWalletNumber,
     @NotNull BigDecimal amount,
-    @NotNull String currency,
+    @NotNull
+        @Schema(
+            allowableValues = "THB",
+            description = "THB only; another value is CURRENCY_MISMATCH")
+        String currency,
     @Pattern(
             regexp = RequestText.AT_MOST_140_CHARACTERS,
             message = RequestText.AT_MOST_140_CHARACTERS_MESSAGE)

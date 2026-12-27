@@ -1,6 +1,7 @@
 package com.portfolio.wallet.admin.web;
 
 import com.portfolio.wallet.admin.application.InvestigationReviewDetail;
+import com.portfolio.wallet.common.web.KnownValues;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -25,7 +26,7 @@ record InvestigationDetailResponse(
 
   record Investigation(
       UUID id,
-      @Schema(description = "OPEN or CLOSED") String status,
+      @KnownValues({"OPEN", "CLOSED"}) String status,
       Instant openedAt,
       @Schema(nullable = true, description = "Null while OPEN; set by the server when it closes")
           Instant closedAt,
@@ -66,7 +67,11 @@ record InvestigationDetailResponse(
           String code,
       int weight) {}
 
-  record InvestigationTransfer(UUID transferId, String reference, String status) {}
+  record InvestigationTransfer(
+      UUID transferId,
+      String reference,
+      @KnownValues({"COMPLETED", "PENDING_REVIEW", "REJECTED", "CANCELLED", "EXPIRED", "BLOCKED"})
+          String status) {}
 
   record InvestigationSender(UUID customerId, String firstName, String lastName) {
 
