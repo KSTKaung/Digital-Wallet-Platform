@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { setSession } from '../../auth/tokenStore';
 import { formatBangkokDateTime } from '../../format/dateTime';
 import { errorResponse, jsonResponse, makeJwt, stubFetch } from '../../test/http';
+import { FIGURES } from '../../test/adminDashboardFixtures';
 import { OPEN_ITEM } from '../../test/investigationFixtures';
 import { ADMIN, COMPLIANCE, PENDING_SUMMARY } from '../../test/kycReviewFixtures';
 import { renderRoute } from '../../test/render';
@@ -15,6 +16,8 @@ const TRANSFERS = '/api/v1/admin/transfer-reviews';
 const INVESTIGATIONS = '/api/v1/admin/investigations';
 const BOTH = makeJwt({ sub: 'staff-b1', roles: ['ADMIN', 'COMPLIANCE_OFFICER'], sid: 'sb' });
 
+const DASHBOARD = '/api/v1/admin/dashboard';
+
 type Routes = Parameters<typeof stubFetch>[0];
 
 function stubs(extra: Routes = {}) {
@@ -24,6 +27,7 @@ function stubs(extra: Routes = {}) {
     [`GET ${KYC}`]: () => jsonResponse(200, page([PENDING_SUMMARY], 0, 3, 3)),
     [`GET ${TRANSFERS}`]: () => jsonResponse(200, page([OVERDUE_ITEM, PENDING_ITEM], 0, 2, 1)),
     [`GET ${INVESTIGATIONS}`]: () => jsonResponse(200, page([OPEN_ITEM], 0, 1, 1)),
+    [`GET ${DASHBOARD}`]: () => jsonResponse(200, FIGURES),
     ...extra,
   });
 }
@@ -233,13 +237,51 @@ describe('StaffDashboard (COMPLIANCE_OFFICER)', () => {
   });
 });
 
+function row(region: ReturnType<typeof card>, label: string) {
+  const term = region.getByText(label);
+  return term.closest('div') as HTMLElement;
+}
+
 describe('StaffDashboard (ADMIN)', () => {
-  it('shows task cards without counts and calls no staff API', async () => {
+  it('shows the server figures and the task cards from one read only', async () => {
     setSession(ADMIN, 900);
-    const http = stubs();
+    const http = stubs({ [`GET ${DASHBOARD}`]: () => jsonResponse(200, FIGURES) });
     renderRoute('/admin');
 
-    expect(await screen.findByText('The service is up')).toBeInTheDocument();
+    const customers = await screen.findByRole('region', { name: 'Customers' });
+    expect(within(customers).getByText('1,234')).toBeInTheDocument();
+    expect(row(card('Customers'), 'Frozen wallets')).toHaveTextContent('3');
+    expect(row(card('Customers'), 'Waiting for email verification')).toHaveTextContent('2');
+
+    const today = card("Today's completed movements");
+    expect(today.getByText(/2026-12-27/)).toBeInTheDocument();
+    const deposits = today.getByRole('row', { name: /Deposits/ });
+    expect(deposits).toHaveTextContent('12');
+    expect(deposits).toHaveTextContent('15,000.50');
+    expect(today.getByRole('row', { name: /Transfers/ })).toHaveTextContent('0.01');
+
+    const notCompleted = card('Transfers not completed today');
+    expect(row(notCompleted, 'Rejected by staff')).toHaveTextContent('1');
+    expect(row(notCompleted, 'Expired without a decision')).toHaveTextContent('2');
+    expect(row(notCompleted, 'Cancelled by the sender')).toHaveTextContent('3');
+    expect(row(notCompleted, 'Refused by a risk block')).toHaveTextContent('4');
+    expect(notCompleted.queryByText(/failed/i)).not.toBeInTheDocument();
+
+    const waiting = card('Waiting now');
+    expect(row(waiting, 'KYC applications to review')).toHaveTextContent('5');
+    expect(row(waiting, 'Emails that could not be sent')).toHaveTextContent('8');
+
+    const reconciliation = card('Reconciliation');
+    expect(reconciliation.getByText('Completed: 3 mismatches')).toBeInTheDocument();
+    const checks = reconciliation.getAllByRole('term').map((term) => term.textContent);
+    expect(checks).toEqual(['Check 2', 'Ledger total (debits equal credits)']);
+    expect(
+      reconciliation.getByText(/details of each mismatch are in the service log/),
+    ).toBeVisible();
+
+    expect(screen.getByText(/^Updated/)).toHaveTextContent(
+      formatBangkokDateTime('2026-12-27T05:00:00Z') ?? 'a Bangkok time',
+    );
     expect(
       card('Wallet management').getByRole('link', { name: 'Go to Wallet management' }),
     ).toHaveAttribute('href', '/admin/customers');
@@ -247,9 +289,92 @@ describe('StaffDashboard (ADMIN)', () => {
       'href',
       '/admin/audit-log',
     );
-    expect(card('Administration').getByText(/not available yet/)).toBeInTheDocument();
+    expect(screen.queryByText(/not available yet/)).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Reviews' })).not.toBeInTheDocument();
-    expect(adminCalls(http)).toHaveLength(0);
+    // One read: no queue reads and no audit-log read (B9-Q3).
+    expect(adminCalls(http).map((call) => call.path)).toEqual([DASHBOARD]);
+  });
+
+  it('says when no reconciliation run has finished', async () => {
+    setSession(ADMIN, 900);
+    stubs({
+      [`GET ${DASHBOARD}`]: () => jsonResponse(200, { ...FIGURES, reconciliation: null }),
+    });
+    renderRoute('/admin');
+    await screen.findByRole('region', { name: 'Reconciliation' });
+    expect(
+      await card('Reconciliation').findByText(/No reconciliation run has finished/),
+    ).toBeInTheDocument();
+  });
+
+  it('shows a run that did not complete', async () => {
+    setSession(ADMIN, 900);
+    stubs({
+      [`GET ${DASHBOARD}`]: () =>
+        jsonResponse(200, {
+          ...FIGURES,
+          reconciliation: {
+            ...FIGURES.reconciliation,
+            completed: false,
+            mismatches: 0,
+            mismatchesByCheck: {},
+          },
+        }),
+    });
+    renderRoute('/admin');
+    await screen.findByRole('region', { name: 'Reconciliation' });
+    expect(await card('Reconciliation').findByText('Did not complete')).toBeInTheDocument();
+    expect(card('Reconciliation').queryAllByRole('term')).toHaveLength(0);
+  });
+
+  it('shows one error for a failed read and recovers on Try again', async () => {
+    const user = userEvent.setup({ delay: null });
+    setSession(ADMIN, 900);
+    const http = stubs({
+      [`GET ${DASHBOARD}`]: [
+        () => errorResponse(500, 'SYSTEM_ERROR'),
+        () => jsonResponse(200, FIGURES),
+      ],
+    });
+    renderRoute('/admin');
+
+    const administration = card('Administration');
+    expect(await administration.findByRole('alert')).toHaveTextContent('Something went wrong');
+    expect(administration.getAllByRole('alert')).toHaveLength(1);
+    // The task cards stay usable.
+    expect(card('Audit log').getByRole('link', { name: 'Go to Audit log' })).toBeInTheDocument();
+
+    await user.click(administration.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByRole('region', { name: 'Customers' })).toBeInTheDocument();
+    expect(http.callsTo('GET', DASHBOARD)).toHaveLength(2);
+  });
+
+  it('reloads on Refresh and on window focus, and keeps the figures when a refresh fails', async () => {
+    const user = userEvent.setup({ delay: null });
+    setSession(ADMIN, 900);
+    const http = stubs({
+      [`GET ${DASHBOARD}`]: [
+        () => jsonResponse(200, FIGURES),
+        () => jsonResponse(200, { ...FIGURES, customers: { ...FIGURES.customers, active: 1300 } }),
+        () => errorResponse(500, 'SYSTEM_ERROR'),
+      ],
+    });
+    renderRoute('/admin');
+    await screen.findByRole('region', { name: 'Customers' });
+    expect(card('Customers').getByText('1,234')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(await card('Customers').findByText('1,300')).toBeInTheDocument();
+
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    expect(
+      await card('Administration').findByText(/administration figures could not be refreshed/),
+    ).toBeInTheDocument();
+    expect(card('Customers').getByText('1,300')).toBeInTheDocument();
+    expect(http.callsTo('GET', DASHBOARD)).toHaveLength(3);
   });
 });
 

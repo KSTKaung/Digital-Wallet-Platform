@@ -5,6 +5,11 @@ import {
   listTransferReviews,
   type TransferReviewSummary,
 } from '../../api/admin';
+import {
+  getAdminDashboard,
+  type AdminDashboard,
+  type AdminReconciliation,
+} from '../../api/adminDashboard';
 import { STAFF_ERROR_OVERRIDES } from '../../api/errorMessages';
 import { listInvestigations } from '../../api/investigations';
 import { useAuth } from '../../auth/authContext';
@@ -21,24 +26,31 @@ import { StatusChip } from '../../components/StatusChip';
 import { LINK_CLASSES } from '../../components/SubmitButton';
 import { formatMoney } from '../../format/money';
 import {
-  ADMIN_METRICS_NOTE,
+  ADMIN_FIGURES_NOTE,
+  checkLabel,
   counted,
   countOverdue,
   DASHBOARD_SNAPSHOT_NOTE,
   DASHBOARD_TITLE,
   HELD_TRANSFER_SAMPLE_SIZE,
+  mismatchesByCheck,
+  MOVEMENT_LABELS,
   NEXT_TO_REVIEW_COUNT,
+  NO_RECONCILIATION_RUN,
+  NOT_COMPLETED_LABELS,
   NOTHING_WAITING,
   overdueText,
+  RECONCILIATION_NOTE,
+  reconciliationOutcome,
 } from './dashboardText';
 import { ADMIN_ROLES, COMPLIANCE_ROLES, STAFF_NAV_ITEMS } from './staffNav';
 import { isOverdue, OVERDUE_LABEL } from './transferReviewText';
 
 /**
  * `/admin` (both staff roles): the staff landing page (documentations/08 §4H.11). One section per
- * staff role the user holds. COMPLIANCE_OFFICER: counts from the three queue reads; ADMIN: task
- * cards only, as no summary read exists for that role (gap G2) and every audit-log read writes an
- * audit row (B9-Q3). Refreshed by a button and on window focus (D7), never polled.
+ * staff role the user holds. COMPLIANCE_OFFICER: counts from the three queue reads; ADMIN: the
+ * figures of GET /admin/dashboard (MVP-ADR-30; gap G2) and the task cards; no audit-log read, as
+ * every one writes an audit row (B9-Q3). Refreshed by a button and on window focus (D7), never polled.
  */
 export function StaffDashboard() {
   const { hasRole } = useAuth();
@@ -334,15 +346,53 @@ function NextToReview({ items, checkedAt }: { items: TransferReviewSummary[]; ch
   );
 }
 
+const readAdminFigures = timed((signal) => getAdminDashboard(signal));
+
+/**
+ * ADMIN (documentations/06 MVP-ADR-30; doc 08 §4S): the figures of one server read, in one
+ * snapshot, so one load for the section: a skeleton, then the cards; a failed first load shows one
+ * error with "Try again"; a failed refresh keeps the figures with a RefreshFailed line. The task
+ * cards stay below.
+ */
 function AdminSection() {
+  const figures = useLoad(readAdminFigures);
+  const { load, refreshError, retry, reload, refreshing } = figures;
+
   return (
     <section aria-labelledby="dashboard-admin-heading" className="space-y-4">
-      <div className="space-y-1">
-        <h2 id="dashboard-admin-heading" className="text-lg font-semibold text-slate-900">
-          Administration
-        </h2>
-        <p className="text-sm text-slate-600">{ADMIN_METRICS_NOTE}</p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="space-y-1">
+          <h2 id="dashboard-admin-heading" className="text-lg font-semibold text-slate-900">
+            Administration
+          </h2>
+          {load.kind === 'loaded' && (
+            <p className="text-sm text-slate-600">
+              Updated <BangkokTime value={load.data.value.asOf} />. {ADMIN_FIGURES_NOTE}
+            </p>
+          )}
+        </div>
+        {load.kind === 'loaded' && <RefreshButton onClick={reload} busy={refreshing} />}
       </div>
+      {load.kind === 'loading' && <LoadingSkeleton label="Loading the administration figures…" />}
+      {load.kind === 'error' && (
+        <LoadErrorNotice error={load.error} overrides={STAFF_ERROR_OVERRIDES}>
+          <Button variant="secondary" size="sm" onClick={retry} className="mt-2">
+            Try again
+          </Button>
+        </LoadErrorNotice>
+      )}
+      {load.kind === 'loaded' && (
+        <>
+          {refreshError && (
+            <RefreshFailed
+              error={refreshError.error}
+              what="administration figures"
+              overrides={STAFF_ERROR_OVERRIDES}
+            />
+          )}
+          <AdminFigures figures={load.data.value} />
+        </>
+      )}
       <div className="grid gap-4 lg:grid-cols-2">
         <TaskCard
           id="dashboard-wallets"
@@ -358,6 +408,154 @@ function AdminSection() {
         />
       </div>
     </section>
+  );
+}
+
+function count(value: number): string {
+  return value.toLocaleString('en-US');
+}
+
+/** Label and figure pairs, figures right-aligned. */
+function Counts({ rows }: { rows: readonly { label: string; value: number }[] }) {
+  return (
+    <dl className="divide-y divide-slate-200 text-sm">
+      {rows.map((row) => (
+        <div key={row.label} className="flex justify-between gap-4 py-1.5">
+          <dt className="text-slate-700">{row.label}</dt>
+          <dd className="font-medium text-slate-900 tabular-nums">{count(row.value)}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function StatCard({
+  id,
+  title,
+  description,
+  children,
+}: {
+  id: string;
+  title: string;
+  description?: string;
+  children: ReactNode;
+}) {
+  const headingId = `${id}-heading`;
+  return (
+    <Card aria-labelledby={headingId} className="flex flex-col">
+      <CardHeader id={headingId} title={title} headingLevel={3} description={description} />
+      <div className="flex-1 space-y-3">{children}</div>
+    </Card>
+  );
+}
+
+function AdminFigures({ figures }: { figures: AdminDashboard }) {
+  const { customers, wallets, today, attention, reconciliation } = figures;
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <StatCard id="dashboard-customers" title="Customers">
+        <Figure value={count(customers.active)} detail="active customer accounts" />
+        <Counts
+          rows={[
+            { label: 'Waiting for email verification', value: customers.pendingVerification },
+            { label: 'Frozen accounts', value: customers.frozen },
+            { label: 'Suspended accounts', value: customers.suspended },
+            { label: 'Active wallets', value: wallets.active },
+            { label: 'Frozen wallets', value: wallets.frozen },
+          ]}
+        />
+      </StatCard>
+      <StatCard
+        id="dashboard-today"
+        title="Today's completed movements"
+        description={`Posted to the ledger on ${figures.businessDay} (Bangkok time).`}
+      >
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <caption className="sr-only">Completed movements today, by type</caption>
+            <thead>
+              <tr className="border-b border-slate-300 text-slate-600">
+                <th scope="col" className="py-2 pr-4 font-medium">
+                  Type
+                </th>
+                <th scope="col" className="py-2 pr-4 text-right font-medium">
+                  Count
+                </th>
+                <th scope="col" className="py-2 text-right font-medium">
+                  Amount
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {(Object.keys(MOVEMENT_LABELS) as (keyof typeof MOVEMENT_LABELS)[]).map((type) => (
+                <tr key={type} className="border-b border-slate-200 last:border-0">
+                  <th scope="row" className="py-2 pr-4 font-normal text-slate-700">
+                    {MOVEMENT_LABELS[type]}
+                  </th>
+                  <td className="py-2 pr-4 text-right tabular-nums">{count(today[type].count)}</td>
+                  <td className="py-2 text-right whitespace-nowrap tabular-nums">
+                    {formatMoney(today[type].amount, figures.currency)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </StatCard>
+      <StatCard
+        id="dashboard-not-completed"
+        title="Transfers not completed today"
+        description="Each outcome separately; none of these moved money."
+      >
+        <Counts
+          rows={(Object.keys(NOT_COMPLETED_LABELS) as (keyof typeof NOT_COMPLETED_LABELS)[]).map(
+            (key) => ({ label: NOT_COMPLETED_LABELS[key], value: today[key] }),
+          )}
+        />
+      </StatCard>
+      <StatCard
+        id="dashboard-waiting"
+        title="Waiting now"
+        description="Reviews and investigations are decided by compliance officers."
+      >
+        <Counts
+          rows={[
+            { label: 'KYC applications to review', value: attention.pendingKyc },
+            { label: 'Held transfers to review', value: attention.heldTransfers },
+            { label: 'Open investigations', value: attention.openInvestigations },
+            { label: 'Emails that could not be sent', value: attention.failedEmails },
+          ]}
+        />
+      </StatCard>
+      <StatCard id="dashboard-reconciliation" title="Reconciliation">
+        {reconciliation ? (
+          <ReconciliationRun run={reconciliation} />
+        ) : (
+          <p className="text-sm text-slate-700">{NO_RECONCILIATION_RUN}</p>
+        )}
+      </StatCard>
+    </div>
+  );
+}
+
+function ReconciliationRun({ run }: { run: AdminReconciliation }) {
+  const checks = mismatchesByCheck(run);
+  const tone = !run.completed || run.mismatches > 0 ? 'danger' : 'success';
+  return (
+    <>
+      <p className="text-sm text-slate-700">
+        Last run finished <BangkokTime value={run.finishedAt} />
+      </p>
+      <p>
+        <StatusChip tone={tone}>{reconciliationOutcome(run)}</StatusChip>
+      </p>
+      {checks.length > 0 && (
+        <Counts
+          rows={checks.map(({ check, count }) => ({ label: checkLabel(check), value: count }))}
+        />
+      )}
+      <p className="text-sm text-slate-600">{RECONCILIATION_NOTE}</p>
+    </>
   );
 }
 

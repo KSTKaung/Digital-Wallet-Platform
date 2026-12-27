@@ -1,6 +1,7 @@
 // The staff Dashboard (documentations/08 §4H.11, B9-Q2): counts from the queue reads that exist.
-// Every figure is a server answer; aggregates the API does not offer are gap G2, never estimated.
+// Every figure is a server answer, never estimated.
 
+import type { AdminReconciliation } from '../../api/adminDashboard';
 import type { TransferReviewSummary } from '../../api/admin';
 import { isOverdue } from './transferReviewText';
 
@@ -50,5 +51,58 @@ export const NOTHING_WAITING = 'Nothing waiting.';
 export const DASHBOARD_SNAPSHOT_NOTE =
   'The figures are as of the time shown. Refresh, or come back to this window, to update them.';
 
-export const ADMIN_METRICS_NOTE =
-  'Customer and transaction totals are not available yet: the service offers no summary figures for administrators.';
+// ADMIN figures (documentations/06 MVP-ADR-30; doc 08 §4S): server counts and exact sums.
+
+export const ADMIN_FIGURES_NOTE =
+  'Counts and totals from one reading of the service. Today is the current day in Bangkok time.';
+
+/** P18-Q3: each outcome with its own label, never one "failed" total. */
+export const NOT_COMPLETED_LABELS = {
+  transfersRejected: 'Rejected by staff',
+  transfersExpired: 'Expired without a decision',
+  transfersCancelled: 'Cancelled by the sender',
+  riskBlocks: 'Refused by a risk block',
+} as const;
+
+export const MOVEMENT_LABELS = {
+  deposits: 'Deposits',
+  withdrawals: 'Withdrawals',
+  transfers: 'Transfers',
+} as const;
+
+export const NO_RECONCILIATION_RUN =
+  'No reconciliation run has finished since the service started. The first run starts a few minutes after a start, then every hour.';
+
+export const RECONCILIATION_NOTE =
+  'This is the last run since the service started. The details of each mismatch are in the service log.';
+
+/** "Completed: no mismatches" / "Completed: 3 mismatches" / "Did not complete". */
+export function reconciliationOutcome(run: AdminReconciliation): string {
+  if (!run.completed) {
+    return 'Did not complete';
+  }
+  return run.mismatches === 0
+    ? 'Completed: no mismatches'
+    : `Completed: ${counted(run.mismatches, 'mismatch', 'mismatches')}`;
+}
+
+/**
+ * The checks with mismatches, in check order (1–5, then SUM). A check this screen does not know
+ * yet sorts after the numbered checks and before SUM, by name, so the order never depends on the
+ * order of the response.
+ */
+export function mismatchesByCheck(run: AdminReconciliation): { check: string; count: number }[] {
+  const rank = (check: string) => (check === 'SUM' ? 2 : /^\d+$/.test(check) ? 0 : 1);
+  return Object.entries(run.mismatchesByCheck ?? {})
+    .map(([check, count]) => ({ check, count }))
+    .sort(
+      (a, b) =>
+        rank(a.check) - rank(b.check) ||
+        Number(a.check) - Number(b.check) ||
+        a.check.localeCompare(b.check),
+    );
+}
+
+export function checkLabel(check: string): string {
+  return check === 'SUM' ? 'Ledger total (debits equal credits)' : `Check ${check}`;
+}

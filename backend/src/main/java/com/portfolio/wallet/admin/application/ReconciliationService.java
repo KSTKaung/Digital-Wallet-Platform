@@ -57,6 +57,12 @@ import org.springframework.transaction.support.TransactionTemplate;
  * the snapshot is held for the length of the reads only, the comparison runs after it closed. Sized
  * for the MVP, not for paging; see documentations/06 MVP-ADR-03 "Known MVP limits".
  *
+ * <h2>Last run</h2>
+ *
+ * Each run that ends, completed or failed, is kept as this instance's {@link LastReconciliation}
+ * (counts per check only) for the admin dashboard (MVP-ADR-30). A {@link VirtualMachineError} is
+ * not recorded.
+ *
  * <h2>Logging</h2>
  *
  * Each mismatch at ERROR, under the fixed alert key {@link #MISMATCH_LOG RECONCILIATION_MISMATCH}
@@ -97,6 +103,7 @@ public class ReconciliationService {
   private final LedgerReconciliationReads ledger;
   private final TransactionTimeouts timeouts;
   private final TransactionTemplate snapshot;
+  private final LastReconciliation last;
 
   ReconciliationService(
       WalletReconciliationReads wallets,
@@ -104,7 +111,8 @@ public class ReconciliationService {
       RiskReconciliationReads reviews,
       LedgerReconciliationReads ledger,
       TransactionTimeouts timeouts,
-      PlatformTransactionManager transactionManager) {
+      PlatformTransactionManager transactionManager,
+      LastReconciliation last) {
     this.wallets = Objects.requireNonNull(wallets, "wallets");
     this.transfers = Objects.requireNonNull(transfers, "transfers");
     this.reviews = Objects.requireNonNull(reviews, "reviews");
@@ -113,6 +121,7 @@ public class ReconciliationService {
     this.snapshot = new TransactionTemplate(transactionManager);
     this.snapshot.setReadOnly(true);
     this.snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+    this.last = Objects.requireNonNull(last, "last");
   }
 
   /**
@@ -146,13 +155,16 @@ public class ReconciliationService {
           report.countsByCheck(),
           read.rowsRead(),
           (System.nanoTime() - started) / 1_000_000);
+      last.record(report);
       return report;
     } catch (Throwable e) {
       log.error(FAILURE_LOG, e.getClass().getName(), sqlState(e));
       if (e instanceof VirtualMachineError fatal) {
         throw fatal;
       }
-      return ReconciliationReport.failed();
+      ReconciliationReport failed = ReconciliationReport.failed();
+      last.record(failed);
+      return failed;
     }
   }
 

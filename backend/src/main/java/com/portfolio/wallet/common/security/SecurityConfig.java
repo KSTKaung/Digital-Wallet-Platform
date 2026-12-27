@@ -105,8 +105,13 @@ public class SecurityConfig {
     "/api/v1/admin/kyc/**", "/api/v1/admin/transfer-reviews/**", "/api/v1/admin/investigations/**"
   };
 
-  /** Wallet freeze and unfreeze (MVP-ADR-10 amendment). */
-  private static final String[] ADMIN_PATHS = {"/api/v1/admin/customers/**"};
+  /**
+   * Wallet freeze and unfreeze (MVP-ADR-10 amendment), customer search (MVP-ADR-29) and the admin
+   * dashboard (MVP-ADR-30).
+   */
+  private static final String[] ADMIN_PATHS = {
+    "/api/v1/admin/customers/**", "/api/v1/admin/dashboard"
+  };
 
   /**
    * The staff audit-log read (MVP-ADR-28; documentations/08 §4K): both staff roles, each limited to

@@ -1,6 +1,181 @@
 {
   "components" : {
     "schemas" : {
+      "AdminDashboard" : {
+        "properties" : {
+          "asOf" : {
+            "description" : "When the figures were read",
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "attention" : {
+            "$ref" : "#/components/schemas/AdminDashboardAttention"
+          },
+          "businessDay" : {
+            "description" : "The Asia/Bangkok day the today figures cover",
+            "example" : "2026-12-27",
+            "format" : "date",
+            "type" : "string"
+          },
+          "currency" : {
+            "example" : "THB",
+            "type" : "string"
+          },
+          "customers" : {
+            "$ref" : "#/components/schemas/AdminDashboardCustomers"
+          },
+          "reconciliation" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/AdminDashboardReconciliation"
+            }, {
+              "type" : "null"
+            } ],
+            "description" : "This instance's last reconciliation run; null before the first run"
+          },
+          "today" : {
+            "$ref" : "#/components/schemas/AdminDashboardToday"
+          },
+          "wallets" : {
+            "$ref" : "#/components/schemas/AdminDashboardWallets"
+          }
+        },
+        "required" : [ "asOf", "attention", "businessDay", "currency", "customers", "reconciliation", "today", "wallets" ],
+        "type" : "object"
+      },
+      "AdminDashboardActivity" : {
+        "description" : "Completed movements of one type",
+        "properties" : {
+          "amount" : {
+            "example" : 1500.0,
+            "type" : "number"
+          },
+          "count" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "amount", "count" ],
+        "type" : "object"
+      },
+      "AdminDashboardAttention" : {
+        "properties" : {
+          "failedEmails" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "heldTransfers" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "openInvestigations" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "pendingKyc" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "failedEmails", "heldTransfers", "openInvestigations", "pendingKyc" ],
+        "type" : "object"
+      },
+      "AdminDashboardCustomers" : {
+        "description" : "Customer accounts per status",
+        "properties" : {
+          "active" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "frozen" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "pendingVerification" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "suspended" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "active", "frozen", "pendingVerification", "suspended" ],
+        "type" : "object"
+      },
+      "AdminDashboardReconciliation" : {
+        "properties" : {
+          "completed" : {
+            "type" : "boolean"
+          },
+          "finishedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "mismatches" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "mismatchesByCheck" : {
+            "additionalProperties" : {
+              "format" : "int64",
+              "type" : "integer"
+            },
+            "description" : "Mismatches per check (1–5, SUM); empty when none",
+            "type" : "object"
+          }
+        },
+        "required" : [ "completed", "finishedAt", "mismatches", "mismatchesByCheck" ],
+        "type" : "object"
+      },
+      "AdminDashboardToday" : {
+        "properties" : {
+          "deposits" : {
+            "$ref" : "#/components/schemas/AdminDashboardActivity"
+          },
+          "riskBlocks" : {
+            "description" : "Transfers refused by a risk block today",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "transfers" : {
+            "$ref" : "#/components/schemas/AdminDashboardActivity"
+          },
+          "transfersCancelled" : {
+            "description" : "Held transfers the sender cancelled today",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "transfersExpired" : {
+            "description" : "Held transfers that expired today",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "transfersRejected" : {
+            "description" : "Transfers rejected by staff today",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "withdrawals" : {
+            "$ref" : "#/components/schemas/AdminDashboardActivity"
+          }
+        },
+        "required" : [ "deposits", "riskBlocks", "transfers", "transfersCancelled", "transfersExpired", "transfersRejected", "withdrawals" ],
+        "type" : "object"
+      },
+      "AdminDashboardWallets" : {
+        "properties" : {
+          "active" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "frozen" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "active", "frozen" ],
+        "type" : "object"
+      },
       "ApiErrorResponse" : {
         "properties" : {
           "correlationId" : {
@@ -2109,6 +2284,77 @@
           "bearerAuth" : [ ]
         } ],
         "summary" : "Read a customer's summary and wallet status again",
+        "tags" : [ "Admin" ]
+      }
+    },
+    "/api/v1/admin/dashboard" : {
+      "get" : {
+        "description" : "Counts and exact THB sums from one snapshot: customer accounts and wallets per status, today's completed movements (Asia/Bangkok day), transfers that ended without a posting, risk blocks, work waiting, and this instance's last reconciliation run.",
+        "operationId" : "getAdminDashboard",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminDashboard"
+                }
+              }
+            },
+            "description" : "The figures"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`UNAUTHORIZED`: missing, invalid or expired access token, or an ended session; identical on every path"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`FORBIDDEN`: the caller's role may not use this endpoint"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`RATE_LIMITED`: too many requests; retry after Retry-After seconds",
+            "headers" : {
+              "Retry-After" : {
+                "description" : "Whole seconds to wait before retrying",
+                "schema" : {
+                  "type" : "integer"
+                }
+              }
+            }
+          },
+          "500" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description" : "`SYSTEM_ERROR`: an unexpected error; no internal detail is returned"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Read the admin dashboard figures",
         "tags" : [ "Admin" ]
       }
     },

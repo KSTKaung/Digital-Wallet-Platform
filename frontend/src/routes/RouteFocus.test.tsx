@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { setSession } from '../auth/tokenStore';
 import { errorResponse, jsonResponse, makeJwt, stubFetch } from '../test/http';
+import { FIGURES } from '../test/adminDashboardFixtures';
 import { renderRoute } from '../test/render';
 import { page } from '../test/transferFixtures';
 
@@ -14,6 +15,8 @@ function stubs(extra: Parameters<typeof stubFetch>[0] = {}) {
     'GET /actuator/health': () => jsonResponse(200, { status: 'UP' }),
     'GET /api/v1/wallet': () => errorResponse(404, 'WALLET_NOT_FOUND'),
     'POST /api/v1/auth/refresh': () => errorResponse(401, 'UNAUTHORIZED'),
+    // The ADMIN Dashboard reads its figures (MVP-ADR-30); a failed read would take the focus.
+    'GET /api/v1/admin/dashboard': () => jsonResponse(200, FIGURES),
     ...extra,
   });
 }

@@ -98,7 +98,8 @@ describe('staff navigation by role', () => {
       '/admin/audit-log',
     );
     expect(await screen.findByText('The service is up')).toBeInTheDocument();
-    expect(adminCalls(http)).toHaveLength(0);
+    // Only the dashboard figures (MVP-ADR-30): no queue or audit-log read.
+    expect(adminCalls(http).map((call) => call.path)).toEqual(['/api/v1/admin/dashboard']);
   });
 
   it('shows no staff navigation to a customer', async () => {
@@ -156,7 +157,7 @@ describe('/admin', () => {
     expect(nav().getByRole('link', { name: 'Dashboard' })).not.toHaveAttribute('aria-current');
   });
 
-  it('shows an admin the Dashboard task cards, without calling the API', async () => {
+  it('shows an admin the Dashboard task cards, reading only the dashboard figures', async () => {
     setSession(ADMIN, 900);
     const http = stubs();
     const router = renderRoute('/admin');
@@ -169,7 +170,7 @@ describe('/admin', () => {
       CUSTOMERS_PAGE,
     );
     expect(await screen.findByText('The service is up')).toBeInTheDocument();
-    expect(adminCalls(http)).toHaveLength(0);
+    expect(adminCalls(http).map((call) => call.path)).toEqual(['/api/v1/admin/dashboard']);
   });
 
   it('refuses Wallet management to a compliance officer without calling the API', () => {

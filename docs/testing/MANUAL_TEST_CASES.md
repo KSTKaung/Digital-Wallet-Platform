@@ -391,7 +391,7 @@
 | # | Step | Expected result |
 | --- | --- | --- |
 | 1 | In the private window, sign in as ADMIN | The page moves to `/admin`: h1 "Dashboard"; the brand area shows "Staff console" |
-| 2 | Look at the Dashboard | An **Administration** section: a note that summary figures are not available, and task cards **Wallet management** and **Audit log** with links "Go to Wallet management" and "Go to Audit log". No Reviews section |
+| 2 | Look at the Dashboard | An **Administration** section with "Updated {time}" and **Refresh**, the cards **Customers**, **Today's completed movements**, **Transfers not completed today**, **Waiting now** and **Reconciliation** (PR 18), then task cards **Wallet management** and **Audit log** with links "Go to Wallet management" and "Go to Audit log". No Reviews section |
 | 3 | Look at the navigation | *Overview*: Dashboard; *Wallets*: Wallet management; *Oversight*: Audit log; *Account*: Account settings |
 | 4 | Open the profile menu | Role label "Administrator", **Account settings**, **Sign out** |
 
@@ -2437,21 +2437,22 @@ Do TC-TRF-001 … 009 and TC-TRF-012 first. They create no risk assessment. Then
 | --- | --- | --- |
 |  | Not Tested |  |
 
-### TC-STF-002 · The ADMIN Dashboard reads no audit log
+### TC-STF-002 · The ADMIN Dashboard figures, without audit rows
 
 | Module | Priority | Test type | Execution | Required role |
 | --- | --- | --- | --- | --- |
-| Staff dashboard | P2 | Business rule | Browser | ADMIN |
+| Staff dashboard | P2 | Business rule · Data consistency | Browser | ADMIN |
 
-**Preconditions:** ADMIN signed in.
-**Test data:** none.
+**Preconditions:** ADMIN signed in; a customer with a wallet signed in in another window.
+**Test data:** a deposit of 100.00.
 
 | # | Step | Expected result |
 | --- | --- | --- |
-| 1 | Open **Dashboard** three times | The Administration note and the two task cards; no figures |
-| 2 | Open the **Audit log**, Action "Audit log read (AUDIT_LOG_READ)" | No row was created by the Dashboard visits (only by the Audit log reads themselves) |
+| 1 | Open **Dashboard** | The five figure cards and the two task cards; Today's completed movements is headed with today's Bangkok date; Transfers not completed today lists rejected, expired, cancelled and risk blocks separately (no "failed" total); Reconciliation shows the last run or "No reconciliation run has finished since the service started" |
+| 2 | As the customer, deposit 100.00; as ADMIN, click **Refresh** | Deposits count up by 1 and amount up by 100.00; "Updated" shows the new time |
+| 3 | Open the Dashboard twice more, then the **Audit log** with Action "Audit log read (AUDIT_LOG_READ)" | No row was created by the Dashboard visits (only by the Audit log reads themselves); no customer name, email or wallet number appears on the Dashboard |
 
-**Final expected result:** the Dashboard does not create audit noise.
+**Final expected result:** the Dashboard shows the server's counts and totals and creates no audit rows (MVP-ADR-30).
 
 | Actual result | Status | Notes / Bug ID |
 | --- | --- | --- |
